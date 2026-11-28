@@ -239,13 +239,14 @@ def handoff_reasons(path: str, merge_base: str, head: str, name: str, changed: l
 def gate_reason(path: str, body: str | None) -> tuple:
     """(mode, reason or None) of the verification gate for a landing whose body is <body>:
     the reason the `Verified:` line is missing or does not parse, under a gate that is on."""
-    mode, _ = verification_gate(path)
+    mode, how = verification_gate(path)
     if mode == "off":
         return mode, None
     try:
         parse_verified(body)
     except ValueError as e:
-        return mode, f"the verification gate ({mode}): {e}"
+        label = f"{mode}; {how}" if "unknown value" in how else mode
+        return mode, f"the verification gate ({label}): {e}"
     return mode, None
 
 

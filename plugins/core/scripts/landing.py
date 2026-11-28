@@ -155,7 +155,9 @@ def settings_text(path: str) -> str | None:
 
 def cell(text: str | None, name: str, section: re.Pattern = SECTION) -> str | None:
     """The value cell of the row <name> of `## Landing settings` (or of the section <section>
-    matches), backticks removed from both cells: "" for an empty cell, None without the row."""
+    matches), backticks removed: "" for an empty cell, None without the row. The row's name
+    stands bare in Landing settings, and may stand in backticks only in `## Verification`,
+    whose skeleton writes it so: a name in backticks in Landing settings is no row."""
     sec = section.search(text or "")
     if not sec:
         return None
@@ -164,7 +166,8 @@ def cell(text: str | None, name: str, section: re.Pattern = SECTION) -> str | No
         if not line.startswith("|"):
             continue
         cells = [c.strip() for c in line.strip("|").split("|")]
-        if len(cells) >= 2 and cells[0].replace("`", "").strip().lower() == name:
+        label = cells[0].replace("`", "").strip() if section is VERIFICATION else cells[0]
+        if len(cells) >= 2 and label.lower() == name:
             return cells[1].replace("`", "").strip()
     return None
 
@@ -510,7 +513,8 @@ def main(argv: list) -> int:
         print(f"check: {line}")
     if explain:
         print(f"automatic merge: {'on' if automatic_merge(path) else 'off'}")
-        print(f"verification gate: {verification_gate(path)[0]}")
+        gate, how = verification_gate(path)
+        print(f"verification gate: {gate}" + (f" ({how})" if "unknown value" in how else ""))
     print(f"landing branch: {branch}")
     print(f"landing: {mode}")
     return 3 if mode == UNKNOWN else 0

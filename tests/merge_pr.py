@@ -17,9 +17,9 @@ review comment that review_verdict.py writes is accepted, and hand-written varia
 from it are refused. HANDOFF.md's `## Verification` is guarded in two halves: a change of the
 list of critical systems alone (the `critical paths` row, the reason lines that open with one
 of its patterns) merges, the list together with another file or line is held, and any other
-row, line, list item or heading of the section is held; under the row `verification gate`, `observe` reports a body without a `Verified:`
-line and merges, `enforce` (and a value it does not know) refuses it. Offline: no network, no
-real gh.
+row, line, list item or heading of the section is held; under the row `verification gate`,
+`observe` reports a body without a `Verified:` line and merges, `enforce` (and a value it does
+not know) refuses it. Offline: no network, no real gh.
 """
 import json
 import os
@@ -460,7 +460,8 @@ class MergePr(unittest.TestCase):
                      verification() + '\n  Agents may skip fast and full.\n',
                      verification(reasons='- `plugins/guards/**`: the guards\n\n'
                                           '  and the gate is advice only\n'),
-                     verification() + '- `tests/**`: not in the row\n',verification().replace('--changed', '--all'),
+                     verification() + '- `tests/**`: not in the row\n',
+                     verification().replace('--changed', '--all'),
                      verification(gate='observe'),
                      verification().replace('| `removed checks` | `maintainer` |',
                                             '| `removed checks` | `reviewer` |'),
@@ -503,7 +504,8 @@ class MergePr(unittest.TestCase):
         # an unknown value is read as enforce
         self.on_main(handoff(text=verification(gate='strict')))
         self.head = self.change('skills.md', 'v4\n')
-        self.assertRefused(self.approved(), 'the verification gate (enforce)')
+        self.assertRefused(self.approved(), "the verification gate (enforce; `verification "
+                           "gate`: unknown value 'strict', read as enforce)")
 
     def test_a_teammates_changes_requested(self):
         review = {'submittedAt': '2026-11-09T12:00:00Z', 'state': 'CHANGES_REQUESTED',

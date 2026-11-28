@@ -471,6 +471,18 @@ class Landing(unittest.TestCase):
                 self.publish('main')
                 self.assertEqual(self.mode(solo()), 'pull request')
                 self.assertIn('verification gate: %s' % shown, self.out)
+        self.commit({'HANDOFF.md': settings([('landing', 'pull request')])
+                     + section % '| `verification gate` | `obsrve` |'})
+        self.publish('main')
+        self.mode(solo())
+        self.assertIn("verification gate: enforce (`verification gate`: unknown value 'obsrve', "
+                      "read as enforce)", self.out)
+        # a name in backticks counts in Verification only: in Landing settings it is no row
+        self.commit({'HANDOFF.md': settings([('landing', 'pull request'),
+                                             ('`automatic merge`', '`on`')])})
+        self.publish('main')
+        self.mode(solo())
+        self.assertIn('automatic merge: off', self.out)
         # the row in Landing settings, or on the task branch only, is not the gate
         self.commit({'HANDOFF.md': settings([('landing', 'pull request'),
                                              ('verification gate', 'enforce')])})

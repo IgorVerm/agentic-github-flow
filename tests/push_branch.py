@@ -393,7 +393,8 @@ class PushBranch(unittest.TestCase):
         # an unknown value fails closed
         self.gate('strict')
         self.write_body(BODY)
-        self.assertRefused('the verification gate (enforce)')
+        self.assertRefused("the verification gate (enforce; `verification gate`: unknown value "
+                           "'strict', read as enforce): no `Verified:` line")
 
     def test_a_branch_behind_origins_copy(self):
         other = os.path.join(self.dir, 'other')

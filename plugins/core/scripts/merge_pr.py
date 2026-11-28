@@ -69,7 +69,24 @@ only when all hold:
             verification_gate(), as the default branch holds it; off when missing): the body
             holds one `Verified:` line that parses (verified_line.py beside this file owns the
             format). With `observe` a body without one is reported as `OBSERVED, not refused`
-            and merges; with `enforce` it is refused. Off, it is not read.
+            and merges; with `enforce` it is refused. Off, it is not read;
+  removed   the change removes no check, or the row `removed checks` of `## Verification`
+            lets the reviewer approve it (removed_checks(), removal_reasons()). A change removes
+            a check when it deletes a file under the row `check paths`, moves one out of them,
+            or leaves any one file with fewer test definitions than it had: lines that open,
+            after indentation, with `def test_`, `async def test_`, `#[test]`, `it(` or `test(`,
+            or with the openings in backticks of the row `test definitions`. `maintainer` (also
+            a missing row or another value) holds every removal for the user. `reviewer` holds
+            only the removal of a check whose trigger paths match `critical paths`, or whose
+            trigger paths cannot be told: the row `check triggers` names a JSON file on the
+            landing branch, {"<check path pattern>": ["<trigger path pattern>", ...]}, and a
+            check's trigger paths are the landing branch's files those patterns match (a
+            pattern without a wildcard counts as itself). No such row, file or entry, an entry
+            that matches no path, or no `critical paths`, is "cannot tell";
+  rounds    fewer than three findings verdicts (FINDINGS_ROUNDS): a signed review comment or
+            review of the signed-in account that does not approve, or a review of it that
+            requests changes. After the third a person decides; the ship-change skill stops
+            there. Both these conditions refuse whatever the verification gate says.
 
 Then `gh pr merge <n> --match-head-commit <sha> --delete-branch --merge` (or --squash), so a
 commit pushed after the checks makes GitHub refuse. Afterwards the cleanup-merged skill. A bare
@@ -119,6 +136,10 @@ MANIFESTS = ("*.claude-plugin/*.json", "*.codex-plugin/*.json", ".agents/plugins
 GUARDED_SECTIONS = ("Standing permissions", "Landing settings")
 VERIFICATION = "Verification"  # guarded in two halves: verification_halves()
 CRITICAL = "critical paths"
+CHECK_PATHS, REMOVED, DEFINITIONS, TRIGGERS = \
+    "check paths", "removed checks", "test definitions", "check triggers"
+DEFAULT_DEFINITIONS = ("def test_", "async def test_", "#[test]", "it(", "test(")
+FINDINGS_ROUNDS = 3
 REASON_LINE = re.compile(r"\A[-*+][ \t]+`([^`]+)`")
 VERIFICATION_HEADING = re.compile(r"^[+-]\s*#+\s*verification\b", re.I)
 READY_WAIT_S, READY_POLL_S = 60, 5
@@ -248,6 +269,128 @@ def gate_reason(path: str, body: str | None) -> tuple:
         label = f"{mode}; {how}" if "unknown value" in how else mode
         return mode, f"the verification gate ({label}): {e}"
     return mode, None
+
+
+def verification_cell(text: str | None, name: str) -> str | None:
+    """The value cell of the row <name> of `## Verification` as written, backticks kept; None
+    without the row."""
+    for line in section(text, VERIFICATION).splitlines():
+        bare = line.strip()
+        cells = [c.strip() for c in bare.strip("|").split("|")] if bare.startswith("|") else []
+        if len(cells) >= 2 and cells[0].replace("`", "").strip().lower() == name:
+            return cells[1]
+    return None
+
+
+def items(value: str | None) -> list:
+    """The entries of a cell: those in backticks, or else those separated by commas or space."""
+    quoted = re.findall(r"`([^`]+)`", value or "")
+    return quoted or [p for p in re.split(r"[,\s]+", value or "") if p]
+
+
+def matches(name: str, patterns) -> bool:
+    folded = name.casefold()
+    return any(fnmatch.fnmatchcase(folded, p.casefold()) for p in patterns)
+
+
+def definitions(text: str, openings: tuple) -> int:
+    """How many lines of <text> open, after indentation, with one of <openings>."""
+    return sum(1 for line in text.splitlines() if line.lstrip().startswith(openings))
+
+
+def removed_checks(path: str, merge_base: str, head: str, entries: list, text: str | None) -> list:
+    """(path, how) for each check the change removes; <entries> are (status, old, new) of
+    `git diff --name-status`. A file deleted under `check paths` or moved out of them, or one
+    left with fewer test definitions than it had."""
+    patterns = items(verification_cell(text, CHECK_PATHS))
+    openings = tuple(items(verification_cell(text, DEFINITIONS))) or DEFAULT_DEFINITIONS
+    removed = []
+    for status, old, new in entries:
+        if status[:1] in ("A", "C"):
+            continue
+        if patterns and matches(old, patterns) and \
+                (status[:1] == "D" or (status[:1] == "R" and not matches(new, patterns))):
+            removed.append((old, "deleted" if status[:1] == "D" else f"moved to {new}"))
+            continue
+        before = definitions(git(path, "show", f"{merge_base}:{old}").stdout, openings)
+        after = 0 if status[:1] == "D" else \
+            definitions(git(path, "show", f"{head}:{new}").stdout, openings)
+        if after < before:
+            removed.append((old, f"test definitions {before} to {after}"))
+    return removed
+
+
+def trigger_map(path: str, base_ref: str, text: str | None) -> tuple:
+    """({check path pattern: [trigger path patterns]}, None), or (None, why it cannot be read),
+    from the JSON file the row `check triggers` names, as <base_ref> holds it."""
+    named = items(verification_cell(text, TRIGGERS))
+    if not named:
+        return None, f"no row `{TRIGGERS}` in §Verification"
+    shown = git(path, "show", f"{base_ref}:{named[0]}")
+    try:
+        data = json.loads(shown.stdout) if shown.returncode == 0 else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return None, f"`{named[0]}` is not a JSON object on the landing branch"
+    return {str(k): [v] if isinstance(v, str) else [str(t) for t in v or []]
+            for k, v in data.items() if isinstance(v, (str, list))}, None
+
+
+def removal_reasons(path: str, base_ref: str, text: str | None, removed: list) -> list:
+    """The reasons the removal of the checks <removed> merges only on the user's word, by the
+    row `removed checks`."""
+    if not removed:
+        return []
+    who = (verification_cell(text, REMOVED) or "").replace("`", "").strip().lower()
+    if who != "reviewer":
+        listed = "; ".join(f"{p} ({how})" for p, how in removed[:6])
+        return [f"removes checks: {listed}; under `{REMOVED}` "
+                f"`{who or 'maintainer (no row)'}` that merges only on the user's word"]
+    critical = items(verification_cell(text, CRITICAL))
+    triggers, unreadable = trigger_map(path, base_ref, text)
+    tree, reasons = None, []
+    for check, how in removed:
+        pats = [t for k, ts in (triggers or {}).items() if matches(check, [k]) for t in ts]
+        if not critical:
+            why = f"no `{CRITICAL}` in §Verification"
+        elif triggers is None:
+            why = unreadable
+        elif not pats:
+            why = "no entry for it in the trigger map"
+        else:
+            if tree is None:
+                tree = git(path, "ls-tree", "-r", "--name-only", base_ref).stdout.splitlines()
+            paths = {f for f in tree if matches(f, pats)} | \
+                {t for t in pats if not any(c in t for c in "*?[")}
+            hit = sorted(f for f in paths if matches(f, critical))
+            if hit:
+                reasons.append(f"removes {check} ({how}), whose trigger paths are critical "
+                               f"({', '.join(hit[:3])}): that merges only on the user's word")
+            why = None if paths else "its trigger patterns match no path"
+        if why:
+            reasons.append(f"removes {check} ({how}) and cannot tell which paths trigger it "
+                           f"({why}): that merges only on the user's word")
+    return reasons
+
+
+def findings_rounds(pr: dict, login: str) -> int:
+    """How many findings verdicts the account <login> gave: a signed review comment or review
+    that does not approve, or a review that requests changes."""
+    count = 0
+    for c in pr.get("comments") or []:
+        signed = verdict((c or {}).get("body"))
+        if ((c or {}).get("author") or {}).get("login", "").lower() == login.lower() \
+                and signed and not signed[0]:
+            count += 1
+    for r in pr.get("reviews") or []:
+        state = str((r or {}).get("state") or "").upper()
+        signed = verdict((r or {}).get("body"))
+        if ((r or {}).get("author") or {}).get("login", "").lower() == login.lower() \
+                and (r or {}).get("submittedAt") and state != "PENDING" \
+                and (state == "CHANGES_REQUESTED" or (signed and not signed[0])):
+            count += 1
+    return count
 
 
 def required_checks(command: list, repo: str, branch: str, named: list) -> set:
@@ -550,10 +693,12 @@ def main(argv: list) -> int:
         reasons.append("cannot list the changed paths")
     else:
         parts = [p for p in names.stdout.split("\0") if p]
-        changed, j = [], 0
+        changed, entries, j = [], [], 0
         while j < len(parts):
             n = 2 if parts[j][:1] in ("R", "C") else 1
-            changed += parts[j + 1:j + 1 + n]
+            pair = parts[j + 1:j + 1 + n]
+            changed += pair
+            entries.append((parts[j], pair[0], pair[-1]))
             j += 1 + n
         held = sorted({p for p in changed if excluded(p, extra)
                        and not version_only(path, merge_base, head, p)})
@@ -561,6 +706,12 @@ def main(argv: list) -> int:
             reasons.append("paths that merge only on the user's word: " + ", ".join(held[:8]))
         for name in sorted({p for p in changed if p.casefold() == "handoff.md"}):
             reasons += handoff_reasons(path, merge_base, head, name, changed)
+        reasons += removal_reasons(path, base_ref, text, removed_checks(
+            path, merge_base, head, entries, text))
+    rounds = findings_rounds(pr, login)
+    if rounds >= FINDINGS_ROUNDS:
+        reasons.append(f"{rounds} reviews with findings (limit {FINDINGS_ROUNDS}): a person "
+                       "decides from here (the ship-change skill, step 8)")
     gate, observed = gate_reason(path, pr.get("body"))
     if observed and gate == "enforce":
         reasons.append(observed)

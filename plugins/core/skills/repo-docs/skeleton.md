@@ -70,7 +70,10 @@ The `## Verification` section, read by the `verify` skill from the default branc
 - `removed checks` names who approves a change that removes checks: `maintainer`, or
   `reviewer`, which the maintainer sets once the repository's first pruning pass has merged;
   even then the removal of a check that protects a critical path waits for the maintainer.
-  `maintainer` when the row is missing.
+  `maintainer` when the row is missing. Two optional rows serve it (`merge_pr.py`'s header
+  owns them): `test definitions`, the line openings in backticks that count as a test where
+  the default ones do not fit, and `check triggers`, the JSON file that maps each check to the
+  paths that trigger it; without that map `reviewer` holds every removal as well.
 
 `ROADMAP.md`:
 

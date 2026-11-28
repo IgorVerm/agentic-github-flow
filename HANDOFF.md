@@ -80,7 +80,9 @@ Checked on 2026-11-22.
   `push_branch.py` and `merge_pr.py` check that the body's line parses; `observe` prints
   `OBSERVED, not refused`, `enforce` refuses the unasked push and the automatic merge.
   `merge_pr.py` guards `## Verification` in two halves: the list of critical systems merges
-  alone as an audit change, every other line on the maintainer's word. Not here yet: this
+  alone as an audit change, every other line on the maintainer's word. It holds removed checks
+  by the row `removed checks` (`maintainer`, or `reviewer` with a critical or unknown trigger
+  held) and the merge after a third findings round (#157). Not here yet: this
   repository's own section (so `verify.py` refuses here and the gate is off until #158).
 - Efficient design (#37): the core skill `efficient-design` is a checklist at design and review
   (work per frame, request or job run grows with what changed, not with all data), and the core

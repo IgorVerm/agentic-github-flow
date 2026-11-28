@@ -19,7 +19,12 @@ list of critical systems alone (the `critical paths` row, the reason lines that 
 of its patterns) merges, the list together with another file or line is held, and any other
 row, line, list item or heading of the section is held; under the row `verification gate`,
 `observe` reports a body without a `Verified:` line and merges, `enforce` (and a value it does
-not know) refuses it. Offline: no network, no real gh.
+not know) refuses it. A removed check (a file deleted under `check paths` or moved out of them,
+or a file with fewer test definitions, by the default openings or the row `test definitions`)
+is held under `removed checks` `maintainer`, a missing row and an unknown value; under
+`reviewer` it merges only when the trigger map names its trigger paths and none is critical,
+and is held when one is or when they cannot be told. A third findings verdict holds the merge.
+Offline: no network, no real gh.
 """
 import json
 import os
@@ -43,15 +48,16 @@ def handoff(*rows, text='', switch=SWITCH):
             + ''.join(rows) + switch)
 
 def verification(gate='off', critical='`plugins/guards/**`',
-                 reasons='- `plugins/guards/**`: the guards; a broken one lets a push through\n'):
-    """A `## Verification` section with the rows the proposal names (B.2)."""
+                 reasons='- `plugins/guards/**`: the guards; a broken one lets a push through\n',
+                 removed='maintainer', rows=''):
+    """A `## Verification` section with the rows the proposal names (B.2), and <rows>."""
     return ('## Verification\n\n| Setting | Value |\n|---|---|\n'
             '| `fast` | `python3 tests/run_all.py --changed` |\n'
             '| `full` | `python3 tests/run_all.py` |\n'
             '| `check paths` | `tests/**` |\n'
             '| `critical paths` | %s |\n'
             '| `verification gate` | `%s` |\n'
-            '| `removed checks` | `maintainer` |\n\n%s\n' % (critical, gate, reasons))
+            '| `removed checks` | `%s` |\n%s\n%s\n' % (critical, gate, removed, rows, reasons))
 
 
 STUB = r'''import json, os, sys
@@ -506,6 +512,148 @@ class MergePr(unittest.TestCase):
         self.head = self.change('skills.md', 'v4\n')
         self.assertRefused(self.approved(), "the verification gate (enforce; `verification "
                            "gate`: unknown value 'strict', read as enforce)")
+
+    TRIGGERS = {'tests/test_app.py': ['app.txt'], 'tests/test_guard.py': ['plugins/guards/*'],
+                'tests/test_ghost.py': ['gone/*'], 'tests/test_wide.py': '*'}
+    TRIGGER_ROW = '| `check triggers` | `tests/triggers.json` |\n'
+
+    def checks_on_main(self, text):
+        """Main holds HANDOFF.md as <text> and checks under tests/ and elsewhere; the task branch
+        brings them in."""
+        self.git('switch', '-q', 'main')
+        defs = 'def test_one():\n    pass\n\n\ndef test_two():\n    pass\n'
+        files = {'HANDOFF.md': text, 'plugins/guards/g.py': 'x = 1\n',
+                 'tests/triggers.json': json.dumps(self.TRIGGERS),
+                 'src/app.test.js': "it('one', () => {});\n  it('two', () => {});\n",
+                 'src/checks.txt': 'check_one\ncheck_two\n'}
+        files.update({'tests/test_%s.py' % n: defs
+                      for n in ('app', 'guard', 'ghost', 'wide', 'other')})
+        for name, body in files.items():
+            self.write(name, body)
+        self.git('add', '--', *files)
+        self.git('commit', '-q', '-m', 'checks')
+        self.git('push', '-q', 'origin', 'main')
+        self.git('fetch', '-q', 'origin')
+        self.git('switch', '-q', 'agent/7-x')
+        self.git('merge', '-q', '--no-edit', 'origin/main')
+        self.head = self.change('skills.md', 'v2\n')
+
+    def remove(self, *names):
+        """Commit the removal of <names> on the task branch; the new head."""
+        self.git('rm', '-q', '--', *names)
+        self.git('commit', '-q', '-m', 'remove')
+        self.git('push', '-q', '-f', 'origin', 'HEAD:refs/pull/7/head')
+        return self.git('rev-parse', 'HEAD')
+
+    def undo(self):
+        self.git('revert', '--no-edit', 'HEAD')
+        self.head = self.git('rev-parse', 'HEAD')
+        self.git('push', '-q', '-f', 'origin', 'HEAD:refs/pull/7/head')
+
+    def test_removed_checks_wait_for_the_maintainer(self):
+        for text in (handoff(text=verification(rows=self.TRIGGER_ROW)),
+                     handoff(text=verification(rows=self.TRIGGER_ROW, gate='observe')),
+                     handoff(text=verification().replace(
+                         '| `removed checks` | `maintainer` |\n', '')),
+                     handoff(text=verification(removed='everyone'))):
+            with self.subTest(text=text):
+                self.setUp()
+                self.checks_on_main(text)
+                self.assertMerged(self.approved(), '--dry-run')  # no check removed
+                # a deleted file under check paths, even one the trigger map calls harmless
+                self.head = self.remove('tests/test_app.py')
+                self.assertRefused(self.approved(), 'removes checks: tests/test_app.py '
+                                   '(deleted); under `removed checks`')
+                self.undo()
+                # moved out of check paths
+                self.git('mv', 'tests/test_app.py', 'old_test_app.py')
+                self.git('commit', '-q', '-m', 'move')
+                self.git('push', '-q', '-f', 'origin', 'HEAD:refs/pull/7/head')
+                self.head = self.git('rev-parse', 'HEAD')
+                self.assertRefused(self.approved(), 'tests/test_app.py (moved to '
+                                   'old_test_app.py)')
+        # no section at all: the row is missing, so the maintainer; and a file anywhere that
+        # loses a test definition counts
+        self.setUp()
+        self.checks_on_main(handoff())
+        self.head = self.change('src/app.test.js', "it('one', () => {});\n")
+        self.assertRefused(self.approved(), 'src/app.test.js (test definitions 2 to 1); under '
+                           '`removed checks` `maintainer (no row)`')
+
+    def test_test_definitions_are_counted_per_file(self):
+        self.checks_on_main(handoff(text=verification()))
+        # moved and renamed within the file, one added: no fewer
+        self.head = self.change('tests/test_other.py', 'def test_three():\n    pass\n\n\n'
+                                'def test_one():\n    pass\n\n\nasync def test_four():\n')
+        self.assertMerged(self.approved(), '--dry-run')
+        # one gone from one file, one added in another: still a removal
+        self.head = self.change('tests/test_app.py', 'def test_one():\n    pass\n')
+        self.head = self.change('src/app.test.js', "it('one', () => {});\n  it('two');\n"
+                                "test('three', () => {});\n")
+        self.assertRefused(self.approved(), 'tests/test_app.py (test definitions 2 to 1)')
+        # a repository's own openings replace the default ones
+        self.setUp()
+        self.checks_on_main(handoff(text=verification(
+            rows='| `test definitions` | `check_` |\n')))
+        self.head = self.change('src/app.test.js', '// none left\n')
+        self.assertMerged(self.approved(), '--dry-run')
+        self.head = self.change('src/checks.txt', 'check_one\n')
+        self.assertRefused(self.approved(), 'src/checks.txt (test definitions 2 to 1)')
+
+    def test_removed_checks_on_the_reviewers_approval(self):
+        self.checks_on_main(handoff(text=verification(removed='reviewer', rows=self.TRIGGER_ROW)))
+        # outside the critical paths: merges on the approval
+        self.head = self.remove('tests/test_app.py')
+        self.assertMerged(self.approved(), '--dry-run')
+        self.head = self.change('tests/test_app.py', 'def test_one():\n    pass\n')
+        self.assertMerged(self.approved(), '--dry-run')
+        # a trigger inside them, or one that matches everything: held
+        for name in ('tests/test_guard.py', 'tests/test_wide.py'):
+            with self.subTest(name=name):
+                self.head = self.remove(name)
+                self.assertRefused(self.approved(), 'removes %s (deleted), whose trigger paths '
+                                   'are critical (plugins/guards/g.py)' % name)
+                self.undo()
+        # triggers that cannot be told: held
+        for name, why in (('tests/test_other.py', 'no entry for it in the trigger map'),
+                          ('tests/test_ghost.py', 'its trigger patterns match no path')):
+            with self.subTest(name=name):
+                self.head = self.remove(name)
+                self.assertRefused(self.approved(), 'removes %s (deleted) and cannot tell which '
+                                   'paths trigger it (%s)' % (name, why))
+                self.undo()
+        for text, why in ((verification(removed='reviewer'), 'no row `check triggers`'),
+                          (verification(removed='reviewer', rows='| `check triggers` | '
+                                        '`tests/none.json` |\n'),
+                           '`tests/none.json` is not a JSON object'),
+                          (verification(removed='reviewer', rows=self.TRIGGER_ROW,
+                                        critical='', reasons=''), 'no `critical paths`')):
+            with self.subTest(why=why):
+                self.setUp()
+                self.checks_on_main(handoff(text=text))
+                self.head = self.remove('tests/test_app.py')
+                self.assertRefused(self.approved(), 'cannot tell which paths trigger it (%s'
+                                   % why)
+
+    def test_the_third_findings_round(self):
+        findings = [self.comment('Findings at %s\n\n1. a finding' % self.head,
+                                 when='2026-11-09T0%d:00:00Z' % h) for h in (1, 2)]
+        approval = self.comment('Approved %s' % self.head)
+        self.assertMerged(self.pr(comments=findings + [approval]), '--dry-run')
+        # a third, as a comment or as a review that requests changes: a person decides
+        third = self.comment('Findings at %s\n\n1. another' % self.head,
+                             when='2026-11-09T03:00:00Z')
+        r = self.assertRefused(self.pr(comments=findings + [third, approval]),
+                               '3 reviews with findings (limit 3): a person decides')
+        self.assertEqual(r.stdout.count('REFUSED'), 1, r.stdout)
+        changes = {'submittedAt': '2026-11-09T03:00:00Z', 'author': {'login': 'me'},
+                   'state': 'CHANGES_REQUESTED', 'body': ''}
+        self.assertRefused(self.pr(comments=findings + [approval], reviews=[changes]),
+                           '3 reviews with findings')
+        # findings of someone else, or an author's comment, are not rounds of this review
+        other = [self.comment('Findings: x', login='stranger'),
+                 self.comment('Findings: y', role='author')]
+        self.assertMerged(self.pr(comments=findings + other + [approval]), '--dry-run')
 
     def test_a_teammates_changes_requested(self):
         review = {'submittedAt': '2026-11-09T12:00:00Z', 'state': 'CHANGES_REQUESTED',

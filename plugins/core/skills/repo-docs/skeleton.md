@@ -45,7 +45,7 @@ Checked on YYYY-MM-DD.
 | `full` | <the command for everything> |
 | `drive` | <how to start the product and look at it, or the project skill or script that does; `none` with the reason> |
 | `check paths` | <where checks live, as patterns> |
-| `critical paths` | <the critical systems, as path patterns> |
+| `critical paths` | <the critical systems, as path patterns, each in backticks> |
 | `verification gate` | `off` |
 | `removed checks` | `maintainer` |
 
@@ -63,7 +63,8 @@ None.
 The `## Verification` section, read by the `verify` skill from the default branch:
 - `critical paths` is written by an audit agent, one reason line per entry under the table, as
   an audit change (the `verify` skill's `writing-the-section.md`); the other rows change on the
-  maintainer's word.
+  maintainer's word. Each pattern stands in backticks, and its reason line opens with it
+  (``- `<pattern>`: <reason>``): `merge_pr.py` counts only such lines as the list.
 - `verification gate` is `off`, `observe` (report what would be refused) or `enforce` (refuse
   the unasked push and the automatic merge); `off` when the row is missing.
 - `removed checks` names who approves a change that removes checks: `maintainer`, or

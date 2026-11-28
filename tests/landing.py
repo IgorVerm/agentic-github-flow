@@ -464,7 +464,7 @@ class Landing(unittest.TestCase):
                            ('| `verification gate` | `off` |', 'off'),
                            ('| `fast` | `make check` |', 'off'),  # no row
                            ('| `verification gate` | `strict` |', 'enforce'),  # fails closed
-                           ('| `verification gate` | |', 'off')):
+                           ('| `verification gate` | |', 'enforce')):  # an empty cell too
             with self.subTest(row=row):
                 self.commit({'HANDOFF.md': settings([('landing', 'pull request')])
                              + section % row})

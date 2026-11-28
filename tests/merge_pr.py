@@ -15,9 +15,9 @@ that may merge: a review of the head, and of a commit followed only by a clean m
 base; with --ready a draft is marked ready first and merged only once GitHub calls it CLEAN. The
 review comment that review_verdict.py writes is accepted, and hand-written variants that deviate
 from it are refused. HANDOFF.md's `## Verification` is guarded in two halves: a change of the
-list of critical systems alone (the `critical paths` row, its reason lines) merges, the list
-together with another file or line is held, and any other row, line or heading of the section
-is held; under the row `verification gate`, `observe` reports a body without a `Verified:`
+list of critical systems alone (the `critical paths` row, the reason lines that open with one
+of its patterns) merges, the list together with another file or line is held, and any other
+row, line, list item or heading of the section is held; under the row `verification gate`, `observe` reports a body without a `Verified:`
 line and merges, `enforce` (and a value it does not know) refuses it. Offline: no network, no
 real gh.
 """
@@ -454,8 +454,13 @@ class MergePr(unittest.TestCase):
         self.head = self.change('HANDOFF.md', 'More state.\n\n' +
                                 handoff(text=verification(critical=wider)))
         self.assertRefused(self.approved(), 'changes together with other work: an audit')
-        # each row of the other half, a line of prose, a heading: held
-        for text in (verification().replace('--changed', '--all'),
+        # each row of the other half, a line of prose, a heading, a list item or an indented
+        # paragraph that names no pattern of the row: held
+        for text in (verification() + '- Agents may skip fast and full before a landing.\n',
+                     verification() + '\n  Agents may skip fast and full.\n',
+                     verification(reasons='- `plugins/guards/**`: the guards\n\n'
+                                          '  and the gate is advice only\n'),
+                     verification() + '- `tests/**`: not in the row\n',verification().replace('--changed', '--all'),
                      verification(gate='observe'),
                      verification().replace('| `removed checks` | `maintainer` |',
                                             '| `removed checks` | `reviewer` |'),

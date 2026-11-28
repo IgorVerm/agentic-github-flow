@@ -51,7 +51,8 @@ automatic merging on for this repository when its value is `on`; missing or any 
 off (the maintainer's ruling of 2026-11-11: off by default, switched on at will like the mode).
 merge_pr.py (beside this file) reads it through automatic_merge() and refuses while it is off.
 The row `verification gate` of the section `## Verification` (its name may stand in backticks)
-is `off`, `observe` or `enforce`; off when it is missing, enforce for any other value.
+is `off`, `observe` or `enforce`; off when it is missing, enforce for any other value (an
+empty cell too).
 merge_pr.py and push_branch.py read it through verification_gate() and check the landing's
 `Verified:` line by it.
 The scripts that count "merged" or
@@ -152,9 +153,9 @@ def settings_text(path: str) -> str | None:
     return None
 
 
-def row(text: str | None, name: str, section: re.Pattern = SECTION) -> str | None:
+def cell(text: str | None, name: str, section: re.Pattern = SECTION) -> str | None:
     """The value cell of the row <name> of `## Landing settings` (or of the section <section>
-    matches), backticks removed from both cells, or None."""
+    matches), backticks removed from both cells: "" for an empty cell, None without the row."""
     sec = section.search(text or "")
     if not sec:
         return None
@@ -164,15 +165,20 @@ def row(text: str | None, name: str, section: re.Pattern = SECTION) -> str | Non
             continue
         cells = [c.strip() for c in line.strip("|").split("|")]
         if len(cells) >= 2 and cells[0].replace("`", "").strip().lower() == name:
-            return cells[1].replace("`", "").strip() or None
+            return cells[1].replace("`", "").strip()
     return None
+
+
+def row(text: str | None, name: str, section: re.Pattern = SECTION) -> str | None:
+    """The value of the row <name>, as cell() reads it, or None when it is missing or empty."""
+    return cell(text, name, section) or None
 
 
 def verification_gate(path: str = ".") -> tuple[str, str]:
     """(mode, how it was read) of the row `verification gate` of `## Verification`: `off`,
     `observe` or `enforce`; `off` when the section or the row is missing, `enforce` for any
-    other value, since a gate that cannot be read fails closed."""
-    value = row(settings_text(path), GATE, VERIFICATION)
+    other value, an empty cell included, since a gate that cannot be read fails closed."""
+    value = cell(settings_text(path), GATE, VERIFICATION)
     if value is None:
         return "off", f"`{GATE}`: off (no row)"
     if value.lower() in GATE_MODES:

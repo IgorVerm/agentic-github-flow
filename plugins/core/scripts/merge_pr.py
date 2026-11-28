@@ -60,7 +60,8 @@ only when all hold:
             `fast`, `full`, `drive`, `check paths`, `verification gate`, `removed checks`,
             every other row and line, and a heading naming the section) merge only on the
             user's word; the list of critical systems (the row `critical paths` and the reason
-            lines under the table) merges here only as an audit change, a change of those lines
+            lines under the table that open with one of its patterns in backticks) merges here
+            only as an audit change, a change of those lines
             and nothing else, no other path and no other line of HANDOFF.md. That such a change
             comes from an audit is the reviewer's to establish: every agent posts under one
             account;
@@ -118,6 +119,7 @@ MANIFESTS = ("*.claude-plugin/*.json", "*.codex-plugin/*.json", ".agents/plugins
 GUARDED_SECTIONS = ("Standing permissions", "Landing settings")
 VERIFICATION = "Verification"  # guarded in two halves: verification_halves()
 CRITICAL = "critical paths"
+REASON_LINE = re.compile(r"\A[-*+][ \t]+`([^`]+)`")
 VERIFICATION_HEADING = re.compile(r"^[+-]\s*#+\s*verification\b", re.I)
 READY_WAIT_S, READY_POLL_S = 60, 5
 GUARDED_LINE = re.compile(r"standing permission|landing setting", re.I)
@@ -169,22 +171,33 @@ def section(text: str | None, title: str) -> str:
 def verification_halves(text: str | None) -> tuple:
     """(the commands and the gate, the list of critical systems) of HANDOFF.md's
     `## Verification`, each as its lines. The list is the row `critical paths` and the reason
-    lines under the table: list items after it, with their indented continuation lines. Every
-    other line of the section, blank lines aside, is in the first half."""
+    lines under the table: a list item that opens with one of that row's patterns in backticks
+    (`- `<pattern>`: <reason>`), with the indented lines that directly follow it. Every other
+    line of the section, blank lines aside, is in the first half, a list item that names no
+    pattern of the row included."""
+    lines = section(text, VERIFICATION).splitlines()
+    patterns = set()
+    for line in lines:
+        cells = line.strip().strip("|").split("|") if line.strip().startswith("|") else []
+        if len(cells) >= 2 and cells[0].replace("`", "").strip().lower() == CRITICAL:
+            patterns = set(re.findall(r"`([^`]+)`", cells[1]))
     rest, listed, seen_table, in_item = [], [], False, False
-    for line in section(text, VERIFICATION).splitlines():
+    for line in lines:
         bare = line.strip()
+        reason = REASON_LINE.match(bare)
         if bare.startswith("|"):
             seen_table, in_item = True, False
             name = bare.strip("|").split("|")[0].replace("`", "").strip().lower()
             (listed if name == CRITICAL else rest).append(line)
-        elif seen_table and (re.match(r"[-*+][ \t]", bare) or
-                             (in_item and bare and line[:1] in " \t")):
+        elif seen_table and reason and reason.group(1) in patterns:
             listed.append(line)
             in_item = True
-        elif bare:
-            rest.append(line)
+        elif in_item and bare and line[:1] in " \t":
+            listed.append(line)
+        else:
             in_item = False
+            if bare:
+                rest.append(line)
     return rest, listed
 
 

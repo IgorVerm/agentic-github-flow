@@ -167,11 +167,16 @@ def pr_body(number: str, path: str, repo: str | None) -> str | None:
         r = subprocess.run(command + ["pr", "view", number, "-R", repo, "--json", "body"],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"verified_line: cannot read pull request {number}: gh did not finish: {e}",
+              file=sys.stderr)
+        return None
+    try:
         pr = json.loads(r.stdout) if r.returncode == 0 else None
-    except (OSError, subprocess.TimeoutExpired, ValueError):
-        pr, r = None, None
+    except ValueError:
+        pr = None
     if not isinstance(pr, dict) or not isinstance(pr.get("body"), str):
-        why = (r.stderr.strip()[:200] if r is not None else "gh did not finish") or "no body"
+        why = r.stderr.strip()[:200] or "no body in gh's answer"
         print(f"verified_line: cannot read pull request {number}: {why}", file=sys.stderr)
         return None
     return pr["body"]

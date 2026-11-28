@@ -3,6 +3,16 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Removed checks and the round limit refuse whatever the verification gate says, 2026-11-28
+
+**Decision (the maintainer):** "A", the first of two readings put to him on #157: the two
+refusals `merge_pr.py` gained (a change that removes checks, by the `removed checks` row, and
+the merge after a third findings round) hold the automatic merge whatever the row
+`verification gate` says, `off` included, as Part D's table of the verification proposal has
+it. **Rejected:** "B", which would follow the gate (`observe` only reports, refusing from
+`enforce` on, as its stage 5 has it). **Binds:** `plugins/core/scripts/merge_pr.py` (its
+`removed` and `rounds` conditions), `tests/merge_pr.py`. **Detail:** issue #157.
+
 ## The overview chat hands over by the issue-chat route, on a standing issue, 2026-11-27
 
 **Decision (the maintainer):** "dit moet ook bestaan en zoveel mogelijk hetzelfde hergebruiken"

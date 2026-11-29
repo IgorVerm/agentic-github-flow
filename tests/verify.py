@@ -179,6 +179,21 @@ class Verify(unittest.TestCase):
         [line] = self.record(self.repo)
         self.assertEqual(line[4], 'failed: exit 1: \u2713 ok')
 
+    def test_a_reader_that_leaves_early(self):
+        # `verify.py fast | head -1`: the pipe closes after the first line (#154)
+        proc = subprocess.Popen([sys.executable, TOOL, 'fast'], cwd=self.repo, env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        first = proc.stdout.readline()
+        proc.stdout.close()
+        err = proc.stderr.read()
+        proc.stderr.close()
+        self.assertEqual(proc.wait(), 0, err)
+        self.assertIn(b'verify: fast', first)
+        self.assertNotIn(b'Traceback', err)
+        self.assertEqual(self.ran(self.repo), ['main-fast'])
+        [line] = self.record(self.repo)
+        self.assertEqual(line[4], 'passed')
+
     def test_fast_gets_the_changed_paths(self):
         copy = r'''import os, shutil
 shutil.copy(os.environ['VERIFY_CHANGED'], 'changed-copy')

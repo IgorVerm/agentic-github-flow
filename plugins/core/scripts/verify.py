@@ -34,7 +34,8 @@ how long the checks take and what they caught before a push; it decides nothing.
 cannot be written is reported and does not change the exit status.
 
 Output of the command passes through as bytes, whatever the encoding of this process's own
-output. Exit 0 when it passed, 1 when it failed, 130 when
+output. A reader that leaves early (`verify.py fast | head -1`) ends only the output: the command
+runs on and the run is recorded. Exit 0 when it passed, 1 when it failed, 130 when
 interrupted, 2 for a usage error, a checkout outside git, or no command to run.
 """
 from __future__ import annotations
@@ -129,10 +130,26 @@ def append_record(path: str, fields: list) -> None:
         f.write("\t".join(flat(str(x)) for x in fields) + "\n")
 
 
+def reader_left() -> None:
+    """The reader of the output left (`| head`): run on and record, show no more."""
+    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
+def say(text: str) -> None:
+    """Print a line of this script's own, flushed; after the reader left, nothing."""
+    try:
+        print(text, flush=True)
+    except BrokenPipeError:
+        reader_left()
+
+
 def run(command: str, top: str, env: dict) -> tuple:
     """Run one command, its output passing through as bytes; (exit code, last line of output)."""
     last, shown = b"", True
-    sys.stdout.flush()
+    try:
+        sys.stdout.flush()
+    except BrokenPipeError:
+        reader_left()
     proc = subprocess.Popen(command, shell=True, cwd=top, env=env, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
@@ -141,9 +158,9 @@ def run(command: str, top: str, env: dict) -> tuple:
                 try:
                     sys.stdout.buffer.write(line)
                     sys.stdout.buffer.flush()
-                except BrokenPipeError:  # the reader left (`| head`): run on, show no more
+                except BrokenPipeError:
                     shown = False
-                    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+                    reader_left()
             if line.strip():
                 last = line.strip()
         return proc.wait(), last.decode("utf-8", "replace")
@@ -187,13 +204,13 @@ def main(argv: list) -> int:
         print(f"verify.py: {e}", file=sys.stderr)
         return 2
     listing = None
-    print(f"verify: {kind} from the default branch's HANDOFF.md: {command}", flush=True)
+    say(f"verify: {kind} from the default branch's HANDOFF.md: {command}")
     if kind == "fast":
         fd, listing = tempfile.mkstemp(prefix="verify-changed-", suffix=".txt")
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write("".join(p + "\n" for p in paths))
         env["VERIFY_BASE"], env["VERIFY_CHANGED"] = base, listing
-        print(f"verify: {len(paths)} changed paths since {base[:12]}", flush=True)
+        say(f"verify: {len(paths)} changed paths since {base[:12]}")
     started = time.monotonic()
     result, code = "passed", 0
     try:
@@ -218,7 +235,7 @@ def main(argv: list) -> int:
         where = f"recorded in {record}"
     except OSError as e:
         where = f"not recorded: {e}"
-    print(f"verify: {kind} {result} in {seconds:.1f}s ({where})", flush=True)
+    say(f"verify: {kind} {result} in {seconds:.1f}s ({where})")
     return code
 
 

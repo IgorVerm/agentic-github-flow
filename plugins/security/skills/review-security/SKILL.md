@@ -26,7 +26,7 @@ are in [sources.md](sources.md).
    background, waiting in this turn. A finding on a test fixture or a regular expression is
    dismissed with one line saying why; anything else goes to the user as above. One the
    pre-push hook refuses goes, on the user's word, into `.secret-scan-allow` (`--fingerprints`;
-   the script's header owns the form).
+   the script's header owns the form); a review reads every new entry.
 3. **Dependencies.** `python3 <plugin>/scripts/audit_dependencies.py <repo>` checks every
    lockfile (npm, pnpm, Cargo, poetry, uv, composer, pinned requirements) against the OSV
    database, with `npm audit` as a cross-check where npm is present. It sends package names and

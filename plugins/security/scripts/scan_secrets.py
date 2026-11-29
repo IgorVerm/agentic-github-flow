@@ -46,10 +46,10 @@ What it looks for:
   names, kept identical by its tests), such as `.env`, `*.pem` or `service-account*.json`.
 
 Reviewed false positives (#180): a file `.secret-scan-allow` at <repo>'s root lists findings
-that are known not to be secrets, one per line: `<key> <rule> <path>  # <reason>`. The key is the
-SHA-256 of the rule, the path and the line's text without its outer white space, so the value
-itself is never written down, and a change to the line (a real secret put in its place) is a new
-finding. An entry allows a finding only when its key, its rule and its path all match, so the
+that are known not to be secrets, one per line: `<key> <rule> <path>  # <reason>` (two spaces
+before the `#`, so a path may hold ` #`). The key is the SHA-256 of the rule, the path and the
+line's text without its outer white space, so the value itself is never written down, and a
+change to the line (a real secret put in its place) is a new finding. An entry allows a finding only when its key, its rule and its path all match, so the
 columns a reviewer reads cannot name another file than the key does. Only findings in a file's
 lines can be allowed; a file name, a commit message, a tag message and a line in a file whose
 name holds a token cannot. The summary counts what the file allowed. `--fingerprints` prints
@@ -147,7 +147,7 @@ SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', 'target', '
              '.next', '.turbo', '.cache', 'vendor', '.godot', 'DerivedData'}
 MAX_BYTES = 2 * 1024 * 1024
 ALLOW_FILE = '.secret-scan-allow'
-ALLOW_ENTRY = re.compile(r'([0-9a-f]{64}) (\S+) (\S.*?) +# *(\S.*)')
+ALLOW_ENTRY = re.compile(r'([0-9a-f]{64}) (\S+) (\S.*?)  +# *(\S.*)')  # two spaces before #
 ALLOW = set()     # (key, rule, path) of the entries in force: main, or scan_commits
 ALLOWED = set()   # the findings they allowed
 KEYS = {}         # finding -> its (key, rule, path), for --fingerprints
@@ -376,9 +376,12 @@ def scan_tree(repo, excludes):
                 data = head + f.read()
         except OSError:
             continue
-        for i, line in enumerate(data.decode('utf-8', errors='replace').splitlines(), 1):
+        allowable = not findings_in_line(rel)  # a token in the name: never keyed nor printed
+        # lines end at \n alone, as in a diff, so a line keys alike here and in a push
+        for i, line in enumerate(data.decode('utf-8', errors='replace').split('\n'), 1):
+            line = line[:-1] if line.endswith('\r') else line
             for name in findings_in_line(line):
-                finding = line_finding('tree', name, rel, i, '', line)
+                finding = line_finding('tree', name, rel, i, '', line, allowable)
                 if finding:
                     results.append(finding)
     return results

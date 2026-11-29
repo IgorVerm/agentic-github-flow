@@ -458,7 +458,8 @@ class Push(unittest.TestCase):
 
     def test_protected_paths_are_refused_without_the_users_yes(self):
         for rel in ('.github/workflows/ci.yml', '.claude/settings.local.json', 'rules/core.md',
-                    'tools/installer.py', 'templates/pre-push', 'plugins/guards/hooks/hooks.json'):
+                    'tools/installer.py', 'templates/pre-push', 'plugins/guards/hooks/hooks.json',
+                    '.secret-scan-allow'):
             self.git(self.repo, 'switch', '-q', '-C', 'agent/p', 'main')
             self.commit(rel, 'changed\n', 'change ' + rel)
             r = self.push('agent/p', env=self.unasked())
@@ -467,6 +468,16 @@ class Push(unittest.TestCase):
         self.commit('src/app.py', 'x = 1\n', 'app')
         r = self.push('agent/clean', env=self.unasked())
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_a_root_commit_merged_in_is_judged_whatever_log_showroot_says(self):  # #180
+        with open(os.path.join(self.home, '.gitconfig'), 'a') as f:
+            f.write('[log]\n\tshowRoot = false\n')
+        b = self.branch()
+        self.git(self.repo, 'switch', '-q', '--orphan', 'side')
+        self.commit('.secret-scan-allow', '# reviewed findings\n', 'allow')
+        self.git(self.repo, 'switch', '-q', b)
+        self.git(self.repo, 'merge', '-q', '--allow-unrelated-histories', '-m', 'merge', 'side')
+        self.refused(self.push(b, env=self.unasked()), 'protected path', '.secret-scan-allow')
 
     def test_a_manifest_version_bump_passes_without_the_users_yes(self):
         manifest = 'plugins/core/.claude-plugin/plugin.json'

@@ -3,6 +3,47 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Verification in this repository: the section, its selection and its audit, 2026-11-29
+
+**Decision (the maintainer),** in four rounds on the proposal
+`docs/proposals/verification-gate.md` (#147), 2026-11-24, his words as the proposal records them:
+- First round: the `Verified:` line per "landing"; no frozen file budget, "dit is niet logisch
+  bij een groeiende codebase het systeem moet voor elk van onze repos werken niet puur gericht
+  op deze repo deze repo legt onze algemene werkwijze vast"; a `verify` skill; removed checks
+  wait for him, "testen die nooit falen en geen kritiek onderdeel beschermen zijn nutteloze
+  fluf"; a stop after three findings rounds; `REVIEW.md` merging without his word; Windows in
+  every CI run here; and of the whole: "dit voorstel is te gericht op deze repo ik wil een
+  algemene werkwijze gebaseerd op anthropics document en de vaststelling van METR dat agents
+  beter scoren als ze duidelijke testbare doelen krijgen".
+- Second round: "1 time limit is geen goed criteria een vast amount of max tests ook niet 2 een
+  audit agent 3 nu snoeien en duurzaam systeem die zorgt dat we een een toetsbaar doel op de
+  issue vóór het werk begint maar dit hoeft niet mee genomen te worden naar volgende issues die
+  mogen achtergelaten worden tenzij ze kritische systemen beschermen 4 ja elke repo werkt op
+  deze manier."
+- Third round: the audit agent lists the critical systems, "audit agent kiest er zijn veel
+  teveel tests om als mens door te gaan"; having caught something keeps no check, "nee want dan
+  kan je een test die een mini bug opvangt zogezegd eeuwig moeten houden dat is onwerkbaar en
+  beschermt niets in de toekomst"; the two questions he left to Fable ("wat raadt fable aan ik
+  ben open voor allebei", "laat fable de beste optie kiezen") went to the strict reading and to
+  the task check on its issue.
+- Fourth round: a removal outside the critical systems, once the first pruning pass has gone
+  through him: "Reviewer, en merge".
+
+**What this repository holds** (#158): `HANDOFF.md` §Verification. `fast` is
+`python3 tests/run_all.py --changed`, which selects the test files by `tests/check_triggers.json`,
+the map `merge_pr.py` also reads for removed checks (one owner for both); `skills_format.py` and
+`repo_checks.py` run on every change for as long as they stand, and a path the map does not know
+runs everything. `full` is `python3 tests/run_all.py`, in CI on three systems. `removed checks`
+stays `maintainer` until the first pruning pass (#161) has merged. `critical paths` holds the
+proposal's first guess (§C.3) until the audit change replaces it; the audit change gets an issue
+of its own. `verification gate` stays `off` for now. His answers on #158, 2026-11-29: "1 off 2
+nieuwe issue 3 2 weken revieuw test repo pax_deorum".
+**Rejected:** a number of tests or of seconds as a gate (first and second rounds); keeping a
+check for having caught something (third round). **Binds:** `HANDOFF.md` §Verification,
+`tests/run_all.py`, `tests/check_triggers.json`, `AGENTS.md` §Test gate. **Review by:**
+2026-12-13, two weeks after the section merges ("2 weken"); the audit runs again by then.
+**Detail:** issues #146, #158.
+
 ## Removed checks and the round limit refuse whatever the verification gate says, 2026-11-28
 
 **Decision (the maintainer):** "A", the first of two readings put to him on #157: the two

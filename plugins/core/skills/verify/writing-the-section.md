@@ -23,7 +23,9 @@ section; one without CI runs `full` before every landing.
 - A dependency the project does not have yet is asked for first.
 - `fast` selects by the changed paths (the changed crate or package, the test files whose
   trigger matches); a path the selection does not know runs everything, so selection costs
-  speed, never a check.
+  speed, never a check. How `verify.py` reads the `fast` and `full` cells, and the changed paths
+  it hands `fast` (`VERIFY_CHANGED`, `VERIFY_BASE`): its header
+  ([verify.py](../../scripts/verify.py)).
 - A project with a heavy harness (a game, a mobile app) keeps it as its own skill or script and
   names it under `drive`.
 

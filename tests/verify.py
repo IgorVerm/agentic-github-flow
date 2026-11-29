@@ -179,6 +179,53 @@ class Verify(unittest.TestCase):
         [line] = self.record(self.repo)
         self.assertEqual(line[4], 'failed: exit 1: \u2713 ok')
 
+    def test_a_reader_that_leaves_early(self):
+        # `verify.py fast | head -1`: the pipe closes after the first line (#154)
+        proc = subprocess.Popen([sys.executable, TOOL, 'fast'], cwd=self.repo, env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        first = proc.stdout.readline()
+        proc.stdout.close()
+        err = proc.stderr.read()
+        proc.stderr.close()
+        self.assertEqual(proc.wait(), 0, err)
+        self.assertIn(b'verify: fast', first)
+        self.assertNotIn(b'Traceback', err)
+        self.assertEqual(self.ran(self.repo), ['main-fast'])
+        [line] = self.record(self.repo)
+        self.assertEqual(line[4], 'passed')
+
+    def test_a_closed_pipe_as_windows_reports_it(self):
+        # Windows gives EINVAL, not EPIPE, for a write to a closed pipe; any other error stands
+        import errno
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('verify_tool', TOOL)
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        left = []
+        tool.reader_left = lambda: left.append(True)
+
+        class Closed:
+            def __init__(self, code):
+                self.code = code
+
+            def write(self, text):
+                raise OSError(self.code, os.strerror(self.code))
+
+            def flush(self):
+                pass
+
+        saved = sys.stdout
+        try:
+            for code in (errno.EINVAL, errno.EPIPE):
+                sys.stdout = Closed(code)
+                tool.say('verify: a line')
+            sys.stdout = Closed(errno.ENOSPC)
+            with self.assertRaises(OSError):
+                tool.say('verify: a line')
+        finally:
+            sys.stdout = saved
+        self.assertEqual(left, [True, True])
+
     def test_fast_gets_the_changed_paths(self):
         copy = r'''import os, shutil
 shutil.copy(os.environ['VERIFY_CHANGED'], 'changed-copy')

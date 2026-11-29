@@ -48,7 +48,14 @@ None. The core rules apply here too, through the maintainer's own install.
 
 ## Test gate
 
-`python3 tests/run_all.py` runs every offline test; CI runs it on Linux, macOS and Windows with
-`--require-all`, where a test that would skip for a missing `claude` or `codex` command fails
-instead. After changing a skill's description, `python3 tests/skill_triggers.py` (live, spends
-tokens) asks a client which skill it would pick for two requests per skill.
+`python3 tests/run_all.py` runs every offline test (`full` in `HANDOFF.md` §Verification); CI
+runs it on Linux, macOS and Windows with `--require-all`, where a test that would skip for a
+missing `claude` or `codex` command fails instead. `python3 tests/run_all.py --changed` (`fast`)
+runs only the files a change triggers, by `tests/check_triggers.json`; a path the map does not
+know runs everything (the runner's header owns the selection). A new test file gets its entry
+there in the same change, naming the paths it must see change: `tests/run_all_changed.py` fails
+without one. Which tests stand, how one is admitted and when one goes: the `verify` skill, under
+the rulings in `DESIGN_DECISIONS.md` (*Verification in this repository*); who approves a change
+that removes one: the `removed checks` row. After changing a skill's description,
+`python3 tests/skill_triggers.py` (live, spends tokens) asks a client which skill it would pick
+for two requests per skill.

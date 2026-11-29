@@ -51,7 +51,10 @@ def held(repo: str, ids: list) -> list:
         return []
     extra = [p for p in re.split(r"[,\s]+", row(settings_text(repo), "merge on the user's word")
                                  or "") if p]
-    out = git(repo, ["-c", "core.quotePath=false", "-c", "diff.relative=false", "log",
+    # log.showRoot=false would list no paths for a root commit (one merged in from an orphan
+    # branch), so the user's configuration is pinned here as scan_secrets.py pins it (#180)
+    out = git(repo, ["-c", "core.quotePath=false", "-c", "diff.relative=false",
+                     "-c", "log.showRoot=true", "log",
                      "--no-walk=unsorted", "--stdin", "--cc", "--name-only", "--no-renames", "-z",
                      "--format=@@commit %H %P"], "".join(c + "\n" for c in commits))
     found, commit, parent = [], "", ""

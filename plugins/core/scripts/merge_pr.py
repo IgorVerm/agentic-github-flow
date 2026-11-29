@@ -125,6 +125,7 @@ EXCLUDED = (
     "hooks/*", "plugins/*/hooks/*", "hooks.json", "*/hooks.json", "templates/pre-push",
     ".githooks/*", ".husky/*", ".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml",
     "install.sh", "install.ps1", "tools/installer.py",
+    ".secret-scan-allow", "*/.secret-scan-allow",  # the secret scan's exceptions (#180)
     ".github/*", ".gitlab-ci.yml", ".circleci/*",
     "vercel.json", "netlify.toml", "fly.toml", "render.yaml", "app.yaml", "Procfile",
     "Dockerfile", "*/Dockerfile", "docker-compose*.yml", "supabase/config.toml",

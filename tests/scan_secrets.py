@@ -5,6 +5,7 @@ Every planted token is built by concatenation, so this file holds nothing token-
 scanner's own run over this repository stays clean. Offline; no network, no real keys.
 """
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -269,6 +270,63 @@ class RepoTests(unittest.TestCase):
         code, _, err = run(plain, '--history')
         self.assertEqual(code, 2)
         self.assertIn('not a git repository', err)
+
+    def test_the_allow_file_accepts_a_reviewed_line_and_only_that_line(self):  # #180
+        value = hashlib.sha256(b'a fake public key').hexdigest()  # shaped like a real key
+        line = 'CERT_' + 'KEY = "' + value + '"'
+        write(self.repo, 'tests/pins.py', 'x = 1\n' + line + '\n')
+        code, out, _ = run(self.repo, '--fingerprints')
+        self.assertEqual(code, 1, out)
+        self.assertNotIn(value, out)
+        entry = [l for l in out.splitlines() if l.endswith('  # <reason>')]
+        self.assertEqual(len(entry), 1, out)
+        key, rule, path = entry[0].split('  #')[0].split(' ', 2)
+        self.assertRegex(key, '^[0-9a-f]{64}$')
+        self.assertEqual((rule, path), ('secret-named-assignment:CERT_' + 'KEY', 'tests/pins.py'))
+        allow = entry[0].replace('<reason>', 'the SHA-256 of a fake certificate public key')
+        write(self.repo, '.secret-scan-allow', '# reviewed\n' + allow + '\n')
+        code, out, _ = run(self.repo)
+        self.assertEqual(code, 0, out)
+        self.assertIn('0 finding(s); 1 allowed by .secret-scan-allow', out)
+        # the same line elsewhere, or the line changed, is a finding again
+        write(self.repo, 'src/pins.py', line + '\n')
+        code, out, _ = run(self.repo)
+        self.assertEqual(code, 1)
+        self.assertIn('tree\tsecret-named-assignment:CERT_' + 'KEY\tsrc/pins.py:1', out)
+        os.remove(os.path.join(self.repo, 'src', 'pins.py'))
+        write(self.repo, 'tests/pins.py', 'x = 1\n' + line.replace(value, value[::-1]) + '\n')
+        code, out, _ = run(self.repo)
+        self.assertEqual(code, 1)
+        self.assertIn('tests/pins.py:2', out)
+        # what a push sends: the allowed line passes, the file is read from the repository
+        write(self.repo, 'tests/pins.py', 'x = 1\n' + line + '\n')
+        git(self.repo, 'add', '--', 'tests/pins.py')
+        git(self.repo, 'commit', '-q', '-m', 'pins')
+        head = subprocess.run(['git', '-C', self.repo, 'rev-parse', 'HEAD'], capture_output=True,
+                              text=True, env=GIT_ENV).stdout.strip()
+        ids = os.path.join(self.dir, 'ids')
+        write(self.dir, 'ids', head + '\n')
+        code, out, _ = run(self.repo, '--commits', ids)
+        self.assertEqual(code, 0, out)
+        os.remove(os.path.join(self.repo, '.secret-scan-allow'))
+        code, out, _ = run(self.repo, '--commits', ids)
+        self.assertEqual(code, 1, out)
+
+    def test_an_allow_entry_needs_its_reason(self):  # #180
+        for text in ('f' * 64 + ' secret-named-assignment:X_KEY a.py\n',
+                     'f' * 64 + ' secret-named-assignment:X_KEY a.py  #\n',
+                     'not-a-key secret-named-assignment:X_KEY a.py  # why\n'):
+            write(self.repo, '.secret-scan-allow', text)
+            code, _, err = run(self.repo)
+            with self.subTest(text=text[64:]):
+                self.assertEqual(code, 2)
+                self.assertIn('.secret-scan-allow:1', err)
+
+    def test_the_allow_file_leaves_only_on_the_users_word(self):  # #180
+        sys.path.insert(0, os.path.join(ROOT, 'plugins', 'core', 'scripts'))
+        import merge_pr
+        self.assertTrue(merge_pr.excluded('.secret-scan-allow', []))
+        self.assertTrue(merge_pr.excluded('sub/project/.secret-scan-allow', []))
 
     def test_usage_errors(self):
         self.assertEqual(run()[0], 2)

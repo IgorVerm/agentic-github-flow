@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Find committed, staged or historical secrets in a repository without printing them.
 
-Usage: python3 scan_secrets.py <repo> [--history] [--staged] [--exclude <glob>]...
-       python3 scan_secrets.py <repo> --commits <file|-> [--exclude <glob>]...
+Usage: python3 scan_secrets.py <repo> [--history] [--staged] [--exclude <glob>]... [--fingerprints]
+       python3 scan_secrets.py <repo> --commits <file|-> [--exclude <glob>]... [--fingerprints]
 
 Private repositories on GitHub's free plan have no secret scanning or push protection (GitHub
 docs, read 2026-10-25), and a public repository's protection only starts at the push, so this
@@ -45,6 +45,17 @@ What it looks for:
   script (a copy of the repository's `templates/gitignore-secrets`, the one owner of those
   names, kept identical by its tests), such as `.env`, `*.pem` or `service-account*.json`.
 
+Reviewed false positives (#180): a file `.secret-scan-allow` at <repo>'s root lists findings
+that are known not to be secrets, one per line: `<key> <rule> <path>  # <reason>`. The key is the
+SHA-256 of the rule, the path and the line's text without its outer white space, so the value
+itself is never written down, and a change to the line (a real secret put in its place) is a new
+finding. Only findings in a file's lines can be allowed; a file name, a commit message and a tag
+message cannot. A line without a reason, or one that is not of this form, is a usage error
+(exit 2). The summary counts what the file allowed. `--fingerprints` prints each finding that can
+be allowed in the file's own form, with `<reason>` left for the user to write: copy only what was
+reviewed. The file merges and leaves only on the user's word (`merge_pr.py`'s EXCLUDED), so the
+route that pushes without asking cannot carry a new exception.
+
 Exit 0 when nothing was found, 1 on any finding, 2 on a usage or git error. Reading is local;
 nothing leaves the machine. Patterns are a known list, not entropy: a secret of a format not
 listed here is not seen, which is why reviews still read the diff.
@@ -53,6 +64,7 @@ from __future__ import annotations
 
 import base64
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -126,6 +138,45 @@ REFERENCE_VALUES = ('process.env', 'os.environ', 'os.getenv', 'env(', 'secrets.'
 SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', 'target', 'dist', 'build',
              '.next', '.turbo', '.cache', 'vendor', '.godot', 'DerivedData'}
 MAX_BYTES = 2 * 1024 * 1024
+ALLOW_FILE = '.secret-scan-allow'
+ALLOW_ENTRY = re.compile(r'([0-9a-f]{64}) (\S+) (\S.*?) +# *(\S.*)')
+ALLOW = set()     # the keys of .secret-scan-allow, read by main
+ALLOWED = []      # the findings it allowed
+KEYS = {}         # finding -> its key, for --fingerprints
+
+
+def allow_key(rule, path, text):
+    """The key of a finding in a file's line: no value, and a new key when the line changes."""
+    return hashlib.sha256('\n'.join((rule, path, text.strip())).encode('utf-8', 'replace')).hexdigest()
+
+
+def load_allow(repo):
+    """The keys of <repo>/.secret-scan-allow; RuntimeError for an entry without its reason."""
+    path = os.path.join(repo, ALLOW_FILE)
+    if not os.path.isfile(path):
+        return set()
+    keys = set()
+    with open(path, encoding='utf-8') as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            m = ALLOW_ENTRY.fullmatch(line)
+            if not m:
+                raise RuntimeError('%s:%d is not `<key> <rule> <path>  # <reason>`' % (ALLOW_FILE, n))
+            keys.add(m.group(1))
+    return keys
+
+
+def line_finding(kind, name, path, line_no, commit, text):
+    """A finding in a file's line, or None when .secret-scan-allow lists it."""
+    key = allow_key(name, path, text)
+    finding = (kind, name, path, line_no, commit)
+    if key in ALLOW:
+        ALLOWED.append(finding)
+        return None
+    KEYS[finding] = (key, name, path)
+    return finding
 
 
 def file_name_patterns():
@@ -289,7 +340,9 @@ def scan_tree(repo, excludes):
             continue
         for i, line in enumerate(data.decode('utf-8', errors='replace').splitlines(), 1):
             for name in findings_in_line(line):
-                results.append(('tree', name, rel, i, ''))
+                finding = line_finding('tree', name, rel, i, '', line)
+                if finding:
+                    results.append(finding)
     return results
 
 
@@ -335,7 +388,9 @@ def scan_diff(text, kind, excludes, skip=frozenset()):
                     excluded(path, excludes):
                 continue
             for name in findings_in_text(raw[width:]):
-                results.append((kind, name, shown, line_no, commit))
+                finding = line_finding(kind, name, shown, line_no, commit, raw[width:])
+                if finding:
+                    results.append(finding)
     return results
 
 
@@ -539,6 +594,7 @@ def read_ids(source):
 
 def main(argv):
     repo, history, staged, commits, excludes = None, False, False, None, []
+    fingerprints = False
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -546,6 +602,8 @@ def main(argv):
             history = True
         elif a == '--staged':
             staged = True
+        elif a == '--fingerprints':
+            fingerprints = True
         elif a in ('--exclude', '--commits'):
             if i + 1 >= len(argv):
                 print(__doc__, file=sys.stderr); return 2
@@ -569,6 +627,10 @@ def main(argv):
               file=sys.stderr)
         return 2
     try:
+        ALLOW.clear()
+        ALLOWED.clear()
+        KEYS.clear()
+        ALLOW.update(load_allow(repo))
         if commits is not None:
             if subprocess.run(['git', '-C', repo, 'rev-parse', '--git-dir'],
                               capture_output=True).returncode != 0:  # a bare repository will do
@@ -598,14 +660,18 @@ def main(argv):
         seen.add(key)
         where = path if not line else '%s:%d' % (path, line)
         print('%s\t%s\t%s%s' % (kind, name, where, ('\t' + commit) if commit else ''))
+        if fingerprints and key in KEYS:
+            print('%s %s %s  # <reason>' % KEYS[key])
     counts = {}
     for kind, *_ in seen:
         counts[kind] = counts.get(kind, 0) + 1
     scope = ['commits'] if commits is not None else \
         ['tree'] + (['staged'] if staged else []) + (['history'] if history else [])
-    print('scan_secrets: %s; %d finding(s)%s' % (
+    allowed = len(set(ALLOWED))
+    print('scan_secrets: %s; %d finding(s)%s%s' % (
         ', '.join(scope), len(seen),
-        '' if not seen else ' (' + ', '.join('%s %d' % kv for kv in sorted(counts.items())) + ')'))
+        '' if not seen else ' (' + ', '.join('%s %d' % kv for kv in sorted(counts.items())) + ')',
+        '' if not allowed else '; %d allowed by %s' % (allowed, ALLOW_FILE)))
     return 1 if seen else 0
 
 

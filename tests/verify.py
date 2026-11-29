@@ -194,6 +194,38 @@ class Verify(unittest.TestCase):
         [line] = self.record(self.repo)
         self.assertEqual(line[4], 'passed')
 
+    def test_a_closed_pipe_as_windows_reports_it(self):
+        # Windows gives EINVAL, not EPIPE, for a write to a closed pipe; any other error stands
+        import errno
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('verify_tool', TOOL)
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        left = []
+        tool.reader_left = lambda: left.append(True)
+
+        class Closed:
+            def __init__(self, code):
+                self.code = code
+
+            def write(self, text):
+                raise OSError(self.code, os.strerror(self.code))
+
+            def flush(self):
+                pass
+
+        saved = sys.stdout
+        try:
+            for code in (errno.EINVAL, errno.EPIPE):
+                sys.stdout = Closed(code)
+                tool.say('verify: a line')
+            sys.stdout = Closed(errno.ENOSPC)
+            with self.assertRaises(OSError):
+                tool.say('verify: a line')
+        finally:
+            sys.stdout = saved
+        self.assertEqual(left, [True, True])
+
     def test_fast_gets_the_changed_paths(self):
         copy = r'''import os, shutil
 shutil.copy(os.environ['VERIFY_CHANGED'], 'changed-copy')

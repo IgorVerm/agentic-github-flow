@@ -35,12 +35,13 @@ cannot be written is reported and does not change the exit status.
 
 Output of the command passes through as bytes, whatever the encoding of this process's own
 output. A reader that leaves early (`verify.py fast | head -1`) ends only the output: the command
-runs on and the run is recorded. Exit 0 when it passed, 1 when it failed, 130 when
+runs on and the run is recorded (a closed pipe gives EPIPE, on Windows EINVAL). Exit 0 when it passed, 1 when it failed, 130 when
 interrupted, 2 for a usage error, a checkout outside git, or no command to run.
 """
 from __future__ import annotations
 
 import datetime
+import errno
 import os
 import re
 import subprocess
@@ -130,6 +131,11 @@ def append_record(path: str, fields: list) -> None:
         f.write("\t".join(flat(str(x)) for x in fields) + "\n")
 
 
+def gone(e: OSError) -> bool:
+    """Whether <e> says the reader of the output left: EPIPE, or EINVAL as Windows gives it."""
+    return isinstance(e, BrokenPipeError) or e.errno in (errno.EPIPE, errno.EINVAL)
+
+
 def reader_left() -> None:
     """The reader of the output left (`| head`): run on and record, show no more."""
     os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
@@ -139,7 +145,9 @@ def say(text: str) -> None:
     """Print a line of this script's own, flushed; after the reader left, nothing."""
     try:
         print(text, flush=True)
-    except BrokenPipeError:
+    except OSError as e:
+        if not gone(e):
+            raise
         reader_left()
 
 
@@ -148,7 +156,9 @@ def run(command: str, top: str, env: dict) -> tuple:
     last, shown = b"", True
     try:
         sys.stdout.flush()
-    except BrokenPipeError:
+    except OSError as e:
+        if not gone(e):
+            raise
         reader_left()
     proc = subprocess.Popen(command, shell=True, cwd=top, env=env, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -158,7 +168,9 @@ def run(command: str, top: str, env: dict) -> tuple:
                 try:
                     sys.stdout.buffer.write(line)
                     sys.stdout.buffer.flush()
-                except BrokenPipeError:
+                except OSError as e:
+                    if not gone(e):
+                        raise
                     shown = False
                     reader_left()
             if line.strip():

@@ -514,7 +514,10 @@ class MergePr(unittest.TestCase):
                            "gate`: unknown value 'strict', read as enforce)")
 
     TRIGGERS = {'tests/test_app.py': ['app.txt'], 'tests/test_guard.py': ['plugins/guards/*'],
-                'tests/test_ghost.py': ['gone/*'], 'tests/test_wide.py': '*'}
+                'tests/test_ghost.py': ['gone/*'], 'tests/test_wide.py': '*',
+                'tests/test_folder.py': ['plugins/guards'],
+                'tests/test_typo.py': ['plugins/gaurds.py'],
+                'tests/test_named.py': ['plugins/guards/s*ker.py']}
     TRIGGER_ROW = '| `check triggers` | `tests/triggers.json` |\n'
 
     def checks_on_main(self, text):
@@ -523,11 +526,13 @@ class MergePr(unittest.TestCase):
         self.git('switch', '-q', 'main')
         defs = 'def test_one():\n    pass\n\n\ndef test_two():\n    pass\n'
         files = {'HANDOFF.md': text, 'plugins/guards/g.py': 'x = 1\n',
+                 'plugins/guards/s\N{LATIN SMALL LETTER A WITH DIAERESIS}ker.py': 'x = 2\n',
                  'tests/triggers.json': json.dumps(self.TRIGGERS),
                  'src/app.test.js': "it('one', () => {});\n  it('two', () => {});\n",
                  'src/checks.txt': 'check_one\ncheck_two\n'}
         files.update({'tests/test_%s.py' % n: defs
-                      for n in ('app', 'guard', 'ghost', 'wide', 'other')})
+                      for n in ('app', 'guard', 'ghost', 'wide', 'other', 'folder', 'typo',
+                                'named')})
         for name, body in files.items():
             self.write(name, body)
         self.git('add', '--', *files)
@@ -607,16 +612,21 @@ class MergePr(unittest.TestCase):
         self.assertMerged(self.approved(), '--dry-run')
         self.head = self.change('tests/test_app.py', 'def test_one():\n    pass\n')
         self.assertMerged(self.approved(), '--dry-run')
-        # a trigger inside them, or one that matches everything: held
-        for name in ('tests/test_guard.py', 'tests/test_wide.py'):
+        # a trigger inside them, one that matches everything, a folder named without a
+        # wildcard, or a file whose name git would quote: held
+        for name, hit in (('tests/test_guard.py', 'plugins/guards/g.py'),
+                          ('tests/test_wide.py', 'plugins/guards/g.py'),
+                          ('tests/test_folder.py', 'plugins/guards/g.py'),
+                          ('tests/test_named.py', 'plugins/guards/s')):
             with self.subTest(name=name):
                 self.head = self.remove(name)
                 self.assertRefused(self.approved(), 'removes %s (deleted), whose trigger paths '
-                                   'are critical (plugins/guards/g.py)' % name)
+                                   'are critical (%s' % (name, hit))
                 self.undo()
         # triggers that cannot be told: held
         for name, why in (('tests/test_other.py', 'no entry for it in the trigger map'),
-                          ('tests/test_ghost.py', 'its trigger patterns match no path')):
+                          ('tests/test_ghost.py', 'its trigger patterns match no path'),
+                          ('tests/test_typo.py', 'its trigger patterns match no path')):
             with self.subTest(name=name):
                 self.head = self.remove(name)
                 self.assertRefused(self.approved(), 'removes %s (deleted) and cannot tell which '

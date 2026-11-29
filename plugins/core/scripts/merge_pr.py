@@ -81,7 +81,7 @@ only when all hold:
             trigger paths cannot be told: the row `check triggers` names a JSON file on the
             landing branch, {"<check path pattern>": ["<trigger path pattern>", ...]}, and a
             check's trigger paths are the landing branch's files those patterns match (a
-            pattern without a wildcard counts as itself). No such row, file or entry, an entry
+            pattern without a wildcard names a file or a folder). No such row, file or entry, an entry
             that matches no path, or no `critical paths`, is "cannot tell";
   rounds    fewer than three findings verdicts (FINDINGS_ROUNDS): a signed review comment or
             review of the signed-in account that does not approve, or a review of it that
@@ -360,9 +360,11 @@ def removal_reasons(path: str, base_ref: str, text: str | None, removed: list) -
             why = "no entry for it in the trigger map"
         else:
             if tree is None:
-                tree = git(path, "ls-tree", "-r", "--name-only", base_ref).stdout.splitlines()
-            paths = {f for f in tree if matches(f, pats)} | \
-                {t for t in pats if not any(c in t for c in "*?[")}
+                tree = [f for f in git(path, "ls-tree", "-r", "-z", "--name-only",
+                                       base_ref).stdout.split("\0") if f]
+            # a pattern without a wildcard is a file or a folder of the landing branch
+            pats += [t.rstrip("/") + "/*" for t in pats if not any(c in t for c in "*?[")]
+            paths = {f for f in tree if matches(f, pats)}
             hit = sorted(f for f in paths if matches(f, critical))
             if hit:
                 reasons.append(f"removes {check} ({how}), whose trigger paths are critical "

@@ -127,8 +127,9 @@ def main(argv):
         named = [a for a in argv if not a.startswith('--')]
         paths, why = changed(named)
         if paths is not None:
-            triggers, why = load_map()
+            triggers, unread = load_map()
             names, why = select(TESTS, triggers, paths)
+            why = unread or why
         print('changed: %s; running %s of %d%s' % (
             'unknown' if paths is None else '%d path(s)' % len(paths), len(names), len(TESTS),
             ' (%s)' % why if why else ': ' + ', '.join(names)), flush=True)

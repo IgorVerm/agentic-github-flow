@@ -6,8 +6,8 @@
   changed paths that cannot be read, run every test;
 - a script change runs the tests that name it, plus the `*` entries; a test's own file runs it;
 - patterns match as merge_pr.py reads them (case folded, `*` across `/`, a bare folder);
-- the map itself: one entry per file of TESTS and nothing else, every pattern matching a
-  tracked file, so no entry is "cannot tell" for merge_pr.py and no typo goes unseen;
+- the map itself: one entry per file of TESTS and nothing else, every pattern matching a file
+  git lists (tracked, or untracked and not ignored, as a new file of the same change is), so no entry is "cannot tell" for merge_pr.py and no typo goes unseen;
 - the command line: paths after the options, the VERIFY_CHANGED file, --dry-run.
 """
 import os

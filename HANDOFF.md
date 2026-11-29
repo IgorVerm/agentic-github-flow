@@ -162,27 +162,48 @@ Checked on 2026-11-29.
 | `full` | `python3 tests/run_all.py` |
 | `drive` | `none`: the tests already run the real hooks, installer and scripts |
 | `check paths` | `tests/**` |
-| `critical paths` | `plugins/guards/*`, `plugins/core/scripts/merge_pr.py`, `plugins/core/scripts/push_branch.py`, `plugins/core/scripts/push_paths.py`, `plugins/core/scripts/landing.py`, `plugins/core/scripts/review_verdict.py`, `templates/pre-push`, `tools/installer.py`, `install.sh`, `install.ps1`, `rules/*`, `plugins/*/.claude-plugin/*`, `plugins/*/.codex-plugin/*`, `.claude-plugin/marketplace.json`, `plugins/*/skills/*`, `plugins/security/scripts/scan_secrets.py` |
+| `critical paths` | `plugins/guards/*`, `plugins/core/scripts/merge_pr.py`, `plugins/core/scripts/push_branch.py`, `plugins/core/scripts/push_paths.py`, `plugins/core/scripts/landing.py`, `plugins/core/scripts/review_verdict.py`, `templates/pre-push`, `tools/installer.py`, `install.sh`, `install.ps1`, `rules/*`, `plugins/*/.claude-plugin/*`, `plugins/*/.codex-plugin/*`, `.claude-plugin/marketplace.json`, `plugins/*/skills/*`, `plugins/security/scripts/scan_secrets.py`, `plugins/core/scripts/verified_line.py`, `plugins/core/scripts/remove_merged_worktree.py`, `plugins/*/scripts/work_proof.py`, `plugins/core/scripts/delete_merged_branch.py`, `plugins/core/scripts/merge_landing.py`, `plugins/core/scripts/promote_main.py`, `plugins/core/scripts/clone_dedupe_worktree.py`, `plugins/issue-chats/scripts/archive_guard.py`, `plugins/issue-chats/scripts/chat_archivable.py`, `plugins/issue-chats/scripts/run-guard.sh`, `plugins/issue-chats/scripts/landing.py`, `plugins/issue-chats/hooks/hooks.json`, `plugins/issue-chats/scripts/start_issue_chat.py`, `plugins/codex/scripts/*`, `plugins/security/scripts/audit_dependencies.py`, `templates/gitignore-secrets`, `plugins/security/scripts/gitignore-secrets`, `.agents/plugins/marketplace.json`, `.github/workflows/*`, `tests/run_all.py`, `tests/repo_checks.py` |
 | `verification gate` | `off` |
 | `removed checks` | `maintainer` |
 | `check triggers` | `tests/check_triggers.json` |
 
-- `plugins/guards/*`: first guess (proposal §C.3): the hooks and permission rules that stop destructive git, deletes and personal data leaving; a miss there loses work or publishes data.
-- `plugins/core/scripts/merge_pr.py`: first guess: the automatic merge; a miss merges what only the maintainer may merge.
-- `plugins/core/scripts/push_branch.py`: first guess: the unasked push; a miss publishes a branch the grant does not cover.
-- `plugins/core/scripts/push_paths.py`: first guess: the paths a push may carry; a miss publishes what the gate holds.
-- `plugins/core/scripts/landing.py`: first guess: the landing mode and the settings every gate reads; a miss makes every gate read the wrong rules.
-- `plugins/core/scripts/review_verdict.py`: first guess: the review verdict the merge rests on; a miss merges without a review.
-- `templates/pre-push`: first guess: the last check before anything leaves the machine; a miss publishes secrets or personal data.
-- `tools/installer.py`: first guess: every user's setup; a miss breaks or overwrites it.
-- `install.sh`: first guess: the installer's entry on macOS and Linux.
-- `install.ps1`: first guess: the installer's entry on Windows.
-- `rules/*`: first guess: the rules every session loads; `tests/skills_format.py` holds their budget.
-- `plugins/*/.claude-plugin/*`: first guess: the manifests; versions out of step leave installed copies on old files.
-- `plugins/*/.codex-plugin/*`: first guess: the Codex manifests, as above.
-- `.claude-plugin/marketplace.json`: first guess: the third place a plugin's version lives.
-- `plugins/*/skills/*`: first guess: the skills both clients must accept.
-- `plugins/security/scripts/scan_secrets.py`: first guess: the secret scan of the pre-push hook and `tests/repo_checks.py`; the repository-wide scan for personal data, a property of every path, is left for the audit to list.
+- `plugins/guards/*`: the hooks and permission rules in every user's sessions that refuse destructive git and ask before deletes, pushes and personal data leaving; a miss lets an agent destroy uncommitted work or history, or send personal data off the machine.
+- `plugins/core/scripts/merge_pr.py`: the automatic merge; a miss merges what only the maintainer may merge (rules, guards, the installer, §Verification's commands and gate) or a change without its review, and `main` reaches every user at their next update.
+- `plugins/core/scripts/push_branch.py`: the push and pull request without asking, under a standing grant; a miss publishes a branch, or a repository, the grant does not cover.
+- `plugins/core/scripts/push_paths.py`: the paths a push without the user's yes may not carry, which the pre-push hook asks it for; a miss publishes guards, hooks or permission settings the maintainer has not seen.
+- `plugins/core/scripts/landing.py`: the landing mode, the landing branch, the automatic-merge switch and the verification gate as the default branch holds them, which every gate reads; a miss makes every gate apply the wrong rules, merging where merging is off.
+- `plugins/core/scripts/review_verdict.py`: the review verdict's format, which `merge_pr.py` reads through its `verdict()`; a miss counts an edited, foreign or missing approval and merges without an independent review.
+- `templates/pre-push`: the hook every repository installs, the last check before anything leaves the machine (deleted refs, force pushes, moved tags, secrets, personal data, held paths); a miss publishes a secret or personal data, or rewrites the remote's history, none of which can be taken back.
+- `tools/installer.py`: writes every user's setup: the rules, the plugins, the guards and the permission settings merged into `~/.claude` and `~/.codex`; a miss overwrites the user's own settings or leaves the guards out.
+- `install.sh`: the installer's entry on macOS and Linux: it makes sure of the clone in `~/.agentic-github-flow` and starts `tools/installer.py` from it; a miss starts another clone's installer or leaves a user's setup half written.
+- `install.ps1`: the same entry on Windows, with the same loss.
+- `rules/*`: the rules every session of every user loads, Codex's part included; a rule lost or loosened there reaches every user's sessions at their next update, and the git rules are what keep agents from destroying work.
+- `plugins/*/.claude-plugin/*`: the Claude Code manifests; a version out of step leaves every installed copy on old files (both clients cache plugins per version), a broken manifest keeps the plugin, the guards among them, from loading.
+- `plugins/*/.codex-plugin/*`: the Codex manifests, with the same loss in Codex.
+- `.claude-plugin/marketplace.json`: the Claude Code marketplace: which plugins exist, where and at which version; a miss leaves users without a plugin, the guards among them, or on its old files.
+- `plugins/*/skills/*`: the procedures both clients load in every user's sessions (landing, review, cleanup, verification); a skill outside what both accept is not loaded, and a wrong step leads agents to push, merge or remove work the way the gates were meant to stop.
+- `plugins/security/scripts/scan_secrets.py`: the secret scan of the pre-push hook, the `review-security` skill and `tests/repo_checks.py`; a miss lets a committed secret leave the machine.
+- `plugins/core/scripts/verified_line.py`: the `Verified:` line's format, which `merge_pr.py` reads under `verification gate`; a miss lets a landing through without its evidence once the gate is `observe` or `enforce`.
+- `plugins/core/scripts/remove_merged_worktree.py`: the agents' one way to remove a worktree (the guards refuse a raw `git worktree remove`), ignored files included; a miss deletes uncommitted or unpushed work.
+- `plugins/*/scripts/work_proof.py`: the proofs that a worktree's work survives it (stranded commits, the merged pull request), in core for the cleanup and as the copy the archive check reads; a miss calls unpushed work safe, and the worktree that holds it is removed.
+- `plugins/core/scripts/delete_merged_branch.py`: deletes a task branch on the remote only while its tip is the merged commit; a miss deletes a branch whose work is nowhere else once its worktree is gone.
+- `plugins/core/scripts/merge_landing.py`: the merge of `main` into a task branch that the merge guard names in place of `git merge`; it writes the worktree's index, skip-worktree bits and files, and a miss overwrites untracked files or loses changes git no longer shows.
+- `plugins/core/scripts/promote_main.py`: lands a candidate on the primary checkout's `main` in local-main mode; a miss overwrites the user's uncommitted, untracked or ignored files there, or moves `main` past work only the remote holds.
+- `plugins/core/scripts/clone_dedupe_worktree.py`: replaces a worktree's tracked files with clones of the primary checkout's, for itself and for `new_worktree.py`; a miss replaces an uncommitted edit, which cannot be got back.
+- `plugins/issue-chats/scripts/archive_guard.py`: the hook that lets the desktop app archive a chat, which removes its worktree, only when `chat_archivable.py` calls the worktree safe; a miss removes a worktree whose work is only on this machine.
+- `plugins/issue-chats/scripts/chat_archivable.py`: the answer the archive guard rests on (clean, and every commit on GitHub or landed); a miss loses the work of an archived chat.
+- `plugins/issue-chats/scripts/run-guard.sh`: starts the archive guard and denies when no Python runs it; a miss lets every archive through unchecked.
+- `plugins/issue-chats/scripts/landing.py`: the copy of `landing.py` that the issue-chats scripts read, the archive check's answer in local-main mode included; a miss loses what a miss of the owner loses there.
+- `plugins/issue-chats/hooks/hooks.json`: wires the archive guard (and the question-label and context-limit hooks) wherever the plugin is enabled; a miss leaves archiving, and the worktrees it removes, unguarded.
+- `plugins/issue-chats/scripts/start_issue_chat.py`: the one route an allow rule lets start a session without a prompt; a miss starts one with flags or a prompt of an agent's choosing, or beside a session that is working in the same worktree.
+- `plugins/codex/scripts/*`: the Codex worker, which runs outside every sandbox under an allow rule, with its sandboxed job, tools and import; a miss runs bytes the chat or Codex wrote outside a sandbox, or imports commits that plant hooks, settings or instructions in the chat's worktree.
+- `plugins/security/scripts/audit_dependencies.py`: the dependency audit the `review-security` and `check-web-deploy` skills run; a miss reports a vulnerable dependency as clean before a deploy.
+- `templates/gitignore-secrets`: the secrets block of every repository's `.gitignore` and the owner of the secret file names the scan reads; a miss lets a key file be committed and pushed.
+- `plugins/security/scripts/gitignore-secrets`: the copy `scan_secrets.py` reads those names from; a miss lets the scan pass a key file.
+- `.agents/plugins/marketplace.json`: the Codex marketplace: which plugins Codex installs, and from where; a miss leaves Codex users without a plugin, the guards among them.
+- `.github/workflows/*`: CI, the required check on three systems that `merge_pr.py` waits for; a workflow that runs nothing turns green, and the automatic merge rests on it.
+- `tests/run_all.py`: the runner of `fast` and `full`, the command CI runs with `--require-all`; a runner that passes without running its files turns every check green, the gates' own included.
+- `tests/repo_checks.py`: the repository-wide scan for personal data and absolute home paths, a property of every path, listed by the check that holds it because a pattern for every path would put every change under `full`; it also holds the three versions in step and the copies equal; a miss publishes an e-mail address or a home path with the next push, which cannot be taken back.
 
 ## What to read for which work
 

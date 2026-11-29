@@ -190,11 +190,14 @@ Your own pull request, in pull-request mode, until it is merged or the user take
    `set_monitor` with `auto_fix: true` and the pull request's URL), switch it on for the pull
    request you opened: it wakes the session on a failing check, a merge conflict or a review
    comment. Never the client's own auto-merge (`set_auto_merge`): merging goes through item 5.
-2. **Independent review.** A subagent given only the pull request number runs the
-   `review-change` skill and posts its verdict for the head commit, on either route of step 1.
+2. **Independent review.** A subagent given only the pull request number, and for a
+   re-review the links of the earlier findings comments, runs the `review-change` skill and
+   posts its verdict for the head commit, on either route of step 1.
 3. **Findings and failures become new commits** on the branch (never `--amend`), pushed as in
    step 7, under the grant without asking (`push_branch.py --grant <…>` alone: the pull request
-   is open), and then a new review of the new head (item 2). A
+   is open), and then a re-review of the new head (item 2), which reads the commits since
+   those findings. After the third review with findings, stop
+   and report to the user: a person decides from there, and `merge_pr.py` holds the merge. A
    change in the landing branch is merged in (step 2); a review of an earlier head still counts
    across conflict-free merges of the landing branch alone (`merge_pr.py`'s header).
 4. **Wait for CI** in the foreground: `gh pr checks <n> --watch`, called again when the tool's
@@ -206,7 +209,8 @@ Your own pull request, in pull-request mode, until it is merged or the user take
      never `gh pr ready` or `gh pr merge` yourself. It marks the draft ready and merges only when
      every condition in its header holds. A refusal for a path that merges only on the user's
      word (rules, guards, hooks, permission settings, the installer, CI or deployment
-     configuration, the merge and push gates, the switch itself) waits for the user: ask.
+     configuration, the merge and push gates, the switch itself), for removed checks or for the
+     third findings round waits for the user: ask.
    - **Not switched on:** tell the user that the pull request is ready to merge (green checks,
      the approving review and its commit) and wait for their word on it; then `gh pr ready <n>`
      and `gh pr merge <n>` with the method the repository uses.

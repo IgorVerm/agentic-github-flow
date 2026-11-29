@@ -206,7 +206,7 @@ Checked on 2026-11-29.
 - `.github/workflows/*`: CI, the required check on three systems that `merge_pr.py` waits for; a workflow that runs nothing turns green, and the automatic merge rests on it.
 - `tests/run_all.py`: the runner of `fast` and `full`, the command CI runs with `--require-all`; a runner that passes without running its files turns every check green, the gates' own included.
 - `tests/repo_checks.py`: the repository-wide scan for personal data and absolute home paths, a property of every path, listed by the check that holds it because a pattern for every path would put every change under `full`; it also holds the three versions in step and the copies equal; a miss publishes an e-mail address or a home path with the next push, which cannot be taken back.
-- `.gitattributes`: `* text=auto eol=lf`, which keeps the shell scripts LF in the clone `install.ps1` makes on Windows, where Git checks out CRLF by default; a miss makes `templates/pre-push` and the hooks' `run-python.sh` and `run-guard.sh` exit 2 on a syntax error, so every guarded tool call is blocked and every push refused for every Windows user.
+- `.gitattributes`: `* text=auto eol=lf`, which keeps the shell scripts LF in the clone `install.ps1` makes on Windows, where Git checks out CRLF by default; a miss makes the hooks' `run-python.sh` and `run-guard.sh` exit 2 on a syntax error, so every guarded tool call is blocked for every Windows user, and makes `templates/pre-push` exit 2 in a repository that copied it from that clone (the installer does not install it), so every push from there is refused.
 
 ## What to read for which work
 

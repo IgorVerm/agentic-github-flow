@@ -298,19 +298,50 @@ class RepoTests(unittest.TestCase):
         code, out, _ = run(self.repo)
         self.assertEqual(code, 1)
         self.assertIn('tests/pins.py:2', out)
-        # what a push sends: the allowed line passes, the file is read from the repository
-        write(self.repo, 'tests/pins.py', 'x = 1\n' + line + '\n')
-        git(self.repo, 'add', '--', 'tests/pins.py')
-        git(self.repo, 'commit', '-q', '-m', 'pins')
-        head = subprocess.run(['git', '-C', self.repo, 'rev-parse', 'HEAD'], capture_output=True,
-                              text=True, env=GIT_ENV).stdout.strip()
-        ids = os.path.join(self.dir, 'ids')
-        write(self.dir, 'ids', head + '\n')
-        code, out, _ = run(self.repo, '--commits', ids)
-        self.assertEqual(code, 0, out)
-        os.remove(os.path.join(self.repo, '.secret-scan-allow'))
-        code, out, _ = run(self.repo, '--commits', ids)
+        # the rule and path columns must match the key: an entry naming another file allows nothing
+        key = entry[0].split(' ', 1)[0]
+        write(self.repo, '.secret-scan-allow', allow.replace('tests/pins.py', 'docs/other.py') + '\n')
+        code, out, _ = run(self.repo)
         self.assertEqual(code, 1, out)
+        write(self.repo, '.secret-scan-allow', key + ' secret-named-assignment:OTHER_' + 'KEY '
+              'tests/pins.py  # a wrong rule\n')
+        code, out, _ = run(self.repo)
+        self.assertEqual(code, 1, out)
+        write(self.repo, '.secret-scan-allow', '# reviewed\n' + allow + '\n')
+
+        # what a push sends: the allow file counts only as the outgoing commits' trees hold it
+        def commit(*paths):
+            git(self.repo, 'add', '--', *paths)
+            git(self.repo, 'commit', '-q', '-m', 'c')
+            return subprocess.run(['git', '-C', self.repo, 'rev-parse', 'HEAD'], capture_output=True,
+                                  text=True, env=GIT_ENV).stdout.strip()
+
+        def push(*commits):
+            write(self.dir, 'ids', ''.join(c + '\n' for c in commits))
+            return run(self.repo, '--commits', os.path.join(self.dir, 'ids'))
+
+        write(self.repo, 'tests/pins.py', 'x = 1\n' + line + '\n')
+        pins = commit('tests/pins.py')
+        code, out, _ = push(pins)  # the entry is in the working tree only: not what goes out
+        self.assertEqual(code, 1, out)
+        self.assertIn('commit\tsecret-named-assignment:CERT_' + 'KEY\ttests/pins.py:2', out)
+        allowed = commit('.secret-scan-allow')
+        os.remove(os.path.join(self.repo, '.secret-scan-allow'))  # nor does the working tree count
+        code, out, _ = push(pins, allowed)  # the entry goes out with the push
+        self.assertEqual(code, 0, out)
+        self.assertIn('1 allowed by .secret-scan-allow', out)
+        # a later commit's malformed file allows nothing, and the push still reads the others
+        write(self.repo, '.secret-scan-allow', 'not an entry\n')
+        broken = commit('.secret-scan-allow')
+        self.assertEqual(push(pins, broken)[0], 1)
+        self.assertEqual(push(pins, allowed, broken)[0], 0)
+
+    def test_an_unreadable_allow_file_is_a_usage_error(self):  # #180
+        with open(os.path.join(self.repo, '.secret-scan-allow'), 'wb') as f:
+            f.write(b'\xff\xfe not UTF-8\n')
+        code, _, err = run(self.repo)
+        self.assertEqual(code, 2)
+        self.assertIn('not UTF-8', err)
 
     def test_an_allow_entry_needs_its_reason(self):  # #180
         for text in ('f' * 64 + ' secret-named-assignment:X_KEY a.py\n',

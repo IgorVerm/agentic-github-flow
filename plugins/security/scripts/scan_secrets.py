@@ -27,7 +27,7 @@ What it scans:
   whatever `.gitattributes` says) and is not UTF-16 text has its content skipped in that commit:
   model data such as a `.glb` matches token patterns by chance (#55). Its name is still judged,
   and so is the same file in a commit where it is text. The working tree is
-  not read then. Anything that is not a commit or a tag is an error, so nothing goes out unread.
+  not read then, nor its allow file (below). Anything that is not a commit or a tag is an error, so nothing goes out unread.
   A file name holding a token is reported as `(a file name)`, never printed.
 
 What it looks for:
@@ -49,12 +49,20 @@ Reviewed false positives (#180): a file `.secret-scan-allow` at <repo>'s root li
 that are known not to be secrets, one per line: `<key> <rule> <path>  # <reason>`. The key is the
 SHA-256 of the rule, the path and the line's text without its outer white space, so the value
 itself is never written down, and a change to the line (a real secret put in its place) is a new
-finding. Only findings in a file's lines can be allowed; a file name, a commit message and a tag
-message cannot. A line without a reason, or one that is not of this form, is a usage error
-(exit 2). The summary counts what the file allowed. `--fingerprints` prints each finding that can
-be allowed in the file's own form, with `<reason>` left for the user to write: copy only what was
-reviewed. The file merges and leaves only on the user's word (`merge_pr.py`'s EXCLUDED), so the
-route that pushes without asking cannot carry a new exception.
+finding. An entry allows a finding only when its key, its rule and its path all match, so the
+columns a reviewer reads cannot name another file than the key does. Only findings in a file's
+lines can be allowed; a file name, a commit message, a tag message and a line in a file whose
+name holds a token cannot. The summary counts what the file allowed. `--fingerprints` prints
+each finding that can be allowed in the file's own form, with `<reason>` left for the user to
+write: copy only what was reviewed.
+Where the file is read: the working tree's for the tree, `--staged` and `--history`, where a
+line without a reason, one not of this form, or a file that is not UTF-8 text is a usage error
+(exit 2). With `--commits`, only what goes out: the file as each outgoing commit's tree holds it
+(every entry of any of them counts; one of them that is not of this form allows nothing), never
+the working tree's, so an entry that is not committed allows nothing in a push. An entry in an
+outgoing tree was either on the remote already or added by an outgoing commit, and the file
+leaves and merges only on the user's word (`merge_pr.py`'s EXCLUDED, which `push_paths.py`
+checks on the route that pushes without asking), so that route cannot carry a new exception.
 
 Exit 0 when nothing was found, 1 on any finding, 2 on a usage or git error. Reading is local;
 nothing leaves the machine. Patterns are a known list, not entropy: a secret of a format not
@@ -140,9 +148,9 @@ SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', 'target', '
 MAX_BYTES = 2 * 1024 * 1024
 ALLOW_FILE = '.secret-scan-allow'
 ALLOW_ENTRY = re.compile(r'([0-9a-f]{64}) (\S+) (\S.*?) +# *(\S.*)')
-ALLOW = set()     # the keys of .secret-scan-allow, read by main
-ALLOWED = []      # the findings it allowed
-KEYS = {}         # finding -> its key, for --fingerprints
+ALLOW = set()     # (key, rule, path) of the entries in force: main, or scan_commits
+ALLOWED = set()   # the findings they allowed
+KEYS = {}         # finding -> its (key, rule, path), for --fingerprints
 
 
 def allow_key(rule, path, text):
@@ -150,32 +158,62 @@ def allow_key(rule, path, text):
     return hashlib.sha256('\n'.join((rule, path, text.strip())).encode('utf-8', 'replace')).hexdigest()
 
 
+def parse_allow(text, strict=True):
+    """The (key, rule, path) entries of an allow file's text. strict: RuntimeError for a line
+    not of the form; otherwise such a line allows nothing."""
+    entries = set()
+    for n, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        m = ALLOW_ENTRY.fullmatch(line)
+        if m:
+            entries.add(m.group(1, 2, 3))
+        elif strict:
+            raise RuntimeError('%s:%d is not `<key> <rule> <path>  # <reason>`' % (ALLOW_FILE, n))
+    return entries
+
+
 def load_allow(repo):
-    """The keys of <repo>/.secret-scan-allow; RuntimeError for an entry without its reason."""
+    """The entries of the working tree's <repo>/.secret-scan-allow; RuntimeError for a file that
+    cannot be read or is not UTF-8 text, and for an entry not of the form."""
     path = os.path.join(repo, ALLOW_FILE)
-    if not os.path.isfile(path):
+    if not os.path.lexists(path):
         return set()
-    keys = set()
-    with open(path, encoding='utf-8') as f:
-        for n, line in enumerate(f, 1):
-            line = line.strip()
-            if not line or line.startswith('#'):
-                continue
-            m = ALLOW_ENTRY.fullmatch(line)
-            if not m:
-                raise RuntimeError('%s:%d is not `<key> <rule> <path>  # <reason>`' % (ALLOW_FILE, n))
-            keys.add(m.group(1))
-    return keys
+    try:
+        with open(path, 'rb') as f:
+            data = f.read()
+    except OSError as exc:
+        raise RuntimeError('cannot read %s: %s' % (ALLOW_FILE, exc.strerror or exc))
+    try:
+        text = data.decode('utf-8')
+    except UnicodeDecodeError:
+        raise RuntimeError('%s is not UTF-8 text' % ALLOW_FILE)
+    return parse_allow(text)
 
 
-def line_finding(kind, name, path, line_no, commit, text):
-    """A finding in a file's line, or None when .secret-scan-allow lists it."""
-    key = allow_key(name, path, text)
+def commits_allow(repo, commits):
+    """The entries of .secret-scan-allow as the trees of `commits` hold it, all of them together;
+    an entry not of the form allows nothing. One git call for all commits, one per distinct file."""
+    found = git_input(repo, ''.join('%s:%s\n' % (c, ALLOW_FILE) for c in commits), 'cat-file',
+                      '--batch-check=%(objectname) %(objecttype)').splitlines()
+    entries = set()
+    for blob in sorted({line.split()[0] for line in found if line.endswith(' blob')}):
+        entries |= parse_allow(git_input(repo, '', 'cat-file', 'blob', blob), strict=False)
+    return entries
+
+
+def line_finding(kind, name, path, line_no, commit, text, allowable=True):
+    """A finding in a file's line, or None when an entry in force lists it. Not allowable: a line
+    in a file whose name holds a token (its path is never printed nor keyed)."""
     finding = (kind, name, path, line_no, commit)
-    if key in ALLOW:
-        ALLOWED.append(finding)
+    if not allowable:
+        return finding
+    entry = (allow_key(name, path, text), name, path)
+    if entry in ALLOW:
+        ALLOWED.add(finding)
         return None
-    KEYS[finding] = (key, name, path)
+    KEYS[finding] = entry
     return finding
 
 
@@ -388,7 +426,8 @@ def scan_diff(text, kind, excludes, skip=frozenset()):
                     excluded(path, excludes):
                 continue
             for name in findings_in_text(raw[width:]):
-                finding = line_finding(kind, name, shown, line_no, commit, raw[width:])
+                finding = line_finding(kind, name, shown, line_no, commit, raw[width:],
+                                       allowable=shown == path)
                 if finding:
                     results.append(finding)
     return results
@@ -540,10 +579,12 @@ def scan_commits(repo, ids, excludes):
     """Findings in what a push sends (templates/pre-push lists the objects): the lines each
     commit adds (a merge: what is new against every parent; a binary file's not, skipped_binary),
     each commit message and each annotated tag's message. The working tree is not read: it is
-    not what goes out."""
+    not what goes out; the allow file is read from the outgoing commits' trees (commits_allow)."""
     commits, tags = outgoing(repo, ids)
     results = []
+    ALLOW.clear()
     if commits:
+        ALLOW.update(commits_allow(repo, commits))
         stdin = ''.join(c + '\n' for c in commits)
         diff = git_input(repo, stdin, *DIFF_CONFIG, 'log', '--no-walk=unsorted', '--stdin',
                          '--cc', '--no-renames', *DIFF_OPTIONS, '--full-index',
@@ -630,7 +671,8 @@ def main(argv):
         ALLOW.clear()
         ALLOWED.clear()
         KEYS.clear()
-        ALLOW.update(load_allow(repo))
+        if commits is None:
+            ALLOW.update(load_allow(repo))
         if commits is not None:
             if subprocess.run(['git', '-C', repo, 'rev-parse', '--git-dir'],
                               capture_output=True).returncode != 0:  # a bare repository will do
@@ -667,7 +709,7 @@ def main(argv):
         counts[kind] = counts.get(kind, 0) + 1
     scope = ['commits'] if commits is not None else \
         ['tree'] + (['staged'] if staged else []) + (['history'] if history else [])
-    allowed = len(set(ALLOWED))
+    allowed = len(ALLOWED)
     print('scan_secrets: %s; %d finding(s)%s%s' % (
         ', '.join(scope), len(seen),
         '' if not seen else ' (' + ', '.join('%s %d' % kv for kv in sorted(counts.items())) + ')',

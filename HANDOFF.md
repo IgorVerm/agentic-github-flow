@@ -128,7 +128,9 @@ Checked on 2026-11-29.
   (`scan_secrets.py --commits`) or personal data (`pre_tool_personal_data.py --commits`), run
   from the installed clone `~/.agentic-github-flow`, failing closed. Both skip the content of
   a file that is binary in a commit and no UTF-16 text (#55: `.glb` model data read as
-  addresses); its name is still judged. Its protected-path check
+  addresses); its name is still judged. A reviewed false positive is listed in the
+  repository's `.secret-scan-allow` (#180), read from the outgoing commits, which leaves and
+  merges only on the user's word. The hook's protected-path check
   (`plugins/core/scripts/push_paths.py`, the paths of `merge_pr.py`) runs only when
   `AGENTIC_GITHUB_FLOW_UNASKED_PUSH` is set: `push_branch.py` sets it for its own push. This
   repository's tests build their planted tokens and addresses by concatenation, or the hook refuses

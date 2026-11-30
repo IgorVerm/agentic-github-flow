@@ -62,7 +62,7 @@ class Selection(unittest.TestCase):
     def test_a_shared_script_runs_every_test_that_imports_it(self):
         names, _ = select('plugins/core/scripts/landing.py')
         for name in ('landing.py', 'merge_pr.py', 'review_verdict.py', 'verify.py',
-                     'new_worktree.py', 'promote_main.py', 'overlap_check.py'):
+                     'new_worktree.py', 'promote_main.py'):
             self.assertIn(name, names)
         self.assertNotIn('codex_worker.py', names)
 

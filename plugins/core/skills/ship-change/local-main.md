@@ -51,9 +51,9 @@ The issue stays open, assigned to you, until the push.
 2. **The reviewer,** a fresh session or subagent that did not write the change, reviews the diff
    and the evidence of S with the `review-change` skill. What affects correctness or the stated
    requirements goes back to the author; a new author commit needs a new review.
-3. **It lands S.** `git fetch origin` first. It writes step 4's record to a file outside the
-   repository and passes it to every `promote_main.py` call below as `--body-file <file>`, so
-   the gate reads the `Verified:` line as checked. When the local `<landing>` and the fetched
+3. **It lands S.** `git fetch origin` first. Before each `promote_main.py` call below it writes
+   step 4's record, naming the commit that call lands, to a file outside the repository and
+   passes it as `--body-file <file>`, so the gate reads the `Verified:` line as checked. When the local `<landing>` and the fetched
    `origin/<landing>` are both in S: the overlap check (SKILL step 5) on S's branch, then
    `promote_main.py <S>`. Otherwise it builds away from the landing branch:
    `python3 <plugin>/scripts/new_worktree.py <n>-integrate --branch integrate/<n> --base <landing>`,

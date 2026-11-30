@@ -40,9 +40,9 @@ The body is --body-file (`-` reads stdin), read as UTF-8, or with --pr the body 
 <n> as `gh pr view` gives it, so no shell redirection is needed (inside the Claude Code sandbox
 gh runs only as a call of its own). -R must name the same repository as origin; without it,
 origin on github.com. AGENTIC_GITHUB_FLOW_GH, a JSON list, replaces the `gh` command. With
---body-file it is offline. merge_pr.py and push_branch.py (beside this file) check the line by
-parse() where the row `verification gate` of HANDOFF.md's `## Verification` says so (landing.py's
-verification_gate()).
+--body-file it is offline. merge_pr.py, push_branch.py and promote_main.py (beside this file)
+check the line by parse() where the row `verification gate` of HANDOFF.md's `## Verification`
+says so (landing.py's verification_gate()).
 """
 from __future__ import annotations
 

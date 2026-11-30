@@ -52,9 +52,10 @@ stays off, unless a category above holds it.
 
 **The bound.** One line per part, no deep analysis: in the audit's pull request (in local-main
 mode, its landing comment) each part read gets its category, or `none`, and one reason. A part
-the audit doubts is listed with its line, not investigated further. The first audit reads every part; a later one reads the parts changed
-or added since the commit the last audit read, and every part only against a category that is
-new since then. The same place states the commit the audit read and how many parts it read.
+the audit doubts is listed with its line, not investigated further. The first audit reads every
+part; a later one reads the parts changed or added since the commit the last audit read, and
+every part only against a category that is new since then. The same place states the commit
+the audit read and how many parts it read.
 
 It writes the `critical paths` row with one line per entry under the table, naming the category
 and the loss (``- `<pattern>`: <category>: <loss>``), as an audit change: a landing that changes

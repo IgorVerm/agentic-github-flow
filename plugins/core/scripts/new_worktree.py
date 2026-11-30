@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Create a task worktree in the agreed place: <repo>-worktrees/<task> beside the primary checkout.
 
-Usage: python3 new_worktree.py <task> [--branch <name>] [--base <ref>] [--no-fetch]
-                               [--no-clones | --clones]
+Usage: python3 new_worktree.py [-C <primary checkout>] <task> [--branch <name>] [--base <ref>]
+                               [--no-fetch] [--no-clones | --clones]
 
-Run it from the primary checkout of a repository. It fetches origin (unless --no-fetch), then
-creates `../<repo>-worktrees/<task>` on a new branch (default `agent/<task>`) from <base>
-(default: the landing branch, the row `landing branch` of HANDOFF.md's `## Landing settings`
+Run it from the primary checkout of a repository, or name that checkout with -C from anywhere
+else: a chat in a linked worktree (the overview chat) runs the bare call
+`python3 <this script> -C <primary> <task>`, which a `sandbox.excludedCommands` entry for the
+script matches, where `cd <primary> && …` never does (#193). It fetches origin (unless
+--no-fetch), then creates `../<repo>-worktrees/<task>` on a new branch (default
+`agent/<task>`) from <base> (default: the landing branch, the row `landing branch` of HANDOFF.md's `## Landing settings`
 (landing.py), else origin's default branch as fetched, else local main or master; in local-main
 mode the local landing branch while it holds landings not pushed yet). It refuses a task that
-is not a plain name, an existing path or branch, a linked worktree as the starting point, and a
-checkout inside a cloud-synced folder (iCloud Drive, OneDrive, Dropbox, Google Drive), where
-sync clients corrupt git's files. When the repository's post-checkout hook fails, git still
-makes the worktree and its branch and exits with the hook's status; so does this script, and it
-says that the worktree stands.
+is not a plain name, an existing path or branch, a linked worktree as the starting point (the
+cwd, or the folder -C names), and a checkout inside a cloud-synced folder (iCloud Drive,
+OneDrive, Dropbox, Google Drive), where sync clients corrupt git's files. When the repository's
+post-checkout hook fails, git still makes the worktree and its branch and exits with the hook's
+status; so does this script, and it says that the worktree stands. When `git worktree add`
+fails without making the worktree (inside the sandbox, `.git/worktrees` is read-only), git has
+already created the branch; the script deletes it again, while it is still at the base commit
+and no worktree holds it, so a retry finds no branch in the way.
 
 Clones (on by default on macOS; the maintainer's ruling on #19, DESIGN_DECISIONS.md): the
 tracked files are APFS clones of the primary checkout's (copy-on-write: they share disk
@@ -230,11 +236,34 @@ def post_checkout(dest: str) -> int:
     return rc
 
 
-def add_with_clones(primary, dest, branch, base, by_blob) -> int:
+def drop_left_branch(primary, branch, base_sha) -> None:
+    """After `git worktree add -b` failed without a worktree: git created the branch before it
+    tried the worktree (builtin/worktree.c) and leaves it. Delete it, but only while it still
+    points at the base commit and no worktree has it checked out (`update-ref -d` with the old
+    value refuses a branch that moved)."""
+    ref = 'refs/heads/' + branch
+    if not base_sha or git('rev-parse', '-q', '--verify', ref, cwd=primary).returncode != 0:
+        return
+    listed = git('worktree', 'list', '--porcelain', cwd=primary).stdout.splitlines()
+    if 'branch ' + ref in listed:
+        print(f'new_worktree: branch {branch} stays: a worktree has it checked out',
+              file=sys.stderr)
+        return
+    dropped = git('update-ref', '-d', ref, base_sha, cwd=primary)
+    if dropped.returncode == 0:
+        print(f'new_worktree: deleted branch {branch}, which the failed `git worktree add` left '
+              'behind', file=sys.stderr)
+    else:
+        print(f'new_worktree: branch {branch} stays: ' + dropped.stderr.strip(), file=sys.stderr)
+
+
+def add_with_clones(primary, dest, branch, base, base_sha, by_blob) -> int:
     added = git('worktree', 'add', '-q', '--no-checkout', '--no-track', '-b', branch, dest, base,
                 cwd=primary)
     if added.returncode != 0:
         print('new_worktree: ' + added.stderr.strip(), file=sys.stderr)
+        if not os.path.exists(os.path.join(dest, '.git')):
+            drop_left_branch(primary, branch, base_sha)
         return 1
     print(f'new_worktree: {dest} on {branch} from {base}')
     try:
@@ -258,7 +287,7 @@ def add_with_clones(primary, dest, branch, base, by_blob) -> int:
     return post_checkout(dest)
 
 
-def add_plain(primary, dest, branch, base) -> int:
+def add_plain(primary, dest, branch, base, base_sha) -> int:
     """`git worktree add`; returns 0, the failing post-checkout hook's status (the worktree
     stands), or 1 when there is no worktree."""
     added = git('worktree', 'add', '-q', '--no-track', '-b', branch, dest, base, cwd=primary)
@@ -271,24 +300,27 @@ def add_plain(primary, dest, branch, base) -> int:
         return added.returncode
     if added.returncode != 0:
         print('new_worktree: ' + added.stderr.strip(), file=sys.stderr)
+        drop_left_branch(primary, branch, base_sha)
         return 1
     print(f'new_worktree: {dest} on {branch} from {base}')
     return 0
 
 
 def main(argv: list[str]) -> int:
-    branch, base, fetch, clones, rest = None, None, True, None, []
+    branch, base, fetch, clones, start, rest = None, None, True, None, None, []
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ('--branch', '--base'):
+        if a in ('--branch', '--base', '-C'):
             if i + 1 >= len(argv):
                 print(__doc__, file=sys.stderr)
                 return 2
             if a == '--branch':
                 branch = argv[i + 1]
-            else:
+            elif a == '--base':
                 base = argv[i + 1]
+            else:
+                start = os.path.abspath(argv[i + 1])
             i += 2
             continue
         if a == '--no-fetch':
@@ -311,16 +343,24 @@ def main(argv: list[str]) -> int:
         return 1
     branch = branch or f'agent/{task}'
 
-    top = git('rev-parse', '--show-toplevel')
+    where = start or os.getcwd()
+    if start and not os.path.isdir(start):
+        print(f'new_worktree: -C {start}: no such folder', file=sys.stderr)
+        return 1
+    top = git('rev-parse', '--show-toplevel', cwd=where)
     if top.returncode != 0:
-        print('new_worktree: not inside a git checkout', file=sys.stderr)
+        print(f'new_worktree: not inside a git checkout: {where}', file=sys.stderr)
         return 1
     primary = os.path.normpath(top.stdout.strip())
-    common = git('rev-parse', '--git-common-dir').stdout.strip()  # relative to the cwd
-    common = os.path.realpath(common if os.path.isabs(common) else os.path.join(os.getcwd(), common))
+    common = git('rev-parse', '--git-common-dir', cwd=where).stdout.strip()  # relative to it
+    common = os.path.realpath(common if os.path.isabs(common) else os.path.join(where, common))
     if os.path.normcase(os.path.dirname(common)) != os.path.normcase(os.path.realpath(primary)):
-        print('new_worktree: run it from the primary checkout, not from a linked worktree',
-              file=sys.stderr)
+        if start:
+            print(f'new_worktree: -C {start} is a linked worktree; name the primary checkout '
+                  f'({os.path.dirname(common)})', file=sys.stderr)
+        else:
+            print('new_worktree: run it from the primary checkout, or name it with -C <primary '
+                  'checkout>; not from a linked worktree', file=sys.stderr)
         return 1
     real = os.path.realpath(primary) + os.sep
     if any(s in real for s in SYNCED):
@@ -350,16 +390,18 @@ def main(argv: list[str]) -> int:
         print('new_worktree: no base found (the landing branch HANDOFF.md names, else '
               'origin/HEAD, origin/main, main or master); pass --base', file=sys.stderr)
         return 1
+    base_sha = git('rev-parse', '-q', '--verify', base + '^{commit}',
+                   cwd=primary).stdout.strip()
 
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     dedupe_after = False
     if clones_wanted(clones):
         by_blob, reason, dedupe_after = clone_plan(primary, base, os.path.dirname(dest))
         if reason is None:
-            return add_with_clones(primary, dest, branch, base, by_blob)
+            return add_with_clones(primary, dest, branch, base, base_sha, by_blob)
         print(f'new_worktree: no clones ({reason}); a plain checkout'
               + (', then deduplication' if dedupe_after else ''))
-    rc = add_plain(primary, dest, branch, base)
+    rc = add_plain(primary, dest, branch, base, base_sha)
     if dedupe_after and os.path.exists(os.path.join(dest, '.git')):
         d = subprocess.run([sys.executable, os.path.join(HERE, 'clone_dedupe_worktree.py'),
                             '--apply', primary, dest], capture_output=True, text=True)

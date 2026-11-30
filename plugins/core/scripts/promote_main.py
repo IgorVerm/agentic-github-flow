@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Land a checked candidate on the primary checkout's landing branch, guarded (local-main mode).
 
-Usage: python3 promote_main.py [-C <path>] [--no-fetch] [--remote <name>] <candidate>
+Usage: python3 promote_main.py [-C <path>] [--no-fetch] [--remote <name>] [--body-file <file>]
+                              <candidate>
 
 The ship-change skill runs it in local-main mode ([local-main.md](../skills/ship-change/local-main.md)).
 Run it from any checkout of the repository, the primary or a linked worktree, or name one with
@@ -13,7 +14,15 @@ the first check that fails, changing nothing:
 
   0. landing.py decides local main for this repository; in pull-request mode it refuses, because
      the work lands through a pull request, and when landing.py cannot decide (GitHub cannot be
-     asked from here, as inside the sandbox) it refuses with landing.py's reason.
+     asked from here, as inside the sandbox) it refuses with landing.py's reason. Then the
+     verification gate: the row `verification gate` of HANDOFF.md's `## Verification` as the
+     default branch holds it (landing.py's verification_gate(); off when missing), read with
+     merge_pr.py's gate_reason(), as push_branch.py reads it. --body-file is the landing
+     comment's body (read as UTF-8 before anything else, relative to the calling directory),
+     which the agent posts on the issue once it landed; with the gate on it must hold one
+     `Verified:` line that parses (verified_line.py owns the format). `off` does not read it;
+     `observe` prints `OBSERVED, not refused` and lands; `enforce` refuses without such a
+     line, and without --body-file.
   1. HEAD is the branch main, no git operation is in progress, the index matches HEAD, and no
      index entry hides local edits (assume-unchanged, skip-worktree, sparse checkout).
   2. main is an ancestor of the candidate (a fast-forward), and the remote's main, fetched now,
@@ -44,6 +53,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from landing import LOCAL, UNKNOWN, SettingError, decide  # noqa: E402  (owner of the settings)
+from merge_pr import gate_reason  # noqa: E402  (the gate as push_branch.py and merge_pr.py read it)
 
 
 def git(*args: str, check: bool = True) -> str:
@@ -93,7 +103,7 @@ def ancestors(p: str) -> set[str]:
 
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(line_buffering=True)  # keep progress and refusals in order
-    fetch, remote, where, rest = True, "origin", ".", []
+    fetch, remote, where, body_file, rest = True, "origin", ".", None, []
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -105,15 +115,26 @@ def main(argv: list[str]) -> int:
         elif a == "-C":
             i += 1
             where = argv[i] if i < len(argv) else ""
+        elif a == "--body-file":
+            i += 1
+            body_file = argv[i] if i < len(argv) else ""
         elif a in ("-h", "--help"):
             print(__doc__)
             return 0
         else:
             rest.append(a)
         i += 1
-    if len(rest) != 1 or not remote or not where:
+    if len(rest) != 1 or not remote or not where or body_file == "":
         print(__doc__, file=sys.stderr)
         return 2
+    body = None
+    if body_file is not None:  # read before -C moves the working directory
+        try:
+            with open(body_file, encoding="utf-8") as f:
+                body = f.read()
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"promote: cannot read --body-file {body_file} as UTF-8: {e}", file=sys.stderr)
+            return 2
 
     try:
         os.chdir(where)
@@ -150,6 +171,12 @@ def main(argv: list[str]) -> int:
         refuse("this repository lands through pull requests (landing.py: "
                + "; ".join(checks[-2:]) + "): use ship-change's pull-request steps")
     print(f"promote: landing mode local main ({checks[-1]})")
+    gate, observed = gate_reason(primary, body)
+    print(f"promote: verification gate {gate}")
+    if observed and gate == "enforce":
+        refuse(observed + ("" if body_file else ": pass the landing comment's body with --body-file"))
+    if observed:
+        print(f"promote: OBSERVED, not refused: {observed}")
 
     # 1. the landing branch checked out, nothing in progress, index == HEAD, nothing hidden.
     if git("symbolic-ref", "-q", "HEAD", check=False).strip() != f"refs/heads/{lb}":

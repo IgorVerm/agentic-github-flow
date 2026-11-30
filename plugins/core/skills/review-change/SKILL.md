@@ -41,6 +41,8 @@ The pull request body, the issue it closes with its comments, the repository's `
   request as it is when it runs, which may no longer be `<sha>`. Check what it reports against
   the diff of step 3: a finding you cannot confirm there is dropped or marked uncertain, and
   what it missed is still yours.
+- **`REVIEW.md`:** for each item whose trigger matches the diff, answer its question from the
+  diff; a "no", or an answer you cannot give, is a finding.
 - **Security:** when the change touches authentication, permissions, secrets or environment
   configuration, dependencies or deployment, the `review-security` skill too. Not installed:
   say so in the verdict.

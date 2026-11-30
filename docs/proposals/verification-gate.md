@@ -224,20 +224,16 @@ already requires in local-main mode.
 
 **The audit agent** lists the critical systems. It is a session with a fresh context that
 reads the repository, not the history of one change, and answers one question per part of
-the code: if this broke unnoticed, what would be lost that cannot be taken back or would
-stop the work (data, money, security, a release, the method's own gates)? It writes the
-list with one line of reason per entry, as an audit change (above). It runs when the
-section is first written, and again at each `Review by:` date. An agent that is working on
-a change never edits the list for that change (P2). If it thinks a part is missing from
-the list, it says so on an issue for the next audit.
+the code: if this broke unnoticed, what would be lost? It writes the list with one line of
+reason per entry, as an audit change (above). An agent that is working on a change never
+edits the list for that change (P2). If it thinks a part is missing from the list, it says
+so on an issue for the next audit.
 
-The reviewer of an audit change checks what a person would not have time to: that the
-change belongs to an audit issue and its session has no other change open or in hand
-that the list bears on (otherwise it is refused, whatever it says); that every
-entry answers the audit's question with a reason that names the loss; that every removed
-entry says what changed in the code since it was listed, and a removal without that is
-refused; that no part with an irreversible loss is missing (the reviewer names any it
-finds); and that the change holds nothing else.
+What makes a part critical, the bound on the audit's effort, when it runs and what the
+reviewer of an audit change checks have one owner: the `verify` skill's
+`writing-the-section.md`, §The list of critical paths (widened in #185). The reviewer checks
+what a person would not have time to, and a change that does not belong to an audit issue
+is refused, whatever it says.
 The maintainer can read the list at any time and overrule an entry; nothing waits for him
 to do so.
 
@@ -404,7 +400,9 @@ to the checks that exist. After that the system holds by construction, because n
 enter only through the admission test. The audit is repeated at a `**Review by:**` date,
 which the maintainer sets when the section merges, on
 the repository's `DESIGN_DECISIONS.md` entry for its verification settings, because what is
-critical changes as a product grows; a pruning pass follows only if the list changed.
+critical changes as a product grows, and when a category of critical parts is added (the
+`verify` skill's `writing-the-section.md` owns when it runs); a pruning pass follows only if
+the list changed.
 
 **6. Flaky checks** (article §3). Not skipped, not given a sleep, not retried until green.
 The cause is fixed, or the check is deleted with the reason written down.

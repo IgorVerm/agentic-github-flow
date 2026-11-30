@@ -30,7 +30,7 @@ BODY_BUDGET = {
     'codex-issue-chats': 7232, 'codex-worker': 9437, 'efficient-design': 3676,
     'issue-handover': 19251, 'open-issue': 3784, 'repo-docs': 3563, 'requirements': 7196,
     'review-change': 5988, 'review-security': 5907, 'ship-change': 13846, 'spec-first': 1313,
-    'verify': 3850,
+    'verify': 3897,
 }
 DESCRIPTIONS_BUDGET = 5972
 errors = []

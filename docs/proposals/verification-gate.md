@@ -400,7 +400,9 @@ to the checks that exist. After that the system holds by construction, because n
 enter only through the admission test. The audit is repeated at a `**Review by:**` date,
 which the maintainer sets when the section merges, on
 the repository's `DESIGN_DECISIONS.md` entry for its verification settings, because what is
-critical changes as a product grows; a pruning pass follows only if the list changed.
+critical changes as a product grows, and when a category of critical parts is added (the
+`verify` skill's `writing-the-section.md` owns when it runs); a pruning pass follows only if
+the list changed.
 
 **6. Flaky checks** (article §3). Not skipped, not given a sleep, not retried until green.
 The cause is fixed, or the check is deleted with the reason written down.

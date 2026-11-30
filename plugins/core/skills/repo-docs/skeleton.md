@@ -64,7 +64,7 @@ The `## Verification` section, read by the `verify` skill from the default branc
 - `critical paths` is written by an audit agent, one reason line per entry under the table, as
   an audit change (the `verify` skill's `writing-the-section.md`); the other rows change on the
   maintainer's word. Each pattern stands in backticks, and its reason line opens with it
-  (``- `<pattern>`: <reason>``): `merge_pr.py` counts only such lines as the list.
+  (``- `<pattern>`: <category>: <loss>``): `merge_pr.py` counts only such lines as the list.
 - `verification gate` is `off`, `observe` (report what would be refused) or `enforce` (refuse
   the unasked push and the automatic merge); `off` when the row is missing.
 - `removed checks` names who approves a change that removes checks: `maintainer`, or

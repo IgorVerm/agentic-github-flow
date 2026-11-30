@@ -1,6 +1,7 @@
 # Writing a repository's Verification section
 
-Read when a repository's `## Verification` section is first written. Its rows and their defaults:
+Read when a repository's `## Verification` section is first written, and at every audit of its
+`critical paths` (§The list of critical paths). Its rows and their defaults:
 the `repo-docs` skill's `skeleton.md`. Every repository that installs the method gets the
 section; one without CI runs `full` before every landing.
 
@@ -38,7 +39,8 @@ lost? A part is critical when the answer falls in one of these categories:
 - **`loss`:** what cannot be taken back: data, money, security, a release.
 - **`stop`:** the work stops.
 - **`gate`:** one of the method's own gates, or an instrument the method's decisions rest on,
-  even one that blocks nothing: `verify.py`'s record, the report an `observe` gate writes.
+  even one that blocks nothing: `verify.py`'s record, the report on how the checks perform
+  from which the gates to enforce are chosen.
 - **`daily`:** a script every chat relies on daily (hand-over, start, archive, worktree,
   landing) whose silent failure stops or misleads all chats.
 - **`silent`:** a wrong result that nothing shows, even one that can be undone. Silence
@@ -48,12 +50,11 @@ lost? A part is critical when the answer falls in one of these categories:
 A part that fails loudly, so that it is noticed at once, and is redone by running it again
 stays off, unless a category above holds it.
 
-**The bound.** One line per part, no deep analysis: in the audit's pull request each part read
-gets its category, or `none`, and one reason. A part the audit doubts is listed with its line,
-not investigated further. The first audit reads every part; a later one reads the parts changed
-or added since the commit the last audit read, which its pull request states, and every part
-only against a category that is new since then. The pull request states that commit and how
-many parts it read.
+**The bound.** One line per part, no deep analysis: in the audit's pull request (in local-main
+mode, its landing comment) each part read gets its category, or `none`, and one reason. A part
+the audit doubts is listed with its line, not investigated further. The first audit reads every part; a later one reads the parts changed
+or added since the commit the last audit read, and every part only against a category that is
+new since then. The same place states the commit the audit read and how many parts it read.
 
 It writes the `critical paths` row with one line per entry under the table, naming the category
 and the loss (``- `<pattern>`: <category>: <loss>``), as an audit change: a landing that changes

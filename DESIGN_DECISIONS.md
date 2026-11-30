@@ -80,7 +80,8 @@ the map `merge_pr.py` also reads for removed checks (one owner for both); `skill
 runs everything. `full` is `python3 tests/run_all.py`, in CI on three systems. `removed checks`
 stays `maintainer` until the first pruning pass (#161) has merged. `critical paths` holds the
 proposal's first guess (§C.3) until the audit change replaces it; the audit change gets an issue
-of its own. `verification gate` stays `off` for now (`observe` since 2026-11-30, the entry at the top). His answers on #158, 2026-11-29: "1 off 2
+of its own. `verification gate` stays `off` for now (`observe` since 2026-11-30: *The
+verification gate here: observe, 2026-11-30*). His answers on #158, 2026-11-29: "1 off 2
 nieuwe issue 3 2 weken revieuw test repo pax_deorum".
 **Rejected:** a number of tests or of seconds as a gate (first and second rounds); keeping a
 check for having caught something (third round). **Binds:** `HANDOFF.md` §Verification,

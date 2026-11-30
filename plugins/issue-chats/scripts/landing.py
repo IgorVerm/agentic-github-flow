@@ -53,8 +53,8 @@ merge_pr.py (beside this file) reads it through automatic_merge() and refuses wh
 The row `verification gate` of the section `## Verification` (its name may stand in backticks)
 is `off`, `observe` or `enforce`; off when it is missing, enforce for any other value (an
 empty cell too).
-merge_pr.py and push_branch.py read it through verification_gate() and check the landing's
-`Verified:` line by it.
+merge_pr.py, push_branch.py and promote_main.py read it through verification_gate() and check
+the landing's `Verified:` line by it.
 The scripts that count "merged" or
 "landed" and the worktree tool read it through landing_setting() here; the worktree tool and
 the overlap check start from the local landing branch while it holds unpushed landings in

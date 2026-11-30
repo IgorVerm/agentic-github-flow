@@ -3,6 +3,35 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Critical paths: what makes a part critical, and the audit's bound, 2026-11-30
+
+**Decision (the maintainer),** on #185, after the audit of #182 left `verify.py` off the list
+("is het niet de bedoeling dat verify een kern deel wordt van de workflow ?"): "ik denk dat de
+definitie van kritiek pad te nauw is". Both audits had read the question as irreversible loss
+only. His answers, 2026-11-30, to the candidates the overview put to him:
+- Instruments the method's decisions rest on are critical, even when they block nothing
+  (`verify.py`'s record, the observe report): "1 akkoord".
+- Scripts every chat relies on daily are critical when a silent failure stops or misleads all
+  chats: "2 akkoord".
+- A silent wrong result is critical even when it can be undone: "3 akkoord MAAR agents schatten
+  vaak de hoeveelheid werk sterk mis in"; on the reading that silence decides and no estimate of
+  the amount of work keeps a part off the list: "lezing klopt".
+- Tools that fail loudly and are redone by running them again stay off: "4 ja want dit wordt
+  direct opgemerkt".
+- The audit's reviewer names missing parts for every category: "5 ja, maar dit mag niet leiden
+  tot extreme overengineering bij elke audit hoe pakken we dit aan". The bound is the overview's
+  proposal, the stated assumption he can redirect on the pull request: one line per part, a
+  doubt listed rather than investigated, a later audit reading what changed since the last
+  audit's commit plus any new category, a missing-part finding blocking only when it names the
+  part, its category and the loss, and the audit's pull request stating how many parts it read.
+- The order: this wording, then a fresh audit change, then the first pruning pass (#161)
+  resumes: "6 ja".
+
+**Rejected:** irreversible loss as the only test; an agent's estimate of the work a wrong result
+would cost as a reason to leave a part off. **Binds:** `plugins/core/skills/verify/writing-the-section.md`
+§The list of critical paths (the owner), the reason-line form in `repo-docs`' `skeleton.md`,
+`docs/proposals/verification-gate.md` §B.2. **Detail:** issue #185.
+
 ## Verification in this repository: the section, its selection and its audit, 2026-11-29
 
 **Decision (the maintainer),** in four rounds on the proposal

@@ -1,6 +1,7 @@
 # Writing a repository's Verification section
 
-Read when a repository's `## Verification` section is first written. Its rows and their defaults:
+Read when a repository's `## Verification` section is first written, and at every audit of its
+`critical paths` (§The list of critical paths). Its rows and their defaults:
 the `repo-docs` skill's `skeleton.md`. Every repository that installs the method gets the
 section; one without CI runs `full` before every landing.
 
@@ -33,17 +34,42 @@ section; one without CI runs `full` before every landing.
 
 An audit agent writes it: a session with a fresh context that reads the repository, not the
 history of one change. For each part of the code it asks: if this broke unnoticed, what would be
-lost that cannot be taken back or would stop the work (data, money, security, a release, the
-method's own gates)? It writes the `critical paths` row with one line of reason per entry under
-the table, as an audit change: a landing that changes those lines and nothing else, for an issue
-of its own, approved by an independent reviewer. It runs when the section is first written and
-again at each `Review by:` date of the repository's `DESIGN_DECISIONS.md` entry for its
-verification settings.
+lost? A part is critical when the answer falls in one of these categories:
 
-The reviewer of an audit change checks that it belongs to an audit issue and its session has no
-other change open or in hand that the list bears on (otherwise it is refused, whatever it says);
-that every entry names the loss; that every removed entry says what changed in the code since it
-was listed (a removal without that is refused); that no part with an irreversible loss is
-missing (the reviewer names any it finds); and that the change holds nothing else.
+- **`loss`:** what cannot be taken back: data, money, security, a release.
+- **`stop`:** the work stops.
+- **`gate`:** one of the method's own gates, or an instrument the method's decisions rest on,
+  even one that blocks nothing: `verify.py`'s record, the report on how the checks perform
+  from which the gates to enforce are chosen.
+- **`daily`:** a script every chat relies on daily (hand-over, start, archive, worktree,
+  landing) whose silent failure stops or misleads all chats.
+- **`silent`:** a wrong result that nothing shows, even one that can be undone. Silence
+  decides: no estimate of the work a wrong result would cost keeps a part off the list, because
+  agents misjudge that amount.
+
+A part that fails loudly, so that it is noticed at once, and is redone by running it again
+stays off, unless a category above holds it.
+
+**The bound.** One line per part, no deep analysis: in the audit's pull request (in local-main
+mode, its landing comment) each part read gets its category, or `none`, and one reason. A part
+the audit doubts is listed with its line, not investigated further. The first audit reads every part; a later one reads the parts changed
+or added since the commit the last audit read, and every part only against a category that is
+new since then. The same place states the commit the audit read and how many parts it read.
+
+It writes the `critical paths` row with one line per entry under the table, naming the category
+and the loss (``- `<pattern>`: <category>: <loss>``), as an audit change: a landing that changes
+those lines and nothing else, for an issue of its own, approved by an independent reviewer. It
+runs when the section is first written, again at each `Review by:` date of the repository's
+`DESIGN_DECISIONS.md` entry for its verification settings, and when a category is added here.
+
+The reviewer of an audit change checks; it does not audit again. It checks that the change
+belongs to an audit issue and its session has no other change open or in hand that the list
+bears on (otherwise it is refused, whatever it says); that every entry names its category and
+the loss; that every removed entry says what changed in the code since it was listed (a removal
+without that is refused); that no part of any category is missing; that the number of parts read
+grows with what changed, not with the whole repository, where what changed would do (otherwise
+it is sent back); and that the change holds nothing else. A missing part refuses the change only
+when the finding names the part, its category and the loss in one line; a finding without that
+is advice.
 
 Then the first pruning pass applies the pruning rule (`SKILL.md`) to the checks that exist.

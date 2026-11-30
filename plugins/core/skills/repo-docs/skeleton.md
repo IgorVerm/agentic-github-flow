@@ -49,7 +49,7 @@ Checked on YYYY-MM-DD.
 | `verification gate` | `off` |
 | `removed checks` | `maintainer` |
 
-- `<critical path pattern>`: <what would be lost that cannot be taken back, or would stop the work, if it broke unnoticed>
+- `<critical path pattern>`: <category>: <what would be lost if it broke unnoticed>
 
 ## What to read for which work
 | Work on | Read |
@@ -64,7 +64,7 @@ The `## Verification` section, read by the `verify` skill from the default branc
 - `critical paths` is written by an audit agent, one reason line per entry under the table, as
   an audit change (the `verify` skill's `writing-the-section.md`); the other rows change on the
   maintainer's word. Each pattern stands in backticks, and its reason line opens with it
-  (``- `<pattern>`: <reason>``): `merge_pr.py` counts only such lines as the list.
+  (``- `<pattern>`: <category>: <loss>``): `merge_pr.py` counts only such lines as the list.
 - `verification gate` is `off`, `observe` (report what would be refused) or `enforce` (refuse
   the unasked push, the automatic merge and, in local-main mode, the landing by
   `promote_main.py` without its `--body-file`); `off` when the row is missing.

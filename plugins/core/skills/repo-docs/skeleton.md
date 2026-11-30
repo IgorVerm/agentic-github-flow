@@ -49,7 +49,7 @@ Checked on YYYY-MM-DD.
 | `verification gate` | `off` |
 | `removed checks` | `maintainer` |
 
-- `<critical path pattern>`: <what would be lost that cannot be taken back, or would stop the work, if it broke unnoticed>
+- `<critical path pattern>`: <category>: <what would be lost if it broke unnoticed>
 
 ## What to read for which work
 | Work on | Read |

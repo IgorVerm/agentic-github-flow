@@ -55,4 +55,5 @@ occasion confirms what its author already believed.
 - **`critical paths`** is listed by an audit agent. An agent working on a change never edits it
   for that change; a part it finds missing goes on an issue for the next audit.
 
-Writing a repository's section for the first time: [writing-the-section.md](writing-the-section.md).
+Writing a repository's section for the first time, and what makes a part critical at every
+audit: [writing-the-section.md](writing-the-section.md).

@@ -23,9 +23,6 @@ script catches the pattern, or when it no longer occurs. Git history keeps what 
 - **Lookalikes.** Trigger: a regex or matcher that decides an identity or a permission (an
   issue number, a row, a list line, a host, an answer). Ask: what else matches, and does any
   of it widen what passes? Seen: #76, #175.
-- **Git by hand.** Trigger: code that parses git output or resolves a path, pathspec or ref
-  itself. Ask: is the output pinned (`-z`, quoting) and does it behave as git does from a
-  subfolder and with non-ASCII names? Seen: #109, #176.
 - **Stale state.** Trigger: code that writes a state, marker or manifest file a later run
   reads. Ask: is it overwritten or cleared on every exit path (failure, empty result, abort)?
   Seen: #78, #150.

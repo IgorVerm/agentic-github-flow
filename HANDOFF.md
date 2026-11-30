@@ -88,9 +88,10 @@ Checked on 2026-11-29.
   §Verification below (#158): `fast` selects the test files by `tests/check_triggers.json`, the
   map `merge_pr.py` reads for removed checks as well; `critical paths` holds the proposal's first
   guess until the audit change replaces it. Here the gate is `observe` (#199, Igor, 2026-11-30:
-  "zet observe aan"), branched from `main` at 619179f: the observe period starts with the commit
-  on `main` that sets the row (``git log -S'| `verification gate` | `observe` |' main -- HANDOFF.md``), and
-  the report of #159 reads the first 20 landings after it, before #162 chooses the gates to
+  "zet observe aan"): the observe period starts with the merge on `main` that set the row, the
+  first line of
+  ``git log --first-parent --reverse --format=%H -S'| `verification gate` | `observe` |' main -- HANDOFF.md``,
+  and the report of #159 reads the first 20 landings after it, before #162 chooses the gates to
   enforce.
 - Efficient design (#37): the core skill `efficient-design` is a checklist at design and review
   (work per frame, request or job run grows with what changed, not with all data), and the core

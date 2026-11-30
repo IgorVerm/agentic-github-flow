@@ -66,7 +66,8 @@ The `## Verification` section, read by the `verify` skill from the default branc
   maintainer's word. Each pattern stands in backticks, and its reason line opens with it
   (``- `<pattern>`: <category>: <loss>``): `merge_pr.py` counts only such lines as the list.
 - `verification gate` is `off`, `observe` (report what would be refused) or `enforce` (refuse
-  the unasked push and the automatic merge); `off` when the row is missing.
+  the unasked push, the automatic merge and, in local-main mode, the landing by
+  `promote_main.py` without its `--body-file`); `off` when the row is missing.
 - `removed checks` names who approves a change that removes checks: `maintainer`, or
   `reviewer`, which the maintainer sets once the repository's first pruning pass has merged;
   even then the removal of a check that protects a critical path waits for the maintainer.

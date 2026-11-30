@@ -17,12 +17,15 @@ they would stay behind for good.
 
 ## 1. Small change: the author lands it
 
-After SKILL steps 1 to 3 and 5, from your worktree:
-`python3 <plugin>/scripts/promote_main.py <commit>` ([promote_main.py](../../scripts/promote_main.py)).
-It asks `landing.py` again and refuses unless the mode is local main, then checks the primary
-checkout and fast-forwards its landing branch to exactly that commit (its header lists every
-check). It is the compare-and-swap of the landing: nobody claims or releases a slot, and of two
-landings at once git lets one through.
+After SKILL steps 1 to 3 and 5, write the landing comment (below) to a file outside the
+repository, then from your worktree:
+`python3 <plugin>/scripts/promote_main.py --body-file <file> <commit>` ([promote_main.py](../../scripts/promote_main.py)).
+It asks `landing.py` again and refuses unless the mode is local main, reads the row
+`verification gate` (as `push_branch.py` does: `enforce` refuses without a `Verified:` line in
+the file that parses, `observe` reports it and lands), then checks the primary checkout and
+fast-forwards its landing branch to exactly that commit (its header lists every check). It is
+the compare-and-swap of the landing: nobody claims or releases a slot, and of two landings at
+once git lets one through.
 
 - Refused because `<landing>` or `origin/<landing>` is not in the candidate: merge it into your
   branch (SKILL step 2), re-check per §3, run it again.
@@ -32,7 +35,8 @@ landings at once git lets one through.
   move or delete another session's files in the primary checkout to make it pass. If your client
   may not reach the primary checkout, hand the landing to an agent that may.
 
-Then one signed comment on the issue, and in the same landing, when the repository keeps
+The landing comment, posted on the issue once it landed (`gh issue comment <n> --body-file <file>`,
+the file the gate read), and in the same landing, when the repository keeps
 `archive_implementations.md`, its line `YYYY-MM-DD — <item> (#n) — landed <commit>`:
 `🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>; efficient design: <result>`,
 and on a line of its own the `Verified:` line (SKILL step 4).
@@ -47,7 +51,9 @@ The issue stays open, assigned to you, until the push.
 2. **The reviewer,** a fresh session or subagent that did not write the change, reviews the diff
    and the evidence of S with the `review-change` skill. What affects correctness or the stated
    requirements goes back to the author; a new author commit needs a new review.
-3. **It lands S.** `git fetch origin` first. When the local `<landing>` and the fetched
+3. **It lands S.** `git fetch origin` first. Before each `promote_main.py` call below it writes
+   step 4's record, naming the commit that call lands, to a file outside the repository and
+   passes it as `--body-file <file>`, so the gate reads the `Verified:` line as checked. When the local `<landing>` and the fetched
    `origin/<landing>` are both in S: the overlap check (SKILL step 5) on S's branch, then
    `promote_main.py <S>`. Otherwise it builds away from the landing branch:
    `python3 <plugin>/scripts/new_worktree.py <n>-integrate --branch integrate/<n> --base <landing>`,
@@ -60,9 +66,9 @@ The issue stays open, assigned to you, until the push.
    paths by name, read the complete staged diff, then commit without paths. The full gate runs on
    that result M, then the overlap check, then `promote_main.py <M>`. Its refusals are handled
    as in §1: a moved landing branch is merged into the integration branch and checked per §3.
-4. **It records** on the issue: the landing branch's commit before, S, the landed commit, the
-   reviewer, which commit each check covered, and the `Efficient design:` and `Verified:` lines as
-   checked.
+4. **It records** on the issue, posting the file the gate read: the landing branch's commit
+   before, S, the landed commit, the reviewer, which commit each check covered, and the
+   `Efficient design:` and `Verified:` lines as checked.
 
 ## 3. When the landing branch moved: reusing evidence
 

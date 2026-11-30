@@ -77,8 +77,10 @@ Checked on 2026-11-29.
   owned by `plugins/core/scripts/verified_line.py` (#155): `ship-change` step 4 writes it,
   `review-change` step 4 checks it against the diff and reruns a task check from its issue
   comment. The gate (#156): the row `verification gate` (`off` when missing) makes
-  `push_branch.py` and `merge_pr.py` check that the body's line parses; `observe` prints
-  `OBSERVED, not refused`, `enforce` refuses the unasked push and the automatic merge.
+  `push_branch.py` and `merge_pr.py` check that the body's line parses, and `promote_main.py`
+  the landing comment it is given with `--body-file` in local-main mode (#187); `observe` prints
+  `OBSERVED, not refused`, `enforce` refuses the unasked push, the automatic merge and the
+  landing on local main.
   `merge_pr.py` guards `## Verification` in two halves: the list of critical systems merges
   alone as an audit change, every other line on the maintainer's word. It holds removed checks
   by the row `removed checks` (`maintainer`, or `reviewer` with a critical or unknown trigger

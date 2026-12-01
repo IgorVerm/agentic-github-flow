@@ -56,7 +56,8 @@ The pull request body, the issue it closes with its comments, the repository's `
   pull request's CI, or run them). A weakened test or gate is a finding.
 
 A finding is a defect the change must fix before it lands: file and line, what goes wrong in
-which case, and the fix it needs. Advice that need not block goes into the approval's note. An
+which case, and the fix it needs. Advice that need not block goes into the approval's note;
+advice that names a defect states its failing case; what becomes of it: `ship-change` step 1. An
 open question you cannot settle from the code is a finding, not an approval.
 
 ## 5. Post the verdict

@@ -511,7 +511,8 @@ started: it gets the requirements label and a requirements chat (skill `requirem
 One chat keeps the user's overview of a repository: what runs, what waits on the user, starting
 chains (§7), each push on the user's word (`ship-change`), and the housekeeping after it
 (`cleanup-merged`, `archive-finished-chats`). It builds nothing: work it finds becomes an issue
-(skill `open-issue`) for an issue chat, a review goes to a subagent. It reads overviews, issue
+(skill `open-issue`) for an issue chat, a review goes to a subagent, and a review's advice
+becomes an issue only as `ship-change` step 1 says (*A review's advice*). It reads overviews, issue
 comments and the chats' short replies, not source, logs or transcripts. A repository's own
 overview document only adds that repository's items (its tools, its queues, its machines).
 

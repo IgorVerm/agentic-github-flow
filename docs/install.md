@@ -320,6 +320,15 @@ is unmeasured on Linux and refused on Windows. The full list of what a chain nee
 `issue-handover` skill's [method.md](../plugins/issue-chats/skills/issue-handover/method.md),
 §7.
 
+The overview chat (method.md §8) works in a worktree of its own and makes and removes the other
+chats' worktrees with the core plugin's `new_worktree.py` and `remove_merged_worktree.py`,
+naming the primary checkout with `-C <primary checkout>`. With the sandbox on, both write
+`.git/worktrees`, which the sandbox keeps read-only outside the session's own worktree, so on
+the person's yes add a `sandbox.excludedCommands` entry for each, in each spelling the agents
+use, for example `"python3 ~/.agentic-github-flow/plugins/core/scripts/new_worktree.py *"` and
+`"python3 ~/.agentic-github-flow/plugins/core/scripts/remove_merged_worktree.py *"`. The entry
+matches the bare call only, never one after `cd <primary> &&`.
+
 ### Worktree clones on macOS
 
 Each task gets its own worktree, made by the core plugin's `new_worktree.py`. On macOS (APFS)

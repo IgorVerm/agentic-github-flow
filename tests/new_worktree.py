@@ -327,6 +327,44 @@ class NewWorktree(unittest.TestCase):
                          ['first', 'there'])
         self.assertEqual(self.run_tool().returncode, 2)
 
+    # -- from a linked worktree, with -C <primary checkout> (#193) --
+
+    def test_from_a_linked_worktree_with_C_as_from_the_primary(self):
+        first, _, _ = self.make('first')
+        ref = self.root / 'ref-second'
+        self.git(self.primary, 'worktree', 'add', '-q', '-b', 'ref/second', str(ref), 'main')
+        r = self.run_tool('-C', str(self.primary), 'second', '--base', 'main', cwd=first)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        wt = self.root / 'repo-worktrees' / 'second'
+        self.assertEqual(self.git(wt, 'rev-parse', '--abbrev-ref', 'HEAD').strip(),
+                         'agent/second')
+        self.assert_like_reference(wt, ref)
+        self.assertFalse((first / 'repo-worktrees').exists())  # nothing below the worktree
+
+    def test_C_naming_a_linked_worktree_refuses(self):
+        first, _, _ = self.make('first')
+        r = self.run_tool('-C', str(first), 'second')
+        self.assert_refused(r, 'is a linked worktree; name the primary checkout')
+        self.assertIn(str(self.primary), r.stderr)
+        self.assertEqual(sorted(p.name for p in (self.root / 'repo-worktrees').iterdir()),
+                         ['first'])
+        self.assertEqual(self.git(self.primary, 'branch', '--list', 'agent/second'), '')
+
+    def test_a_failed_worktree_add_leaves_no_branch(self):
+        # As in the sandbox, where .git/worktrees is not writable: git creates the branch,
+        # then cannot make the worktree's folder in .git/worktrees. A file in its place
+        # stops git the same way, for root too.
+        admin = self.primary / '.git' / 'worktrees'
+        admin.write_text('in the way\n')
+        r = self.run_tool('task')
+        self.assertEqual(r.returncode, 1, r.stderr + r.stdout)
+        self.assertIn('deleted branch agent/task', r.stderr)
+        self.assertEqual(self.git(self.primary, 'branch', '--list', 'agent/*'), '')
+        self.assertFalse((self.root / 'repo-worktrees' / 'task').exists())
+        admin.unlink()
+        wt, ref, _ = self.make('task')  # the retry finds nothing in the way
+        self.assert_like_reference(wt, ref)
+
 
 @unittest.skipUnless(MACOS, 'APFS clones are macOS only')
 class NewWorktreeWithClones(NewWorktree):

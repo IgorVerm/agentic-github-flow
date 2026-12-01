@@ -267,7 +267,7 @@ def add_with_clones(primary, dest, branch, base, base_sha, by_blob) -> int:
         if not os.path.exists(os.path.join(dest, '.git')):
             drop_left_branch(primary, branch, base_sha)
         return 1
-    print(f'new_worktree: {dest} on {branch} from {base}')
+    print(f'new_worktree: {dest} on {branch} from {base} ({base_sha[:12]})')
     try:
         n, nbytes, normal = checkout_from_clones(primary, dest, by_blob)
     except (subprocess.CalledProcessError, RuntimeError, OSError) as e:
@@ -296,7 +296,7 @@ def add_plain(primary, dest, branch, base, base_sha) -> int:
                 cwd=primary)
     if added.returncode != 0 and os.path.exists(os.path.join(dest, '.git')):
         # git made the worktree and the branch, then its post-checkout hook failed
-        print(f'new_worktree: {dest} on {branch} from {base}')
+        print(f'new_worktree: {dest} on {branch} from {base} ({base_sha[:12]})')
         print(f'new_worktree: the post-checkout hook exited {added.returncode}; the worktree '
               'and its branch stand complete, as `git worktree add` leaves them: '
               + added.stderr.strip(), file=sys.stderr)
@@ -305,7 +305,7 @@ def add_plain(primary, dest, branch, base, base_sha) -> int:
         print('new_worktree: ' + added.stderr.strip(), file=sys.stderr)
         drop_left_branch(primary, branch, base_sha)
         return 1
-    print(f'new_worktree: {dest} on {branch} from {base}')
+    print(f'new_worktree: {dest} on {branch} from {base} ({base_sha[:12]})')
     return 0
 
 

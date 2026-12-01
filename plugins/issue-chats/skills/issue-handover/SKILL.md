@@ -202,7 +202,8 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
       in the turn of their word. A refusal for anything else (a red check, a review requesting
       changes) is more work of item 2.
    3. **After the merge:** the `cleanup-merged` skill for this chat's worktree, with `-C
-      <primary checkout>` (it keeps the worktree while this chat runs in it, for a later sweep),
+      <primary checkout>`: exit 1 `KEPT … in use by process` is expected while this chat runs
+      in it, a later sweep takes it,
       then what the skill that owns another plugin's settings row adds after a
       cleanup (load that skill), then a signed comment on the issue whose
       text after the signature opens with `merged: #<number> at <merge commit>`, with what

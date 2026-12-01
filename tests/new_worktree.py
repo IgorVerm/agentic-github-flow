@@ -398,6 +398,7 @@ class NewWorktree(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         wt = self.root / 'repo-worktrees' / 'task'
         self.assertEqual(self.git(wt, 'rev-parse', 'HEAD').strip(), old)
+        self.assertIn(f'on agent/task from main ({old[:12]})', r.stdout)  # what it was made from
         self.assertEqual(self.git(p, 'rev-parse', 'main').strip(), moved)
 
 

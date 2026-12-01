@@ -14,7 +14,10 @@ the core plugin `open-issue` (how an issue becomes ready), `requirements` (how n
 specified and split into ready issues) and `ship-change` (review, checks, overlap check, the
 push and the pull request). The scripts are in this plugin's `scripts/` folder: `next_issue.py`,
 `start_issue_chat.py`, `chat_archivable.py`, `overview_state.py` and the hook `archive_guard.py`; the overlap check
-is the core plugin's, run as `ship-change` names it. Another client follows the same lifecycle
+is the core plugin's, run as `ship-change` names it. `<core plugin>` is the core plugin's
+folder, two levels above the `ship-change` skill's folder, its scripts in `<core plugin>/scripts/`;
+a rule or a sandbox exclusion names it in the installer's clone,
+`~/.agentic-github-flow/plugins/core` (§7). Another client follows the same lifecycle
 through its own adapter skill, where one is installed.
 
 **In the pull-request flow.** The core rules hold here unchanged: work on a branch in a
@@ -59,7 +62,7 @@ The skills read their values from it; a row left out takes its default:
 | area labels | labels a chain may be limited to (`--area`); they own nothing | none |
 | spread over areas | `yes` or `no`; after `yes`, the area labels in backticks that a pick spreads over, up to the first `;` (the rest is a comment), without them every label in backticks of the row `area labels` (*Spreading over areas* below) | `no` |
 | sidebar section | the desktop app sidebar section the chats file themselves under | the repository's name |
-| worktree tool | the command, run from the primary checkout, that makes a new worktree for `<issue>-<short name>` | the core plugin's `new_worktree.py <issue>-<short name>`, as the `ship-change` skill names it (in local-main mode it starts from landings not pushed yet); or, in pull-request mode, `git worktree add -b agent/<issue>-<short name> ../<repo>-worktrees/<issue>-<short name> origin/<default branch>` |
+| worktree tool | the command that makes a new worktree for `<issue>-<short name>`, run from the chat's own worktree as a bare call naming the primary checkout, never after a `cd` (§8) | `python3 <core plugin>/scripts/new_worktree.py -C <primary checkout> <issue>-<short name>`, as the `ship-change` skill names it (in local-main mode it starts from landings not pushed yet); or, in pull-request mode, `git -C <primary checkout> worktree add -b agent/<issue>-<short name> ../<repo>-worktrees/<issue>-<short name> origin/<default branch>`, which no sandbox exclusion matches and which leaves its branch behind when the add fails. A repository's own tool must take the primary checkout as an option |
 | title prefix | what the chat title puts before `#<issue>` (§2), and older title forms that still count as this repository's issue chats when archiving | none |
 | context limit | the context size in tokens at which a chat hands over (`300000`, `300,000`, `300k`), then optionally a limit per label: `` `300k`; label `work: model`: `600k`; label `work: animation`: `600k` ``; a chat whose issue carries such a label gets the largest of them, every other chat the first value; at twice it, at most 900k, the user decides whether the chat works on (§4, `context_limit.py`) | 300,000, no label limits (`DESIGN_DECISIONS.md` owns the values and their review date) |
 | start reading | what every chat reads at its start besides its issue: named sections, the repository's reading map | none |

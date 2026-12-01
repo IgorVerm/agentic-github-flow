@@ -5,7 +5,7 @@ Usage: python3 new_worktree.py [-C <primary checkout>] <task> [--branch <name>] 
                                [--no-fetch] [--no-clones | --clones]
 
 Run it from the primary checkout of a repository, or name that checkout with -C from anywhere
-else: a chat in a linked worktree (the overview chat) runs the bare call
+else: a chat in a linked worktree (an issue chat, the overview chat) runs the bare call
 `python3 <this script> -C <primary> <task>`, which a `sandbox.excludedCommands` entry for the
 script matches, where `cd <primary> && …` never does (#193). It fetches origin (unless
 --no-fetch), then creates `../<repo>-worktrees/<task>` on a new branch (default
@@ -19,7 +19,9 @@ post-checkout hook fails, git still makes the worktree and its branch and exits 
 status; so does this script, and it says that the worktree stands. When `git worktree add`
 fails without making the worktree (inside the sandbox, `.git/worktrees` is read-only), git has
 already created the branch; the script deletes it again, while it is still at the base commit
-and no worktree holds it, so a retry finds no branch in the way.
+and no worktree holds it, so a retry finds no branch in the way. The base is resolved to its
+commit once, and `git worktree add` gets that commit, so a fetch that moves the base's ref in
+between changes neither the worktree nor that cleanup (#204).
 
 Clones (on by default on macOS; the maintainer's ruling on #19, DESIGN_DECISIONS.md): the
 tracked files are APFS clones of the primary checkout's (copy-on-write: they share disk
@@ -258,14 +260,14 @@ def drop_left_branch(primary, branch, base_sha) -> None:
 
 
 def add_with_clones(primary, dest, branch, base, base_sha, by_blob) -> int:
-    added = git('worktree', 'add', '-q', '--no-checkout', '--no-track', '-b', branch, dest, base,
-                cwd=primary)
+    added = git('worktree', 'add', '-q', '--no-checkout', '--no-track', '-b', branch, dest,
+                base_sha or base, cwd=primary)
     if added.returncode != 0:
         print('new_worktree: ' + added.stderr.strip(), file=sys.stderr)
         if not os.path.exists(os.path.join(dest, '.git')):
             drop_left_branch(primary, branch, base_sha)
         return 1
-    print(f'new_worktree: {dest} on {branch} from {base}')
+    print(f'new_worktree: {dest} on {branch} from {base} ({base_sha[:12]})')
     try:
         n, nbytes, normal = checkout_from_clones(primary, dest, by_blob)
     except (subprocess.CalledProcessError, RuntimeError, OSError) as e:
@@ -290,10 +292,11 @@ def add_with_clones(primary, dest, branch, base, base_sha, by_blob) -> int:
 def add_plain(primary, dest, branch, base, base_sha) -> int:
     """`git worktree add`; returns 0, the failing post-checkout hook's status (the worktree
     stands), or 1 when there is no worktree."""
-    added = git('worktree', 'add', '-q', '--no-track', '-b', branch, dest, base, cwd=primary)
+    added = git('worktree', 'add', '-q', '--no-track', '-b', branch, dest, base_sha or base,
+                cwd=primary)
     if added.returncode != 0 and os.path.exists(os.path.join(dest, '.git')):
         # git made the worktree and the branch, then its post-checkout hook failed
-        print(f'new_worktree: {dest} on {branch} from {base}')
+        print(f'new_worktree: {dest} on {branch} from {base} ({base_sha[:12]})')
         print(f'new_worktree: the post-checkout hook exited {added.returncode}; the worktree '
               'and its branch stand complete, as `git worktree add` leaves them: '
               + added.stderr.strip(), file=sys.stderr)
@@ -302,7 +305,7 @@ def add_plain(primary, dest, branch, base, base_sha) -> int:
         print('new_worktree: ' + added.stderr.strip(), file=sys.stderr)
         drop_left_branch(primary, branch, base_sha)
         return 1
-    print(f'new_worktree: {dest} on {branch} from {base}')
+    print(f'new_worktree: {dest} on {branch} from {base} ({base_sha[:12]})')
     return 0
 
 
@@ -390,13 +393,16 @@ def main(argv: list[str]) -> int:
         print('new_worktree: no base found (the landing branch HANDOFF.md names, else '
               'origin/HEAD, origin/main, main or master); pass --base', file=sys.stderr)
         return 1
+    # Every later git call starts from this commit, not from the name: a fetch that moves the
+    # ref meanwhile changes neither the worktree nor the branch cleanup (drop_left_branch).
     base_sha = git('rev-parse', '-q', '--verify', base + '^{commit}',
                    cwd=primary).stdout.strip()
 
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     dedupe_after = False
     if clones_wanted(clones):
-        by_blob, reason, dedupe_after = clone_plan(primary, base, os.path.dirname(dest))
+        by_blob, reason, dedupe_after = clone_plan(primary, base_sha or base,
+                                                   os.path.dirname(dest))
         if reason is None:
             return add_with_clones(primary, dest, branch, base, base_sha, by_blob)
         print(f'new_worktree: no clones ({reason}); a plain checkout'

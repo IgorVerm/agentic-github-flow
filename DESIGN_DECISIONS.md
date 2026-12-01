@@ -10,9 +10,12 @@ non-blocking advice into follow-up issues whose reviews left new advice (#144, #
 "waarom blijven er follow up issues komen". To the overview's proposal he answered "akkoord":
 small advice inside the change's scope is fixed in the same pull request before the merge; a
 follow-up issue is opened only for a defect, a concrete case in which something goes wrong; all
-other advice stays in the review's note, for a later audit to pick up. The ruling did not
-discuss security levels: a `review-security` finding keeps the effect of its level (the stated
-assumption of #209's review, open to the maintainer's word).
+other advice stays in the review's note, for a later audit to pick up. A `review-security`
+finding keeps the effect of its level in that skill's severity table: the review of #209 found
+the two in conflict, and to that reading he answered "2 akkoord" (2026-12-01). Advice gets one
+fixing round; the re-review's advice on that fix stays in the note, a defect still becomes an
+issue. He asked "voegt dit niet overhead tokencost toe voor weinig winst, indien nee akkoord"
+(2026-12-01); the overview answered no, since the sentence caps the re-review rounds.
 **Rejected:** a follow-up issue for every batch of advice. **Binds:** `ship-change` step 1
 (*A review's advice*, the owner), pointed to from `review-change` step 4 and `issue-handover`
 `method.md` §8. **Detail:** issue #209.

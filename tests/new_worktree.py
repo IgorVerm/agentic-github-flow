@@ -8,7 +8,9 @@ without a shebang, one failing, whose status the script must exit with while the
 stands). Also the refusals. The fixture carries the traps for clones: a file under 100 KB, an
 executable whose blob a non-executable file also holds, a symlink, a submodule entry, a smudge
 filter and an eol=crlf path whose primary bytes differ from what a checkout writes, and a
-converted file whose bytes equal the primary's.
+converted file whose bytes equal the primary's. A failed `git worktree add` leaves no branch, also
+when a git shim moves the base's ref right before the add, where the worktree a successful add
+makes still starts at the commit the script resolved (#204).
 
 Every case runs with clones switched off (AGENTIC_GITHUB_FLOW_CLONES=0) and, on macOS, again
 with the variable unset, where clones are the default: there the files the script cloned must
@@ -326,6 +328,78 @@ class NewWorktree(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.root / 'repo-worktrees').iterdir()),
                          ['first', 'there'])
         self.assertEqual(self.run_tool().returncode, 2)
+
+    # -- from a linked worktree, with -C <primary checkout> (#193) --
+
+    def test_from_a_linked_worktree_with_C_as_from_the_primary(self):
+        first, _, _ = self.make('first')
+        ref = self.root / 'ref-second'
+        self.git(self.primary, 'worktree', 'add', '-q', '-b', 'ref/second', str(ref), 'main')
+        r = self.run_tool('-C', str(self.primary), 'second', '--base', 'main', cwd=first)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        wt = self.root / 'repo-worktrees' / 'second'
+        self.assertEqual(self.git(wt, 'rev-parse', '--abbrev-ref', 'HEAD').strip(),
+                         'agent/second')
+        self.assert_like_reference(wt, ref)
+        self.assertFalse((first / 'repo-worktrees').exists())  # nothing below the worktree
+
+    def test_C_naming_a_linked_worktree_refuses(self):
+        first, _, _ = self.make('first')
+        r = self.run_tool('-C', str(first), 'second')
+        self.assert_refused(r, 'is a linked worktree; name the primary checkout')
+        self.assertIn(str(self.primary), r.stderr)
+        self.assertEqual(sorted(p.name for p in (self.root / 'repo-worktrees').iterdir()),
+                         ['first'])
+        self.assertEqual(self.git(self.primary, 'branch', '--list', 'agent/second'), '')
+
+    def test_a_failed_worktree_add_leaves_no_branch(self):
+        # As in the sandbox, where .git/worktrees is not writable: git creates the branch,
+        # then cannot make the worktree's folder in .git/worktrees. A file in its place
+        # stops git the same way, for root too.
+        admin = self.primary / '.git' / 'worktrees'
+        admin.write_text('in the way\n')
+        r = self.run_tool('task')
+        self.assertEqual(r.returncode, 1, r.stderr + r.stdout)
+        self.assertIn('deleted branch agent/task', r.stderr)
+        self.assertEqual(self.git(self.primary, 'branch', '--list', 'agent/*'), '')
+        self.assertFalse((self.root / 'repo-worktrees' / 'task').exists())
+        admin.unlink()
+        wt, ref, _ = self.make('task')  # the retry finds nothing in the way
+        self.assert_like_reference(wt, ref)
+
+    def test_a_base_ref_that_moves_before_the_add_changes_nothing(self):
+        # A fetch that moves the base's ref after the script resolved it (#204): a git shim
+        # moves main right before every `git worktree add`. The failed add still leaves no
+        # branch, and a successful one starts at the commit the script resolved.
+        p = self.primary
+        old = self.git(p, 'rev-parse', 'main').strip()
+        moved = self.git(p, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'moved').strip()
+        shim = self.root / 'shim'
+        shim.mkdir()
+        (shim / 'git').write_text(
+            '#!/bin/sh\nif [ "$1" = worktree ] && [ "$2" = add ]; then\n'
+            '  "$REAL_GIT" update-ref refs/heads/main "$MOVE_TO" || exit 99\nfi\n'
+            'exec "$REAL_GIT" "$@"\n')
+        (shim / 'git').chmod(0o755)
+        real = subprocess.run(['sh', '-c', 'command -v git'], env=self.env, text=True,
+                              capture_output=True).stdout.strip()
+        self.env.update(REAL_GIT=real, MOVE_TO=moved,
+                        PATH=str(shim) + os.pathsep + self.env.get('PATH', ''))
+        admin = p / '.git' / 'worktrees'
+        admin.write_text('in the way\n')
+        r = self.run_tool('task', '--base', 'main', '--no-fetch')
+        self.assertEqual(r.returncode, 1, r.stderr + r.stdout)
+        self.assertIn('deleted branch agent/task', r.stderr)
+        self.assertEqual(self.git(p, 'branch', '--list', 'agent/*'), '')
+        self.assertEqual(self.git(p, 'rev-parse', 'main').strip(), moved)  # the shim ran
+        admin.unlink()
+        self.git(p, 'update-ref', 'refs/heads/main', old)
+        r = self.run_tool('task', '--base', 'main', '--no-fetch')
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        wt = self.root / 'repo-worktrees' / 'task'
+        self.assertEqual(self.git(wt, 'rev-parse', 'HEAD').strip(), old)
+        self.assertIn(f'on agent/task from main ({old[:12]})', r.stdout)  # what it was made from
+        self.assertEqual(self.git(p, 'rev-parse', 'main').strip(), moved)
 
 
 @unittest.skipUnless(MACOS, 'APFS clones are macOS only')

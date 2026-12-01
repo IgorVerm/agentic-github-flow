@@ -14,7 +14,10 @@ the core plugin `open-issue` (how an issue becomes ready), `requirements` (how n
 specified and split into ready issues) and `ship-change` (review, checks, overlap check, the
 push and the pull request). The scripts are in this plugin's `scripts/` folder: `next_issue.py`,
 `start_issue_chat.py`, `chat_archivable.py`, `overview_state.py` and the hook `archive_guard.py`; the overlap check
-is the core plugin's, run as `ship-change` names it. Another client follows the same lifecycle
+is the core plugin's, run as `ship-change` names it. `<core plugin>` is the core plugin's
+folder, two levels above the `ship-change` skill's folder, its scripts in `<core plugin>/scripts/`;
+a rule or a sandbox exclusion names it in the installer's clone,
+`~/.agentic-github-flow/plugins/core` (§7). Another client follows the same lifecycle
 through its own adapter skill, where one is installed.
 
 **In the pull-request flow.** The core rules hold here unchanged: work on a branch in a
@@ -59,7 +62,7 @@ The skills read their values from it; a row left out takes its default:
 | area labels | labels a chain may be limited to (`--area`); they own nothing | none |
 | spread over areas | `yes` or `no`; after `yes`, the area labels in backticks that a pick spreads over, up to the first `;` (the rest is a comment), without them every label in backticks of the row `area labels` (*Spreading over areas* below) | `no` |
 | sidebar section | the desktop app sidebar section the chats file themselves under | the repository's name |
-| worktree tool | the command, run from the primary checkout, that makes a new worktree for `<issue>-<short name>` | the core plugin's `new_worktree.py <issue>-<short name>`, as the `ship-change` skill names it (in local-main mode it starts from landings not pushed yet); or, in pull-request mode, `git worktree add -b agent/<issue>-<short name> ../<repo>-worktrees/<issue>-<short name> origin/<default branch>` |
+| worktree tool | the command that makes a new worktree for `<issue>-<short name>`, run from the chat's own worktree as a bare call naming the primary checkout, never after a `cd` (§8) | `python3 <core plugin>/scripts/new_worktree.py -C <primary checkout> <issue>-<short name>`, as the `ship-change` skill names it (in local-main mode it starts from landings not pushed yet); or, in pull-request mode, `git -C <primary checkout> worktree add -b agent/<issue>-<short name> ../<repo>-worktrees/<issue>-<short name> origin/<default branch>`, which no sandbox exclusion matches and which leaves its branch behind when the add fails. A repository's own tool must take the primary checkout as an option |
 | title prefix | what the chat title puts before `#<issue>` (§2), and older title forms that still count as this repository's issue chats when archiving | none |
 | context limit | the context size in tokens at which a chat hands over (`300000`, `300,000`, `300k`), then optionally a limit per label: `` `300k`; label `work: model`: `600k`; label `work: animation`: `600k` ``; a chat whose issue carries such a label gets the largest of them, every other chat the first value; at twice it, at most 900k, the user decides whether the chat works on (§4, `context_limit.py`) | 300,000, no label limits (`DESIGN_DECISIONS.md` owns the values and their review date) |
 | start reading | what every chat reads at its start besides its issue: named sections, the repository's reading map | none |
@@ -530,15 +533,20 @@ every repository that uses issue chats (`DESIGN_DECISIONS.md`, 2026-11-27, #168)
   100 comments inside the script and prints the issue, its assignees, the comment count, the
   newest claim and the newest state, nothing else. Its assignee and claim lines serve the claim
   check of §4 step 1.2.
-- **Its worktree:** `<n>-overview`, `<n>` its standing issue, made with the worktree tool from
-  the primary checkout (`new_worktree.py <n>-overview`, branch `agent/<n>-overview`), so the
+- **Its worktree:** `<n>-overview`, `<n>` its standing issue, made with the worktree tool of
+  the primary checkout (`new_worktree.py -C <primary> <n>-overview`, branch
+  `agent/<n>-overview`), so the
   app reports no `worktreePath`, every generation on that issue hands over in place, and the
   plugin's hooks (`context_limit.py`, `question_label.py`) find the issue in the branch name.
   The chat commits nothing there: a cleanup sweep keeps a worktree without commits of its own,
   a removal keeps one a chat works in, and the worktree check calls it `ok`. It reads the
   default branch as fetched (`git show origin/<default branch>:<path>`) or brings it in with
-  `merge_landing.py` (`ship-change` step 2). From the primary checkout it runs only what must
-  run there: the worktree tool and `remove_merged_worktree.py` (`cleanup-merged`).
+  `merge_landing.py` (`ship-change` step 2). On the primary checkout it runs only what must
+  run there: the worktree tool and `remove_merged_worktree.py` (`cleanup-merged`), each as the
+  bare call `python3 <core plugin>/scripts/<script> -C <primary checkout> …`, never after a
+  `cd`: a call that starts with `cd` matches no `sandbox.excludedCommands` entry and stays in
+  the sandbox, where `.git/worktrees` of every other worktree is read-only, so a worktree
+  cannot be made there and a removal stops halfway (#193).
 - **Only state and claims on the standing issue:** a question, an answer or a finding goes on
   its owning issue (§5), so every hand-over's state comment stays among the newest 100 that
   `overview_state.py` reads. The question hook (`question_label.py`) exempts the issue with the
@@ -566,20 +574,20 @@ archives only after its "delivered"; `git worktree list` shows one `-overview` w
 **The rollover.** When `overview_state.py` prints `rollover due` (100 comments or more), the
 hand-over moves to a new standing issue `#<m>` and a new worktree: open the issue with the
 overview label and a body naming the old one, assign it, post on it a claim comment naming this
-chat (`local_<id>`), make `new_worktree.py <m>-overview` from the primary checkout, and post
+chat (`local_<id>`), make `new_worktree.py -C <primary> <m>-overview`, and post
 the state of step (2) on `#<m>`; close the old issue with a signed comment `rolled over to
 #<m>`; then steps (3) to (6) on `#<m>` with the new worktree (`--handover` accepts the claim by
 the session id). The guard passes the predecessor's archive because its old worktree is clean
 and in the default branch. The successor first waits for that archive (the check above, up to
-five minutes), then removes the old worktree with `remove_merged_worktree.py` from the primary
-checkout, then counts the worktrees. A predecessor still not archived keeps its worktree (the
+five minutes), then removes the old worktree with `remove_merged_worktree.py -C <primary>`,
+then counts the worktrees. A predecessor still not archived keeps its worktree (the
 removal keeps one in use): the successor says so on the issue, the user archives it, and the
 overview chat removes the worktree after that archive.
 
 **The first overview** starts on the user's word, from any chat: the overview label (§7 step 2,
 the user's yes; `gh label create overview -R <owner/repo> --description "The standing issue of
-the overview chat"`), the standing issue, `new_worktree.py <n>-overview`, the first state comment,
-then `start_issue_chat.py` with `#<n> · overview 1` (no `--handover`: the issue is unassigned),
+the overview chat"`), the standing issue, `new_worktree.py -C <primary> <n>-overview`, the
+first state comment, then `start_issue_chat.py` with `#<n> · overview 1` (no `--handover`: the issue is unassigned),
 the claim and the brief, as `issue-handover` step 5. An overview chat that ran without this
 route archives itself after "delivered" when its working directory holds no work of its own (the
 guard checks); otherwise it reports and the user archives it.

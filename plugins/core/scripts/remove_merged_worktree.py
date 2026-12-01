@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Remove MERGED task worktrees without losing data (the cleanup-merged skill).
 
-Usage: python3 remove_merged_worktree.py [--dry-run] [--no-fetch]
+Usage: python3 remove_merged_worktree.py [-C <primary checkout>] [--dry-run] [--no-fetch]
                                          [--approved "<the user's words>"] <worktree>...
-       python3 remove_merged_worktree.py --sweep [--dry-run] [--no-fetch]
+       python3 remove_merged_worktree.py [-C <primary checkout>] --sweep [--dry-run] [--no-fetch]
 
-Run it from the repository's primary checkout, outside the worktrees it removes. Raw
+Run it from the repository's primary checkout, outside the worktrees it removes, or name that
+checkout with -C, which refuses a linked worktree; a relative <worktree> is still read from the
+cwd. A chat in a linked worktree (an issue chat, the overview chat) runs the bare call
+`python3 <this script> -C <primary> …`, which a `sandbox.excludedCommands` entry for the script
+matches, where `cd <primary> && …` never does: inside the sandbox `git worktree remove` deletes
+the files and then cannot delete the worktree's link in `.git/worktrees` (#193). Raw
 `git worktree remove` deletes ignored files without asking, so the guards refuse it and this
 script is the agents' way to remove a worktree. "The default branch" below is the landing branch
 when HANDOFF.md's `## Landing settings` names one (landing.py): in local-main mode work is merged
@@ -861,6 +866,8 @@ def sweep_merged(primary, ref, blocked, dry_run):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('worktrees', nargs='*')
+    parser.add_argument('-C', dest='primary', metavar='PRIMARY',
+                        help='the primary checkout (not a linked worktree); default: the cwd')
     parser.add_argument('--sweep', action='store_true',
                         help='check every linked worktree of the current repository')
     parser.add_argument('--dry-run', action='store_true', help='check and report; remove nothing')
@@ -884,13 +891,21 @@ def main(argv=None):
         print('--approved names one worktree; it does not combine with --sweep',
               file=sys.stderr)
         return 2
-    start = os.path.abspath(args.worktrees[0]) if args.worktrees else os.getcwd()
-    top = git(start, 'rev-parse', '--show-toplevel')
-    if top.returncode:
+    if args.primary is not None:
+        start = os.path.abspath(args.primary)
+    else:
+        start = os.path.abspath(args.worktrees[0]) if args.worktrees else os.getcwd()
+    top = git(start, 'rev-parse', '--show-toplevel') if os.path.isdir(start) else None
+    if top is None or top.returncode:
         print(f'not a git worktree: {start}', file=sys.stderr)
         return 2
     trees = worktrees(top.stdout.strip())
     primary = trees[0]['path']
+    if args.primary is not None and (os.path.normcase(os.path.realpath(top.stdout.strip()))
+                                     != os.path.normcase(primary)):
+        print(f'-C {start} is a linked worktree; name the primary checkout ({primary})',
+              file=sys.stderr)
+        return 2
     ref, error = default_ref(primary, fetch=not args.no_fetch)
     listed = git(primary, 'show', f'{ref}:.worktree-disposable') if ref else None
     patterns, refused = declared_patterns(listed.stdout if listed and not listed.returncode else '')

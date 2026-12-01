@@ -3,6 +3,18 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## A review's advice: fixed in the pull request, an issue only for a defect, 2026-12-01
+
+**Decision (the maintainer),** on #209, after the overview had turned each review's
+non-blocking advice into follow-up issues whose reviews left new advice (#144, #200, #204, #206):
+"waarom blijven er follow up issues komen". To the overview's proposal he answered "akkoord":
+small advice inside the change's scope is fixed in the same pull request before the merge; a
+follow-up issue is opened only for a defect, a concrete case in which something goes wrong; all
+other advice stays in the review's note, for a later audit to pick up.
+**Rejected:** a follow-up issue for every batch of advice. **Binds:** `ship-change` step 1
+(*A review's advice*, the owner), pointed to from `review-change` step 4 and `issue-handover`
+`method.md` §8. **Detail:** issue #209.
+
 ## Ruleset on main, 2026-11-30
 
 **Decision (the maintainer),** on #46: "pas die docs aan ivm merge pull". The ruleset he set up

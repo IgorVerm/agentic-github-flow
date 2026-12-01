@@ -56,7 +56,7 @@ The issue stays open, assigned to you, until the push.
    passes it as `--body-file <file>`, so the gate reads the `Verified:` line as checked. When the local `<landing>` and the fetched
    `origin/<landing>` are both in S: the overlap check (SKILL step 5) on S's branch, then
    `promote_main.py <S>`. Otherwise it builds away from the landing branch:
-   `python3 <plugin>/scripts/new_worktree.py <n>-integrate --branch integrate/<n> --base <landing>`,
+   `python3 <plugin>/scripts/new_worktree.py -C <primary checkout> <n>-integrate --branch integrate/<n> --base <landing>`,
    there `git merge origin/<landing>` when the local `<landing>` lacks it, then
    `git merge --no-ff <S>`: plain merges, since this worktree is not the reviewing session's
    working directory and the sandbox does not protect its `.claude/`, so the gate runs on M's

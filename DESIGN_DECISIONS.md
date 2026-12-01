@@ -3,6 +3,27 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Routine commands under the sandbox: narrow exclusions, keys never opened, 2026-11-30
+
+**Decision (the maintainer),** on #195: "We moeten niet telkens de sandbox uitzetten. Dat is ook
+geen veilige werkwijze" (we must not keep switching the sandbox off; that is no safe way to work
+either), and on the boundary: "Een test of een script uit een repo kan je sleutels niet lezen.
+Die grens wil #195 zo houden: de sleutels nooit openzetten voor de sandbox, alleen smalle
+uitzonderingen per commando. akkoord" (a test or a repository's script cannot read your keys;
+#195 keeps that boundary: never open the keys to the sandbox, only narrow exceptions per
+command; agreed).
+**What:** no `allowRead` for `~/.ssh` or the gh configuration and no broad network or write
+grant to the sandbox. Each routine command of the method gets a `sandbox.excludedCommands`
+entry naming one fixed command at a path the sandbox cannot write (the installed clone), never a
+worktree path; the list is text for the user to apply, not an edit by an agent or the
+installer. Agents write the bare call (no `cd`, no `git -C` on a network command, no backtick:
+body text through `--body-file`) and run the scripts at the installed path.
+**Binds:** `docs/install.md` (*Routine commands under the sandbox*, the owner of the list and of
+why a call stays inside), `method.md` §8,
+`plugins/issue-chats/scripts/question_label.py` (its hint), `tests/repo_checks.py` (the listed
+paths exist).
+**Detail:** issue #195, the ruling issuecomment-7280542943.
+
 ## Critical paths: what makes a part critical, and the audit's bound, 2026-11-30
 
 **Decision (the maintainer),** on #185, after the audit of #182 left `verify.py` off the list

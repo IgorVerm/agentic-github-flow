@@ -212,12 +212,79 @@ A settings folder that a repository moves into itself (through `XDG_CONFIG_HOME`
 its own settings) is not trusted for `exempt-dirs`, `local-mcp` or `allow-addresses`. The exact matching rules: the header of
 [`plugins/guards/scripts/pre_tool_personal_data.py`](../plugins/guards/scripts/pre_tool_personal_data.py).
 
+### Routine commands under the sandbox
+
+With Claude Code's Bash sandbox on (`sandbox.enabled`), a call runs outside the sandbox only
+when every part of it matches an entry of `sandbox.excludedCommands`. Inside, the gh
+configuration and `~/.ssh` are unreadable, the network to GitHub is closed, and `.git/worktrees`
+is read-only outside the session's own worktree. A routine call that stays inside fails there,
+and the agent is tempted to retry it with the sandbox switched off for that call. That is no
+way to work: the sandbox is what keeps a test or a repository's script from reading the
+person's keys. So the keys are never opened to the sandbox (no `allowRead` for `~/.ssh` or the
+gh configuration, no broad network or write grant); each routine command the method runs gets
+a narrow entry instead, one fixed command at a path the sandbox cannot write.
+
+**What keeps a call inside** (the measured matching rules: the header of
+[`plugins/guards/scripts/pre_tool_sandbox_network.py`](../plugins/guards/scripts/pre_tool_sandbox_network.py)):
+
+- **A `cd` in front.** `cd` matches no entry, so `cd <repo> && gh pr list` runs inside as a
+  whole. Run the bare call and name the folder with the command's own option: `gh … -R
+  owner/repo`, `git push origin <branch>` from the session's own worktree, a script's
+  `-C <dir>` (`new_worktree.py -C <primary checkout> <task>`).
+- **`git -C <dir>` or `--git-dir`** on a network command: they never match, not even an exact
+  entry.
+- **A backtick anywhere in the call**, even inside single quotes (measured 2026-11-30, #195):
+  `gh issue comment <n> --body '… `code` …'` stays inside and fails on gh's configuration. Body
+  text, which is Markdown, goes in through `--body-file <file>`, written outside the repository.
+- **Another path than the entry names.** A script run from a checkout of this repository
+  (`<worktree>/plugins/core/scripts/push_branch.py`) never matches the installed path, and must
+  not: a worktree is writable from inside the sandbox. Agents run the scripts at `<plugin>` as
+  the skills define it, the installed clone, also when they work on agentic-github-flow itself.
+
+**The entries.** On the person's yes, add these to `sandbox.excludedCommands` in
+`~/.claude/settings.json`, each twice: as written here, and with `~` replaced by the home folder
+written out, because agents use both spellings: the skills show them their folder with the
+home folder written out. Agents never edit the settings, and the installer does not write them.
+
+```json
+"python3 ~/.agentic-github-flow/plugins/core/scripts/landing.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/push_branch.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/merge_pr.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/review_verdict.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/overlap_check.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/new_worktree.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/remove_merged_worktree.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/delete_merged_branch.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/promote_main.py *",
+"python3 ~/.agentic-github-flow/plugins/issue-chats/scripts/start_issue_chat.py *",
+"python3 ~/.agentic-github-flow/plugins/issue-chats/scripts/next_issue.py *",
+"python3 ~/.agentic-github-flow/plugins/issue-chats/scripts/overview_state.py *",
+"python3 ~/.agentic-github-flow/plugins/issue-chats/scripts/chat_archivable.py *"
+```
+
+Why each: every one asks GitHub through `gh` or git's network commands as a subprocess, and a
+subprocess of a sandboxed call stays sandboxed (measured 2026-12-01: each failed inside on the
+gh configuration or on `git fetch`); `new_worktree.py` and `remove_merged_worktree.py` also
+write `.git/worktrees`; `start_issue_chat.py` also starts `claude --bg`. Leave out the plugins
+the person did not install. Together with the network commands themselves (`gh *`, `git push *`,
+`git fetch *`, `git ls-remote *`, `ssh *`, `scp *`) and, with Codex, `codex_worker.py` (§8),
+that is every routine command of the method. Left out on purpose, so they run inside:
+`merge_landing.py` (`DESIGN_DECISIONS.md`, 2026-11-11, option D), `verify.py`, the tests and
+every other script of a repository.
+
+An entry is safe only as long as its file is: it runs outside the sandbox with everything the
+person can reach. So the clone stays outside every folder `sandbox.filesystem.allowWrite` opens,
+and none of these scripts runs a repository's code. Git, which they run, reads the repository's
+`.git/config` and hooks; the sandbox keeps those unwritable (measured 2026-12-01). A repository
+whose `core.hooksPath` names a tracked folder gives that up for every excluded git call,
+`git push *` included. An entry decides only where a call runs, not whether it asks first:
+allow rules are separate (below).
+
 ### The sandbox-network guard (`--guards sandbox`)
 
-With Claude Code's Bash sandbox on, a call runs outside the sandbox only when every part of it
-matches an entry of `sandbox.excludedCommands`. A call such as `cd <repo> && gh pr list` never
-matches: it runs inside, `gh` or `ssh` fails there, and the agent retries it with the sandbox
-disabled. The guard turns such a call away and names the lone call that does the same and
+A call such as `cd <repo> && gh pr list` runs inside the sandbox, where `gh` or `ssh` fails,
+and the agent retries it with the sandbox disabled (why: *Routine commands under the sandbox*
+above). The guard turns such a call away and names the lone call that does the same and
 matches one of the person's entries, for example `gh pr list -R owner/repo`. It only refuses: it
 never lets a call run that would not run without it. `git -C <dir> push|fetch|pull|ls-remote`
 and `--git-dir` never match an entry either: when `<dir>` is the session's folder, or another
@@ -301,8 +368,9 @@ admit `--dangerously-skip-permissions`:
 ```
 
 Claude Code loads the plugin's skills from the clone, so the agents run the script by that path,
-which stays the same across versions. Write the rule, and a `sandbox.excludedCommands` entry
-for the script, in each spelling the agents use: with `~` and with the home folder written out.
+which stays the same across versions. Write the rule, and the script's
+`sandbox.excludedCommands` entries (*Routine commands under the sandbox*), in each spelling the
+agents use: with `~` and with the home folder written out.
 Never name the copy under `~/.claude/plugins/cache/`. Where the person grants unasked pushes or
 switches automatic merging on (below), allow the core plugin's two gates the same way, never
 `git push`, `gh pr ready` or `gh pr merge` themselves:
@@ -322,12 +390,8 @@ is unmeasured on Linux and refused on Windows. The full list of what a chain nee
 
 The overview chat (method.md §8) works in a worktree of its own and makes and removes the other
 chats' worktrees with the core plugin's `new_worktree.py` and `remove_merged_worktree.py`,
-naming the primary checkout with `-C <primary checkout>`. With the sandbox on, both write
-`.git/worktrees`, which the sandbox keeps read-only outside the session's own worktree, so on
-the person's yes add a `sandbox.excludedCommands` entry for each, in each spelling the agents
-use, for example `"python3 ~/.agentic-github-flow/plugins/core/scripts/new_worktree.py *"` and
-`"python3 ~/.agentic-github-flow/plugins/core/scripts/remove_merged_worktree.py *"`. The entry
-matches the bare call only, never one after `cd <primary> &&`.
+naming the primary checkout with `-C <primary checkout>`. With the sandbox on, both need their
+entries of *Routine commands under the sandbox*, which match the bare call only.
 
 ### Worktree clones on macOS
 

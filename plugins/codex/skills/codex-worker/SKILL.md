@@ -102,10 +102,10 @@ A row of the repository's `## Issue chats settings` (the method's §1), owned he
 
 - **The start brief** (`issue-handover` step 5) for an issue that carries the row's label says
   that Codex builds it, through this skill.
-- **After the merge,** right after the `cleanup-merged` skill removed the chat's worktree:
-  `<worker> --sweep`, spelled as the allow rule names it, removes the worker's jobs and logs of
-  worktrees that are gone; it starts no Codex (the worker's header has what it removes and
-  keeps).
+- **After the merge,** right after the `cleanup-merged` skill: `<worker> --sweep`, spelled as
+  the allow rule names it, removes the worker's jobs and logs of worktrees that are gone; it
+  starts no Codex (the worker's header has what it removes and keeps). The chat's own worktree
+  stays while the chat runs, so its jobs go at a later sweep.
 
 ## What the route does not give
 

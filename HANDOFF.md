@@ -81,6 +81,11 @@ Checked on 2026-11-29.
   the landing comment it is given with `--body-file` in local-main mode (#187); `observe` prints
   `OBSERVED, not refused`, `enforce` refuses the unasked push, the automatic merge and the
   landing on local main.
+  The report (#159, a small first version): `plugins/core/scripts/verify_report.py --since
+  <date|commit>`, run on demand outside the sandbox, prints Markdown over the period asked:
+  merged changes reverted, findings rounds per merged pull request, the `Verified:` kinds and
+  disputes, and `fast` and `full` seconds from this machine's record. The control set,
+  `Missed by:` lines and misses per stage come when #162 needs them.
   `merge_pr.py` guards `## Verification` in two halves: the list of critical systems merges
   alone as an audit change, every other line on the maintainer's word. It holds removed checks
   by the row `removed checks` (`maintainer`, or `reviewer` with a critical or unknown trigger

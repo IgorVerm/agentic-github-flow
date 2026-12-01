@@ -40,7 +40,7 @@ lost? A part is critical when the answer falls in one of these categories:
 - **`stop`:** the work stops.
 - **`gate`:** one of the method's own gates, or an instrument the method's decisions rest on,
   even one that blocks nothing: `verify.py`'s record, the report on how the checks perform
-  from which the gates to enforce are chosen.
+  (`verify_report.py`) from which the gates to enforce are chosen.
 - **`daily`:** a script every chat relies on daily (hand-over, start, archive, worktree,
   landing) whose silent failure stops or misleads all chats.
 - **`silent`:** a wrong result that nothing shows, even one that can be undone. Silence

@@ -8,8 +8,9 @@ description: Remove a task's worktree and branches once its work is merged - its
 `<plugin>` below is the folder two levels above this skill's folder; the scripts are
 [remove_merged_worktree.py](../../scripts/remove_merged_worktree.py) and
 [delete_merged_branch.py](../../scripts/delete_merged_branch.py), each run as a call of its
-own, nothing chained or piped. Run everything from the repository's primary checkout, not
-from inside the worktree that goes. `<landing>` below is the landing branch: the one
+own, nothing chained or piped. Run them from the primary checkout or, from a chat's worktree,
+with `-C <primary checkout>` (step 2), never after a `cd`; a worktree in use, such as the
+chat's own, is kept. `<landing>` below is the landing branch: the one
 `HANDOFF.md` names, else the default branch (`landing.py` in the same folder owns the setting);
 the scripts read it themselves.
 
@@ -19,7 +20,7 @@ the scripts read it themselves.
    `git rev-parse <landing>`; a repository without a remote has nothing to publish, and its
    landing is the merge. Not merged: stop and tell the user.
 2. **Remove the worktree and the local branch:**
-   `python3 <plugin>/scripts/remove_merged_worktree.py <worktree>`, or `--sweep` for every
+   `python3 <plugin>/scripts/remove_merged_worktree.py [-C <primary checkout>] <worktree>`, or `--sweep` for every
    linked worktree of the repository, `--dry-run` to only report. It fetches, runs the checks
    below and then removes; what fails a check is kept and named. After the worktrees, a sweep
    also deletes local branches that nothing holds any more (below), printing for each

@@ -3,6 +3,17 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Ruleset on main, 2026-11-30
+
+**Decision (the maintainer),** on #46: "pas die docs aan ivm merge pull". The ruleset he set up
+on 2026-11-09 stays as it is and is recorded: `main` takes changes only through a pull request
+with the three CI checks green, merge commits only, and cannot be deleted or force-pushed. He
+keeps it without a bypass, accepting the overview's advice: agents work under his account, so an
+admin bypass would be theirs too (`gh pr merge --admin`); a stuck runner is handled by rerunning
+the job, an emergency by his switching the ruleset off on GitHub.
+**Rejected:** an admin bypass for the maintainer's account. **Binds:** `HANDOFF.md` §Landing
+settings (the owner of the ruleset's terms). **Detail:** issue #46.
+
 ## Critical paths: what makes a part critical, and the audit's bound, 2026-11-30
 
 **Decision (the maintainer),** on #185, after the audit of #182 left `verify.py` off the list
@@ -10,7 +21,7 @@ the linked issue.
 definitie van kritiek pad te nauw is". Both audits had read the question as irreversible loss
 only. His answers, 2026-11-30, to the candidates the overview put to him:
 - Instruments the method's decisions rest on are critical, even when they block nothing
-  (`verify.py`'s record, the observe report): "1 akkoord".
+  (`verify.py`'s record, the observe report (#159)): "1 akkoord".
 - Scripts every chat relies on daily are critical when a silent failure stops or misleads all
   chats: "2 akkoord".
 - A silent wrong result is critical even when it can be undone: "3 akkoord MAAR agents schatten
@@ -26,11 +37,16 @@ only. His answers, 2026-11-30, to the candidates the overview put to him:
   part, its category and the loss, and the audit's pull request stating how many parts it read.
 - The order: this wording, then a fresh audit change, then the first pruning pass (#161)
   resumes: "6 ja".
+- `HANDOFF.md` stays off the list, on the audit of #188 (pull request #191): "handoff weg".
+  Its guarded parts already merge only on his word: `merge_pr.py` refuses a change of
+  §Standing permissions, §Landing settings (`GUARDED_SECTIONS`) or §Verification's commands and
+  gate (`verification_halves()`), and its list of critical paths changes only as an audit
+  change. Recorded so that a later audit does not list it again (#196): "2 ja".
 
 **Rejected:** irreversible loss as the only test; an agent's estimate of the work a wrong result
 would cost as a reason to leave a part off. **Binds:** `plugins/core/skills/verify/writing-the-section.md`
 §The list of critical paths (the owner), the reason-line form in `repo-docs`' `skeleton.md`,
-`docs/proposals/verification-gate.md` §B.2. **Detail:** issue #185.
+`docs/proposals/verification-gate.md` §B.2. **Detail:** issues #185, #188.
 
 ## Verification in this repository: the section, its selection and its audit, 2026-11-29
 

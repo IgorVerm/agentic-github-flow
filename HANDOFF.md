@@ -249,6 +249,15 @@ live here); the paths that merge only on the user's word still do.
 | landing | `pull request` |
 | automatic merge | `on` |
 
+`main` is protected on GitHub by the ruleset "main: pull request and CI on three platforms"
+(id 26891172, active since 2026-11-09, read 2026-11-30 with
+`gh api repos/{owner}/{repo}/rulesets/26891172`): no deletion and no force push;
+every change through a pull request (no approvals required, merge commits only); the checks
+`test (ubuntu-latest)`, `test (macos-latest)` and `test (windows-latest)` required (not strict).
+No bypass actors (Igor, 2026-11-30, `DESIGN_DECISIONS.md`): a stuck runner is rerun, and in an
+emergency Igor switches the ruleset off on GitHub. Beside it, on the client: `templates/pre-push`
+where it is installed, and `merge_pr.py`'s conditions for the automatic merge.
+
 ## Issue chats settings
 
 The method: the `issue-handover` skill's method file (agentic-github-flow-issue-chats plugin). This

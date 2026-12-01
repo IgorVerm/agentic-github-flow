@@ -70,10 +70,11 @@ The review route, in both modes:
 On either route, whoever checks the change checks the `Efficient design:` and `Verified:` lines
 of step 4 against the diff (the core rule *Work grows with what changed*).
 
-**A review's advice** (what need not block) has one outcome (`DESIGN_DECISIONS.md`,
-2026-12-01): small advice inside the change's scope is fixed before it lands, a new commit with
-its re-review; a defect, a concrete case where something goes wrong, becomes a follow-up issue
-(`open-issue`); the rest stays in the review's note.
+**A review's advice** (what need not block) has one outcome, the first that fits
+(`DESIGN_DECISIONS.md`, 2026-12-01): small advice inside the change's scope is fixed before it
+lands, a new commit with its re-review; a defect, a concrete case where something goes wrong,
+becomes a follow-up issue (`open-issue`); the rest stays in the review's note. A security
+finding keeps the effect its level has in `review-security`'s severity table.
 
 One sentence on the issue is enough: the mode with its reason, the route and why. The claim,
 made when you start work on an issue that has no assignee: assign it to the account you post

@@ -12,7 +12,8 @@ the user says so for that pull request or where the user switched automatic merg
 repository (step 8).
 
 Work starts on a branch in a worktree, in both modes. `python3 <plugin>/scripts/new_worktree.py <task>`,
-run from the repository's primary checkout, makes `../<repo>-worktrees/<task>` on a new branch
+run from the repository's primary checkout (from a chat's worktree with `-C <primary
+checkout>`, never after a `cd`), makes `../<repo>-worktrees/<task>` on a new branch
 `agent/<task>` from the freshly fetched landing branch. `<plugin>` is the folder two levels
 above this skill's folder ([new_worktree.py](../../scripts/new_worktree.py)). Every worktree
 this skill makes, the integration worktree of step 2 too, comes from that script, so on macOS
@@ -94,8 +95,8 @@ and tracked files a fast-forward already rewrote) when it equals the merge's ver
 - A conflict outside `.claude/` stops the merge as usual: resolve, stage by name, commit; to back
   out, `merge_landing.py --abort` (a plain `git merge --abort` fails on frozen paths).
 - A conflict inside `.claude/` or `.mcp.json` is refused: resolve it where the sandbox does not
-  protect them, in a worktree that is not this session's working directory. From the primary
-  checkout: `python3 <plugin>/scripts/new_worktree.py <n>-integrate --branch integrate/<n>
+  protect them, in a worktree that is not this session's working directory:
+  `python3 <plugin>/scripts/new_worktree.py -C <primary checkout> <n>-integrate --branch integrate/<n>
   --base <your task branch> --no-fetch`; there a plain `git merge origin/<landing>`, resolve,
   stage by name, commit, and run the checks there. Back in your worktree,
   `merge_landing.py integrate/<n>` takes that merge in (a fast-forward).

@@ -118,7 +118,8 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
 5. **Start the next chat and claim its issue.** Each numbered call stands alone, in the
    foreground of this turn; any failure goes to the fallback below.
    1. **Its worktree:** for the next issue a new one, made with the settings' worktree tool
-      from the primary checkout, named `<issue>-<short name>`; never this chat's own worktree,
+      with `-C <primary checkout>`, never after a `cd` (method.md, `worktree tool`), named
+      `<issue>-<short name>`; never this chat's own worktree,
       which still holds this chat's branch. A hand-over of this chat's own unfinished issue is
       the exception (*A hand-over before the branch is ready* below): there it is this chat's
       own worktree when a tool made it, a new one from this chat's head when the app did.
@@ -200,8 +201,9 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
       user that the pull request is ready to merge, and end the turn: the chat stays and merges
       in the turn of their word. A refusal for anything else (a red check, a review requesting
       changes) is more work of item 2.
-   3. **After the merge:** the `cleanup-merged` skill for this chat's worktree, run from the
-      primary checkout, then what the skill that owns another plugin's settings row adds after a
+   3. **After the merge:** the `cleanup-merged` skill for this chat's worktree, with `-C
+      <primary checkout>` (it keeps the worktree while this chat runs in it, for a later sweep),
+      then what the skill that owns another plugin's settings row adds after a
       cleanup (load that skill), then a signed comment on the issue whose
       text after the signature opens with `merged: #<number> at <merge commit>`, with what
       cleanup removed and kept.

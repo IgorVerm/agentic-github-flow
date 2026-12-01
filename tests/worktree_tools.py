@@ -168,6 +168,17 @@ class NewWorktreeTests(Repos):
         self.assertEqual(code, 1)
         self.assertIn('primary checkout', out)
 
+    def test_C_names_the_primary_checkout_from_a_linked_worktree(self):
+        first = self.new_task('first', commits=0)
+        code, out = self.run_tool(NEW, '-C', self.repo, 'second', cwd=first)
+        self.assertEqual(code, 0, out)
+        wt = os.path.join(self.dir, 'repo-worktrees', 'second')
+        self.assertEqual(self.git(wt, 'branch', '--show-current').stdout.strip(), 'agent/second')
+        code, out = self.run_tool(NEW, '-C', first, 'third')
+        self.assertEqual(code, 1)
+        self.assertIn('is a linked worktree; name the primary checkout', out)
+        self.assertNotIn('agent/third', self.branches())
+
 
 class RemoveMergedTests(Repos):
     def test_merge_commit_removes_worktree_and_branch(self):
@@ -287,6 +298,28 @@ class RemoveMergedTests(Repos):
         self.assertIn('DELETED agent/oldgit-left at ', out)
         code, out = self.run_tool(NEW, 'after-oldgit')
         self.assertEqual(code, 0, out)
+
+    def test_C_names_the_primary_checkout_from_a_linked_worktree(self):
+        overview = self.new_task('1-overview', commits=0)
+        merged = self.new_task('merged')
+        swept = self.new_task('swept')
+        self.github_merge('agent/merged')
+        self.github_merge('agent/swept')
+        code, out = self.run_tool(REMOVE, '-C', overview, merged, cwd=overview)
+        self.assertEqual(code, 2)
+        self.assertIn('-C %s is a linked worktree; name the primary checkout' % overview, out)
+        self.assertTrue(os.path.isdir(merged))
+        code, out = self.run_tool(REMOVE, '-C', self.repo, merged, cwd=overview)
+        self.assertEqual(code, 0, out)
+        self.assertIn('REMOVED ' + merged, out)
+        # from outside every checkout: -C alone picks the repository (a sweep from inside a
+        # worktree also finds its own lsof there, which `ps` then describes)
+        code, out = self.run_tool(REMOVE, '-C', self.repo, '--sweep', cwd=self.dir)
+        self.assertEqual(code, 0, out)
+        self.assertIn('REMOVED ' + swept, out)
+        self.assertIn('KEPT %s: no commits of its own' % overview, out)
+        self.assertNotIn('agent/merged', self.branches())
+        self.assertNotIn('agent/swept', self.branches())
 
     def test_primary_checkout_is_never_removed(self):
         code, out = self.run_tool(REMOVE, self.repo)

@@ -3,6 +3,17 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Ruleset on main, 2026-11-30
+
+**Decision (the maintainer),** on #46: "pas die docs aan ivm merge pull". The ruleset he set up
+on 2026-11-09 stays as it is and is recorded: `main` takes changes only through a pull request
+with the three CI checks green, merge commits only, and cannot be deleted or force-pushed. He
+keeps it without a bypass, accepting the overview's advice: agents work under his account, so an
+admin bypass would be theirs too (`gh pr merge --admin`); a stuck runner is handled by rerunning
+the job, an emergency by his switching the ruleset off on GitHub.
+**Rejected:** an admin bypass for the maintainer's account. **Binds:** `HANDOFF.md` §Landing
+settings (the owner of the ruleset's terms). **Detail:** issue #46.
+
 ## Critical paths: what makes a part critical, and the audit's bound, 2026-11-30
 
 **Decision (the maintainer),** on #185, after the audit of #182 left `verify.py` off the list

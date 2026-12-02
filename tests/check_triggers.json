@@ -1,5 +1,5 @@
 {
-  "tests/skills_format.py": ["*", "rules/*", "plugins/*/skills/*"],
+  "tests/skills_format.py": ["*", "rules/*", "plugins/*/skills/*", "REVIEW.md"],
   "tests/repo_checks.py": ["*", "README.md", "NOTICE", "LICENSE", "AGENTS.md", "CLAUDE.md",
     "HANDOFF.md", "DESIGN_DECISIONS.md", "docs/*", "templates/README.md",
     "templates/company-overlay/*", "tools/sync_copies.py", ".claude-plugin/*", ".agents/*",

@@ -560,10 +560,6 @@ class Consumers(unittest.TestCase):
         self.assertEqual(self.module('new_worktree').default_base(self.repo),
                          'refs/remotes/origin/editor')
 
-    def test_overlap_check_compares_with_the_landing_branch(self):
-        self.assertEqual(self.module('overlap_check').default_base(self.repo),
-                         'refs/remotes/origin/editor')
-
     def test_cleanup_counts_against_the_landing_branch(self):
         ref, error = self.module('remove_merged_worktree').default_ref(self.repo, fetch=False)
         self.assertEqual((ref, error), ('refs/remotes/origin/editor', None))

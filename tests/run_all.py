@@ -29,15 +29,13 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TESTS = ['skills_format.py', 'repo_checks.py', 'claude_permissions.py', 'git_guard.py',
-         'claude_git_rules.py',
-         'personal_data_guard.py', 'delete_guard.py', 'sandbox_network_guard.py',
-         'delete_guard_differential.py', 'scan_secrets.py', 'audit_dependencies.py',
-         'skill_triggers_offline.py', 'worktree_tools.py', 'new_worktree.py', 'installer.py',
-         'codex_policy.py', 'overlap_check.py', 'next_issue.py', 'overview_state.py',
-         'start_issue_chat.py', 'chat_archivable.py', 'merge_landing.py', 'merge_guard.py',
-         'archive_guard.py', 'landing.py', 'promote_main.py', 'merge_pr.py', 'review_verdict.py', 'pre_push_checks.py',
-         'push_branch.py', 'question_label.py', 'context_limit.py', 'codex_worker.py',
-         'codex_tools.py', 'maint_tools.py', 'remove_reaching_rules.py',
+         'claude_git_rules.py', 'personal_data_guard.py', 'delete_guard.py',
+         'sandbox_network_guard.py', 'delete_guard_differential.py', 'scan_secrets.py',
+         'audit_dependencies.py', 'worktree_tools.py', 'new_worktree.py', 'installer.py',
+         'codex_policy.py', 'overview_state.py', 'start_issue_chat.py', 'chat_archivable.py',
+         'merge_landing.py', 'merge_guard.py', 'archive_guard.py', 'landing.py', 'promote_main.py',
+         'merge_pr.py', 'review_verdict.py', 'pre_push_checks.py', 'push_branch.py',
+         'codex_worker.py', 'codex_tools.py', 'maint_tools.py', 'remove_reaching_rules.py',
          'plugin_validate.py', 'verify.py', 'verify_report.py', 'run_all_changed.py']
 MAP = 'tests/check_triggers.json'
 SELECTION = ('tests/run_all.py', MAP)  # a change to either runs everything

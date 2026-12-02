@@ -100,8 +100,13 @@ def period(path: str, since: str, ref: str) -> tuple:
     if git(path, "merge-base", "--is-ancestor", commit, tip).returncode != 0:
         raise Unreadable(f"--since {since} is not on {ref}: the period starts on the landing "
                          "branch")
-    chain = git(path, "rev-list", "--first-parent", "--ancestry-path",
-                f"{commit}..{tip}").stdout.split()
+    # The oldest first-parent commit of the ref that descends from --since: --since itself
+    # follows it as its first parent, or that commit is the merge that brought --since in.
+    # (--first-parent with --ancestry-path in one walk would miss a merge whose second parent
+    # is a later commit of --since's branch.)
+    below = set(git(path, "rev-list", "--ancestry-path", f"{commit}..{tip}").stdout.split())
+    chain = [c for c in git(path, "rev-list", "--first-parent", f"{commit}..{tip}").stdout.split()
+             if c in below]
     if chain and git(path, "rev-parse", "--verify", "--quiet",
                      chain[-1] + "^1").stdout.strip() != commit:
         commit = chain[-1]  # --since came in through this merge's second parent

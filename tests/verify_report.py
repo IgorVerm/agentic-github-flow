@@ -205,6 +205,13 @@ class Report(unittest.TestCase):
         self.assertIn('| #4 |', out)
         self.assertNotIn('| #1 |', out)
         self.assertIn('merged:>=2026-01-31', self.gh_calls()[-1])
+        # b is not its branch's tip (its revert follows it there): m2 still stands for it
+        r = self.run_report('--since', self.b)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f'since commit {self.m2[:9]}', r.stdout)
+        self.assertIn(f'--since {self.b} is off the first-parent chain of origin/main: the '
+                      f'period starts at {self.m2[:9]}, the commit that brought it in.', r.stdout)
+        self.assertIn(': 3 commits, 0 pull requests merged.', r.stdout)
 
     def test_a_short_period(self):
         # after m2: the revert of a lands with m3 (a was on main before it): counted

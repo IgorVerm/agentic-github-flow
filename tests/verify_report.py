@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Checks plugins/core/scripts/verify_report.py on a temporary repository: python3 tests/verify_report.py.
 
-A clone of a local bare origin holds a period of landings: two merges, a commit and its revert,
-with fixed dates. gh is a stub (AGENTIC_GITHUB_FLOW_GH) that answers `pr list` from a fixture of
+A clone of a local bare origin holds a period of landings with fixed dates: two merges, a commit
+reverted on its own branch (never landed: not counted), a merge that reverts a landed commit
+(counted), and a squash-like commit naming a revert of a commit that never landed. gh is a stub (AGENTIC_GITHUB_FLOW_GH) that answers `pr list` from a fixture of
 merged pull requests with bodies, review verdicts and a disputed line, and logs its arguments;
 verify.py's record is written by hand in the git common directory. The report counts the revert,
 the findings rounds and approvals per pull request, the `Verified:` kinds, and the fast and full
-seconds of the period only, with --since as a date or as a commit; it asks gh only for the
-period, and refuses what it cannot read. No network.
+seconds of the period only, with --since as a date or as a commit (a commit a merge brought in
+stands for that merge); it asks gh only for the period, and refuses what it cannot read. No
+network.
 """
 import json
 import os
@@ -55,9 +57,18 @@ class Report(unittest.TestCase):
         self.m1 = self.merge('one', 'Merge pull request #1 from x/one')
         self.git(self.repo, 'checkout', '-q', '-b', 'two')
         self.b = self.commit('feature two (#2)', 'c.txt', LATE)
-        self.git(self.repo, 'revert', '--no-edit', 'HEAD', env=LATE)
-        self.revert = self.git(self.repo, 'rev-parse', 'HEAD')
+        self.git(self.repo, 'revert', '--no-edit', 'HEAD', env=LATE)  # on its own branch
+        self.on_branch = self.git(self.repo, 'rev-parse', 'HEAD')
         self.m2 = self.merge('two', 'Merge pull request #2 from x/two')
+        self.git(self.repo, 'checkout', '-q', '-b', 'three')
+        self.git(self.repo, 'revert', '--no-edit', self.a, env=LATE)  # a landed with m1
+        self.revert = self.git(self.repo, 'rev-parse', 'HEAD')
+        self.m3 = self.merge('three', 'Merge pull request #6 from x/three')
+        self.git(self.repo, 'checkout', '-q', '-b', 'four')
+        never = self.commit('never landed', 'e.txt', LATE)
+        self.git(self.repo, 'checkout', '-q', 'main')
+        self.squash = self.commit('squashed (#7)\n\n* never landed\n\nThis reverts commit %s.'
+                                  % never, 'f.txt', LATE)
         self.git(self.repo, 'push', '-q', 'origin', 'main')
         self.git(self.repo, 'fetch', '-q', 'origin')
 
@@ -71,15 +82,15 @@ class Report(unittest.TestCase):
             {'number': 1, 'mergedAt': LATE, 'mergeCommit': {'oid': self.m1},
              'body': 'Change.\n\nVerified: goal: the check of #1 passes; tests: verify.py fast, 3 s\n',
              'comments': [
-                 comment('igor', f'{ROBOT} Claude (review): Findings at {sha}\n\n'
+                 comment('reviewer', f'{ROBOT} Claude (review): Findings at {sha}\n\n'
                                  '1. Verified line disputed: the check was not run.\n'),
-                 comment('igor', f'{ROBOT} Claude (review): Approved {sha}\n'),
-                 comment('igor', 'thanks')],
+                 comment('reviewer', f'{ROBOT} Claude (review): Approved {sha}\n'),
+                 comment('reviewer', 'thanks')],
              'reviews': [{'author': {'login': 'other'}, 'state': 'CHANGES_REQUESTED',
                           'submittedAt': LATE, 'body': ''}]},
             {'number': 2, 'mergedAt': LATE, 'mergeCommit': {'oid': self.m2},
              'body': 'Verified: none: documentation only\n',
-             'comments': [comment('igor', f'{ROBOT} Claude (review): Approved {self.m2}\n')],
+             'comments': [comment('reviewer', f'{ROBOT} Claude (review): Approved {self.m2}\n')],
              'reviews': []},
             {'number': 3, 'mergedAt': LATE, 'mergeCommit': {'oid': self.a},
              'body': 'No line here.\n', 'comments': [], 'reviews': []},
@@ -136,7 +147,7 @@ class Report(unittest.TestCase):
     def check_period(self, out):
         """What both forms of --since report for the same landings."""
         self.assertIn('## Merged changes reverted\n\n1 reverted.', out)
-        self.assertIn(f'- {self.revert[:9]} reverts {self.b[:9]}: feature two (#2)', out)
+        self.assertIn(f'- {self.revert[:9]} reverts {self.a[:9]}: feature one (#1)', out)
         # #1: a signed findings comment, and a review requesting changes: two rounds
         self.assertIn('| #1 | 2 | 1 | goal, tests | yes |', out)
         self.assertIn('| #2 | 0 | 1 | none |  |', out)
@@ -158,7 +169,7 @@ class Report(unittest.TestCase):
         out = r.stdout
         self.check_period(out)
         self.assertIn('# How the checks performed: o/r, since 2026-01-15', out)
-        self.assertIn(': 5 commits, 4 pull requests merged.', out)
+        self.assertIn(': 8 commits, 4 pull requests merged.', out)
         self.assertIn('| #3 | 0 | 0 | no line |  |', out)
         self.assertIn('| no line | 1 |', out)
         self.assertIn('2 of 4 reviewed; 1 with at least one findings round, 0 with three or '
@@ -169,24 +180,50 @@ class Report(unittest.TestCase):
         self.assertEqual(call[call.index('-R') + 1], 'o/r')
 
     def test_since_a_commit(self):
-        r = self.run_report('--since', self.a)
+        r = self.run_report('--since', self.start)
         self.assertEqual(r.returncode, 0, r.stderr)
         out = r.stdout
         self.check_period(out)
-        self.assertIn(f'since commit {self.a[:9]}', out)
-        # m1, b, the revert, m2; #3's commit is --since itself, #5's is older
-        self.assertIn(': 4 commits, 3 pull requests merged.', out)
-        self.assertNotIn('| #3 |', out)
-        self.assertIn('| no line | 0 |', out)
-        self.assertIn('2 of 3 reviewed', out)
+        self.assertIn(f'since commit {self.start[:9]}', out)
+        self.assertNotIn('off the first-parent chain', out)
+        # every commit after start; #5's merge commit is start itself
+        self.assertIn(': 8 commits, 4 pull requests merged.', out)
+        self.assertIn('2 of 4 reviewed', out)
+        self.assertIn('merged:>=2025-12-31', self.gh_calls()[-1])
+
+    def test_a_commit_a_merge_brought_stands_for_the_merge(self):
+        # a came in through m1's second parent: the period starts at m1, and gh is asked
+        # from m1's date, so no landing after m1 is missed
+        r = self.run_report('--since', self.a)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn(f'since commit {self.m1[:9]}', out)
+        self.assertIn(f'--since {self.a} is off the first-parent chain of origin/main: the '
+                      f'period starts at {self.m1[:9]}, the commit that brought it in.', out)
+        self.assertIn(': 6 commits, 2 pull requests merged.', out)
+        self.assertIn('| #2 |', out)
+        self.assertIn('| #4 |', out)
+        self.assertNotIn('| #1 |', out)
         self.assertIn('merged:>=2026-01-31', self.gh_calls()[-1])
 
     def test_a_short_period(self):
+        # after m2: the revert of a lands with m3 (a was on main before it): counted
         r = self.run_report('--since', self.m2)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn(': 0 commits, 0 pull requests merged.', r.stdout)
-        self.assertIn('0 reverted.', r.stdout)
+        self.assertIn(': 3 commits, 0 pull requests merged.', r.stdout)
+        self.assertIn('1 reverted.', r.stdout)
         self.assertIn('0 of 0 reviewed', r.stdout)
+        r = self.run_report('--since', self.m3)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(': 1 commits, 0 pull requests merged.', r.stdout)
+        self.assertIn('0 reverted.', r.stdout)
+
+    def test_reverts_that_never_landed_are_not_counted(self):
+        out = self.run_report('--since', '2026-01-15').stdout
+        # b was reverted on its own branch; the squashed commit names a commit never on main
+        self.assertNotIn(f'reverts {self.b[:9]}', out)
+        self.assertNotIn(f'{self.squash[:9]} reverts', out)
+        self.assertNotIn(f'{self.on_branch[:9]} reverts', out)
 
     def test_refused(self):
         side = self.git(self.repo, 'rev-parse', 'one')

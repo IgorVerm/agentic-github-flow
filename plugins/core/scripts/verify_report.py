@@ -7,15 +7,20 @@ Run on demand, never on every run: the measurement the choice of the gates to en
 (docs/proposals/verification-gate.md, B.5 and Part D, stage 4). It reads only the period asked:
 from the start of the day --since names (UTC), or from the commit --since names, which must be
 an ancestor of the landing branch as last fetched (landing_ref() in landing.py, beside this file,
-says which ref that is; nothing is fetched), up to that ref. It prints Markdown on stdout, to
-paste into an issue comment:
+says which ref that is; nothing is fetched), up to that ref. A commit off the ref's first-parent
+chain (one a merge brought in) stands for the first-parent commit that brought it, and the report
+says so. It prints Markdown on stdout, to paste into an issue comment:
 
-  reverts    merged changes reverted: the commits on the ref in the period (merges' second
-             parents included) whose message says `This reverts commit <sha>`, as `git revert`
-             and GitHub's revert button write it.
+  reverts    merged changes reverted: a landing in the period (a commit on the ref's
+             first-parent chain) that brings a commit whose message says `This reverts commit
+             <sha>`, as `git revert` and GitHub's revert button write it, where <sha> was on the
+             ref before that landing. A commit reverted on its own branch never landed: not
+             counted.
   rounds     findings rounds per pull request merged in the period, counted as merge_pr.py's
              findings_rounds() counts them (the review verdict's format: review_verdict.py),
-             here for every account that left a verdict, and the approvals beside them.
+             here for every account that left a verdict, and the approvals beside them. A signed
+             review body that approves counts as an approval here, though merge_pr.py never
+             merges on one.
   kinds      the `Verified:` kinds of those pull requests' bodies, parsed by verified_line.py:
              how many name each kind (a body may name several), how many have no line or one
              that does not parse, and how many a reviewer disputed (a review comment with an
@@ -95,15 +100,23 @@ def period(path: str, since: str, ref: str) -> tuple:
     if git(path, "merge-base", "--is-ancestor", commit, tip).returncode != 0:
         raise Unreadable(f"--since {since} is not on {ref}: the period starts on the landing "
                          "branch")
+    chain = git(path, "rev-list", "--first-parent", "--ancestry-path",
+                f"{commit}..{tip}").stdout.split()
+    if chain and git(path, "rev-parse", "--verify", "--quiet",
+                     chain[-1] + "^1").stdout.strip() != commit:
+        commit = chain[-1]  # --since came in through this merge's second parent
     when = git(path, "show", "-s", "--format=%cI", commit).stdout.strip()
     return utc(when), commit, tip
 
 
-def commits(path: str, start: datetime.datetime, commit: str | None, tip: str) -> list:
-    """[(sha, message)] of the commits in the period, every parent followed."""
-    span = [f"{commit}..{tip}"] if commit else \
+def span(start: datetime.datetime, commit: str | None, tip: str) -> list:
+    return [f"{commit}..{tip}"] if commit else \
         [f"--since={start.strftime('%Y-%m-%dT%H:%M:%SZ')}", tip]
-    r = git(path, "log", "--format=%H%x00%B%x1e", *span)
+
+
+def messages(path: str, *args: str) -> list:
+    """[(sha, message)] of `git log <args>`."""
+    r = git(path, "log", "--format=%H%x00%B%x1e", *args)
     if r.returncode != 0:
         raise Unreadable("git log failed: " + r.stderr.strip()[:200])
     found = []
@@ -114,13 +127,29 @@ def commits(path: str, start: datetime.datetime, commit: str | None, tip: str) -
     return found
 
 
-def reverts(path: str, log: list) -> list:
-    """[(reverting sha, reverted sha, reverted subject or '')] in the period."""
+def landings(path: str, start: datetime.datetime, commit: str | None, tip: str) -> list:
+    """[(sha, first parent or None)] of the ref's first-parent chain in the period."""
+    r = git(path, "rev-list", "--first-parent", "--parents", *span(start, commit, tip))
+    if r.returncode != 0:
+        raise Unreadable("git rev-list failed: " + r.stderr.strip()[:200])
+    return [(w[0], w[1] if len(w) > 1 else None) for w in map(str.split, r.stdout.splitlines())
+            if w]
+
+
+def reverts(path: str, chain: list) -> list:
+    """[(reverting sha, reverted sha, reverted subject or '')]: reverts that landed in the
+    period of a commit that was on the ref before them."""
     found = []
-    for sha, message in log:
-        for reverted in REVERTS.findall(message):
-            subject = git(path, "show", "-s", "--format=%s", reverted).stdout.strip()
-            found.append((sha, reverted, subject))
+    for landing, before in chain:
+        brought = messages(path, f"{before}..{landing}") if before else \
+            messages(path, "-1", landing)
+        for sha, message in brought:
+            for reverted in REVERTS.findall(message):
+                if not before or git(path, "merge-base", "--is-ancestor", reverted,
+                                     before).returncode != 0:
+                    continue
+                subject = git(path, "show", "-s", "--format=%s", reverted).stdout.strip()
+                found.append((sha, reverted, subject))
     return found
 
 
@@ -239,7 +268,7 @@ def report(path: str, since: str, repo: str | None) -> str:
     if ref is None:
         raise Unreadable("no landing branch here: fetch it first")
     start, commit, tip = period(path, since, ref)
-    log = commits(path, start, commit, tip)
+    log = messages(path, *span(start, commit, tip))
     repo = repository(path, repo)
     prs, cut = merged(path, repo, start, commit, log)
     name = ref.split("/", 2)[-1] if ref.startswith("refs/") else ref
@@ -247,11 +276,16 @@ def report(path: str, since: str, repo: str | None) -> str:
     out = [f"# How the checks performed: {repo}, since {begin}", "",
            f"Up to {name} at {short(tip)} as last fetched: {len(log)} commits, "
            f"{len(prs)} pull requests merged."]
+    named = git(path, "rev-parse", "--verify", "--quiet", since + "^{commit}").stdout.strip() \
+        if commit else ""
+    if named and named != commit:
+        out.append(f"--since {since} is off the first-parent chain of {name}: the period starts "
+                   f"at {short(commit)}, the commit that brought it in.")
     if cut:
         out.append(f"Cut short: gh listed {LIMIT} pull requests, the limit; ask a shorter "
                    "period.")
 
-    found = reverts(path, log)
+    found = reverts(path, landings(path, start, commit, tip))
     out += ["", "## Merged changes reverted", "", f"{len(found)} reverted."]
     for sha, reverted, subject in found:
         out.append(f"- {short(sha)} reverts {short(reverted)}"

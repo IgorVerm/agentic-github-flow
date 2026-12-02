@@ -20,6 +20,19 @@ issue. He asked "voegt dit niet overhead tokencost toe voor weinig winst, indien
 (*A review's advice*, the owner), pointed to from `review-change` step 4 and `issue-handover`
 `method.md` §8. **Detail:** issue #209.
 
+## `REVIEW.md` stays small, 2026-11-30
+
+**Decision (the maintainer),** on #160, the reviewer's checklist built from past findings: "het
+is niet de bedoeling dat we nog een mega memory file maken nog een archive", and on the
+overview's plan for it, "doorgaan, klein houden". The overview made that concrete, and these
+are not his words: at most 10 items and 3,000 bytes, a new item over the cap replacing a weaker
+one, each item a trigger, a question and two pull requests. An item leaves when a test, hook or
+script catches the pattern, or when the pattern no longer occurs. Its value is measured with
+#159's report after the observe period, and the file goes if the numbers do not drop.
+**Rejected:** an archive or history section; raising the cap to fit. **Binds:** the header of
+`REVIEW.md`, `REVIEW_LIMIT` and `REVIEW_ITEMS` in `tests/skills_format.py`, `review-change`
+step 4. **Detail:** issue #160.
+
 ## Ruleset on main, 2026-11-30
 
 **Decision (the maintainer),** on #46: "pas die docs aan ivm merge pull". The ruleset he set up

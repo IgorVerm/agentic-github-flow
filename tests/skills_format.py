@@ -160,7 +160,7 @@ review_path = os.path.join(ROOT, 'REVIEW.md')  # the reviewer's checklist (#160)
 if os.path.isfile(review_path):
     with open(review_path, 'rb') as f:
         review_bytes = f.read()
-    items = re.findall(r'^- \*\*.*?(?=^- \*\*|\Z)', review_bytes.decode('utf-8'), re.M | re.S)
+    items = re.findall(r'^[-*+] .*?(?=^[-*+] |\Z)', review_bytes.decode('utf-8'), re.M | re.S)
     if len(review_bytes) > REVIEW_LIMIT or len(items) > REVIEW_ITEMS:
         fail(f'REVIEW.md is {len(review_bytes)} bytes with {len(items)} items, over '
              f'{REVIEW_LIMIT} bytes or {REVIEW_ITEMS} items; replace a weaker item, never grow it')

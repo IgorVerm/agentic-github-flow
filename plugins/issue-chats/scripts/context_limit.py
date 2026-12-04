@@ -66,7 +66,6 @@ the reason on stderr; notes are JSON `additionalContext` on stdout. State lives 
 subagent) in question_label.state_dir("context-limit"), the user's own folder.
 AGENTIC_GITHUB_FLOW_CONTEXT_STATE replaces that folder (tests), AGENTIC_GITHUB_FLOW_GH (a JSON
 list) the `gh` command.
-Tests: python3 tests/context_limit.py
 """
 from __future__ import annotations
 

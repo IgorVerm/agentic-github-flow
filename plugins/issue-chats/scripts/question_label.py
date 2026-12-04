@@ -46,7 +46,6 @@ The marker folder is the user's own: $CLAUDE_PLUGIN_DATA/question-markers, else
 another user's; markers open without following symlinks. Never the shared temp folder.
 AGENTIC_GITHUB_FLOW_GH (a JSON list) replaces `gh`; AGENTIC_GITHUB_FLOW_QUESTION_STATE replaces
 the marker folder.
-Tests: python3 tests/question_label.py
 """
 from __future__ import annotations
 

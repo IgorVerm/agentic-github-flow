@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Runs the offline tests: python3 tests/run_all.py [--require-all] [--changed [--dry-run] [<path> ...]].
 
+Protects: none: the runner of `fast` and `full`, itself the critical path tests/run_all.py, which
+  tests/run_all_changed.py checks
+
 A test that needs a client command it cannot find exits 77 and counts as skipped; with
 --require-all (CI) a skip is a failure. The live skill-choice probe (skill_triggers.py) spends
 tokens and is not part of this gate.

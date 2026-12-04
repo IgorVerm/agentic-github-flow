@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks plugins/core/scripts/promote_main.py in throwaway repositories: python3 tests/promote_main.py.
 
+Protects: plugins/core/scripts/promote_main.py (loss)
+
 Each repository has a bare `origin` on disk (not on GitHub, so the landing mode comes from the
 setting `landing` in HANDOFF.md on origin's main, or, without a remote, from rule 2). The
 candidate is a commit on a task branch in a linked worktree. Each case is a way a landing could

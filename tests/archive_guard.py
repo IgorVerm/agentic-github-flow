@@ -2,6 +2,10 @@
 """Runs plugins/issue-chats/scripts/archive_guard.py on sample hook inputs and transcripts;
 exit 1 on a mismatch.
 
+Protects: plugins/issue-chats/scripts/archive_guard.py (loss),
+  plugins/issue-chats/scripts/run-guard.sh (loss), plugins/issue-chats/hooks/hooks.json (loss),
+  plugins/issue-chats/scripts/handover_note.py (loss)
+
     python3 tests/archive_guard.py
 
 Builds a scratch git repository with a local bare origin, a clean worktree (HEAD in origin's

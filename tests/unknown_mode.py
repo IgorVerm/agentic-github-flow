@@ -1,6 +1,9 @@
 """Helper of the caller tests (push_branch.py, merge_pr.py): run a script with landing.py's mode
 unknown, as when GitHub cannot be asked from inside the Claude Code sandbox.
 
+Protects: none: a helper of tests/push_branch.py and tests/merge_pr.py, which name what they
+  protect
+
 Those tests use a folder as origin, which is not GitHub, so landing.py never asks gh there. The
 wrapper runs the script with landing.decide() answering `unknown` with the cause line landing.py
 prints for a gh that cannot read its configuration; tests/landing.py checks that landing.py

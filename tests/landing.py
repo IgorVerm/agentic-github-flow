@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Checks plugins/core/scripts/landing.py on offline fixtures: python3 tests/landing.py.
 
+Protects: plugins/core/scripts/landing.py (gate),
+  plugins/core/scripts/delete_merged_branch.py (loss),
+  plugins/core/scripts/new_worktree.py (daily),
+  plugins/core/scripts/remove_merged_worktree.py (loss)
+
 A stand-in `gh` (AGENTIC_GITHUB_FLOW_GH) answers each call from a fixture: a JSON body and an
 HTTP status, printed the way gh prints them (the body on stdout, `gh: <message> (HTTP <n>)` on
 stderr, exit 1), or a network failure without a body. Each case is one signal of the detection

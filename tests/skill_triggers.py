@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Does each skill's description make a client pick it for the right requests?
 
+Protects: none: a live probe of the skill descriptions that spends tokens, outside the gate and on
+  no critical path
+
 Usage: python3 tests/skill_triggers.py [--client claude|codex] [--skill NAME] [--model MODEL]
        [--effort EFFORT]
 

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Checks the guards plugin's pre_tool_delete_guard.py: python3 tests/delete_guard.py.
 
+Protects: plugins/guards/scripts/pre_tool_delete_guard.py (loss),
+  plugins/guards/hooks/hooks.json (loss)
+
 Every case of tests/delete_guard_cases.py runs the hook as Claude Code does (PreToolUse JSON on
 stdin) under that module's fixture home folder. The hook only reads the command and looks at
 paths; nothing here runs a delete. Every ASK case must ask and every PASS case pass, and every

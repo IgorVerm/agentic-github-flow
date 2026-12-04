@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """The delete guard never asks less than it did on main: python3 tests/delete_guard_differential.py.
 
+Protects: plugins/guards/scripts/pre_tool_delete_guard.py (loss)
+
 tests/fixtures/delete_guard_main.py is the guard as it was on main before issue #4 (bcc141c),
 kept byte for byte. This test judges the same commands with that guard and with the plugin's
 guard, in-process, in the fixture home of tests/delete_guard_cases.py, and fails on any command

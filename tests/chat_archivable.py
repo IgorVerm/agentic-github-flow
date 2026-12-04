@@ -2,6 +2,9 @@
 """Checks plugins/issue-chats/scripts/chat_archivable.py in a scratch repository:
 python3 tests/chat_archivable.py.
 
+Protects: plugins/issue-chats/scripts/chat_archivable.py (loss),
+  plugins/issue-chats/scripts/landing.py (loss), plugins/issue-chats/scripts/work_proof.py (loss)
+
 The repository has a bare origin whose default branch is main, and worktrees in each state a
 finished chat can leave behind. Every "keep" case is a way archiving a chat could lose work or
 take work off the sidebar that is only on this machine (changes, untracked files, a merge in

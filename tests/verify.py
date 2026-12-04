@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks plugins/core/scripts/verify.py on temporary repositories: python3 tests/verify.py.
 
+Protects: plugins/core/scripts/verify.py (gate)
+
 The command comes from the `## Verification` section of HANDOFF.md on the default branch, not
 from the working tree or the branch (a change cannot rewrite what judges it): origin/HEAD when
 there is a remote, else local main. Every run appends one line to the record in the git

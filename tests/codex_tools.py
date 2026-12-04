@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks plugins/codex/scripts/codex_tools.py: python3 tests/codex_tools.py.
 
+Protects: plugins/codex/scripts/codex_tools.py (loss)
+
 Offline, everywhere: the project's tool list is validated (a name, a command, a grant, a network
 entry, a unix socket, a variable, a time limit that is not a plain value is refused, and so is a
 name the job or the route owns, PATH among them); each tool is served only when a Bash allow rule

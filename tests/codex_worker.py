@@ -2,6 +2,9 @@
 """Checks plugins/codex/scripts/codex_worker.py, codex_job.py and codex_import.py against
 a stand-in `codex`: python3 tests/codex_worker.py.
 
+Protects: plugins/codex/scripts/codex_worker.py (loss), plugins/codex/scripts/codex_job.py (loss),
+  plugins/codex/scripts/codex_import.py (loss)
+
 No real Codex runs, and no real sandbox. A temporary repository with a linked worktree on
 `agent/1-x` stands in for an issue chat's worktree. A stand-in `codex`, first on PATH, plays both
 of Codex's parts. As `codex sandbox … -- <command>` it runs the command with STUB_SANDBOX=1 in

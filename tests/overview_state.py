@@ -2,6 +2,8 @@
 """Checks plugins/issue-chats/scripts/overview_state.py in a scratch repository:
 python3 tests/overview_state.py.
 
+Protects: plugins/issue-chats/scripts/overview_state.py (daily)
+
 A stand-in `gh` (AGENTIC_GITHUB_FLOW_GH) answers `repo view`, `issue list` and the GraphQL call
 from a state file and logs every call. Each case is a way an overview successor could read the
 wrong state or flood its context: an older or unsigned state comment taken for the newest, a

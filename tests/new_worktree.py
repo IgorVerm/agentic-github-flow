@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Checks the core plugin's new_worktree.py in throwaway repositories: python3 tests/new_worktree.py.
 
+Protects: plugins/core/scripts/new_worktree.py (daily),
+  plugins/core/scripts/clone_dedupe_worktree.py (loss)
+
 The script's worktree is made beside a reference made by plain `git worktree add` from the same
 primary checkout, and both must hold the same paths, bytes, modes, symlinks and index, with
 `git status` clean, and the post-checkout hook must have run the same way in both (one hook

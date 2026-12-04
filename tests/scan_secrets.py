@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks the security plugin's scan_secrets.py in throwaway repositories: python3 tests/scan_secrets.py.
 
+Protects: plugins/security/scripts/scan_secrets.py (loss)
+
 Every planted token is built by concatenation, so this file holds nothing token-shaped and the
 scanner's own run over this repository stays clean. Offline; no network, no real keys.
 """

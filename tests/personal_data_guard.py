@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Checks the guards plugin's pre_tool_personal_data.py: python3 tests/personal_data_guard.py.
 
+Protects: plugins/guards/scripts/pre_tool_personal_data.py (loss),
+  plugins/guards/hooks/hooks.json (loss)
+
 The hook reads the user's identifiers at run time, so every case runs it under a fixture
 identity (a temporary HOME with its own git config, gh config and personal-data file); no real
 identifier appears here. ASK lists calls that send that identity, or someone's e-mail address,

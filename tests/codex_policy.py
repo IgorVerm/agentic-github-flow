@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Usage: python3 tests/codex_policy.py   (exits non-zero on any mismatch; CODEX=<path> overrides the binary)
 
+Protects: plugins/guards/policy/*.rules (loss)
+
 Checks every command below with `codex execpolicy check` against the guards plugin's
 policy/git-safety.rules ALONE and COMBINED with ~/.codex/rules/default.rules (when present; only
 read). Exits 77 (skipped) when no codex command is found.

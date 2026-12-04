@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Checks plugins/core/scripts/review_verdict.py: python3 tests/review_verdict.py.
 
+Protects: plugins/core/scripts/review_verdict.py (gate),
+  plugins/core/scripts/verified_line.py (gate)
+
 The script owns the review comment's format: it writes the approval or the findings, posts them
 with `gh pr comment`, and parses a comment for merge_pr.py. A stand-in `gh`
 (AGENTIC_GITHUB_FLOW_GH) answers `pr view` from a fixture and records `pr comment` with the body

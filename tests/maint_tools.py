@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests of the maintainers' tools (#125): python3 tests/maint_tools.py.
 
+Protects: tools/sync_copies.py (silent)
+
 - tools/sync_copies.py finds a copy that differs from its owner, writes it (a whole file, or a
   block of definitions with the text around it kept), and exits 0 with --check on this tree;
 - the skill budget of tests/skills_format.py fails when a body or the descriptions grow, naming

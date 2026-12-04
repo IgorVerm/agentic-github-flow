@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks the security plugin's audit_dependencies.py offline: python3 tests/audit_dependencies.py.
 
+Protects: plugins/security/scripts/audit_dependencies.py (loss)
+
 Lockfiles are written to temporary folders and OSV's answers are synthetic, replayed through
 --offline, so the test needs no network and no npm. CVSS scores are checked against values from
 FIRST's calculator.

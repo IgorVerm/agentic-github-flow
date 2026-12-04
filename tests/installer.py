@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks the installer in temporary home folders: python3 tests/installer.py [--real].
 
+Protects: tools/installer.py (loss), install.sh (loss), install.ps1 (loss)
+
 Each case gets a fresh HOME (USERPROFILE on Windows) and a source repository made from this
 checkout's files, which the installer clones the way a colleague's machine clones GitHub. It runs
 the real entry point: install.sh on macOS and Linux, install.ps1 on Windows. By default `claude`

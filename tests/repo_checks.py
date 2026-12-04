@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Checks that hold for the repository as a whole: python3 tests/repo_checks.py.
 
+Protects: tests/repo_checks.py (loss), plugins/*/.claude-plugin/* (silent),
+  plugins/*/.codex-plugin/* (silent), .claude-plugin/marketplace.json (silent),
+  .agents/plugins/marketplace.json (silent), tools/sync_copies.py (silent),
+  docs/install.md (silent)
+
 - hygiene: no e-mail address in a tracked file other than no-reply, git-host and example
   domains (tests/personal_data_guard.py is exempt: its fixtures must look real to the hook), and no
   absolute home path (a macOS or Windows user folder, or a Linux home); the secret scanner of the
@@ -21,7 +26,14 @@
   is one tools/installer.py accepts, with a known plugin after --with and a known guard after
   --guards, so a guide never names a stale command (#91);
 - review dates: a DESIGN_DECISIONS.md entry with `**Review by:** YYYY-MM-DD` fails the check once
-  that date has passed, so the value it fixes is looked at again (#77).
+  that date has passed, so the value it fixes is looked at again (#77);
+- protects: the module docstring of every tests/*.py holds one paragraph that opens with
+  `Protects:` and lists what the file's tests protect, as `<path> (<category>)` items separated
+  by `, ` (continuation lines indented), or reads `Protects: none: <reason>` (#214). Each path
+  matches an entry of HANDOFF.md's `critical paths` row (read as merge_pr.py reads it), names a
+  file of the repository unless it is a pattern, and carries the category of the entry's line
+  under the table; the categories are writing-the-section.md's. The line and the test names
+  together say what each test tests.
 The author's and the maintainer's names are assembled below, so this file does not count as a
 mention.
 """
@@ -210,6 +222,45 @@ for m in re.finditer(r'^## (.+?)\n(?:(?!^## ).*\n)*?.*\*\*Review by:\*\* (\d{4}-
         fail('DESIGN_DECISIONS.md: "%s" was due for review on %s%s Review it with the '
              'maintainer, record the outcome and set the next date.'
              % (m.group(1), m.group(2), m.group(3).rstrip()))
+
+# protects (#214): every test file says which critical path it protects
+import ast  # noqa: E402
+sys.path.insert(0, os.path.join(ROOT, 'plugins', 'core', 'scripts'))
+import merge_pr  # noqa: E402  the reader of the `critical paths` row
+CATEGORIES = ('loss', 'stop', 'gate', 'daily', 'silent')  # writing-the-section.md owns them
+PROTECTS = re.compile(r'^Protects:[ \t]*(.*(?:\n[ \t]+\S.*)*)', re.M)
+PROTECTED = re.compile(r'`?([^\s`(),]+)`? \((\w+)\)')
+handoff = read('HANDOFF.md')
+critical = merge_pr.items(merge_pr.verification_cell(handoff, merge_pr.CRITICAL))
+listed = dict(re.findall(r'^- `([^`]+)`: (\w+):', merge_pr.section(handoff, 'Verification'), re.M))
+test_files = sorted(f for f in files if re.fullmatch(r'tests/[^/]+\.py', f))
+for rel in test_files:
+    found = PROTECTS.findall(ast.get_docstring(ast.parse(read(rel))) or '')
+    value = ' '.join(found[0].split()) if len(found) == 1 else ''
+    if not value:
+        fail('%s: its module docstring needs one paragraph `Protects: <critical path> '
+             '(<category>), ...` or `Protects: none: <reason>` (#214)' % rel)
+    elif value.startswith('none'):
+        if not re.match(r'none: \S', value):
+            fail('%s: `Protects: none` needs its reason: `Protects: none: <reason>`' % rel)
+    else:
+        for item in value.split(', '):
+            m = PROTECTED.fullmatch(item)
+            if not m:
+                fail('%s: Protects: "%s" is not `<critical path> (<category>)`' % (rel, item))
+                continue
+            path, category = m.groups()
+            patterns = [p for p in critical if merge_pr.matches(path, [p])]
+            if not patterns:
+                fail('%s: Protects: %s matches no entry of HANDOFF.md\'s `critical paths` row'
+                     % (rel, path))
+            elif not any(c in path for c in '*?[') and path not in files:
+                fail('%s: Protects: %s is no file of the repository' % (rel, path))
+            else:
+                allowed = {c for p in patterns for c in ([listed[p]] if p in listed else CATEGORIES)}
+                if category not in allowed:
+                    fail('%s: Protects: %s is listed as %s, not %s'
+                         % (rel, path, ' or '.join(sorted(allowed)), category))
 
 if errors:
     print('\n'.join(errors))

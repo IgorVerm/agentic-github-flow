@@ -241,16 +241,27 @@ a narrow entry instead, one fixed command at a path the sandbox cannot write.
   not: a worktree is writable from inside the sandbox. Agents run the scripts at `<plugin>` as
   the skills define it, the installed clone, also when they work on agentic-github-flow itself.
 
-**The entries.** On the person's yes, add these to `sandbox.excludedCommands` in
-`~/.claude/settings.json`, each twice: as written here, and with `~` replaced by the home folder
-written out, because agents use both spellings: the skills show them their folder with the
-home folder written out. Agents never edit the settings, and the installer does not write them.
+**The entries.** The person adds these to `sandbox.excludedCommands` in
+`~/.claude/settings.json`: an agent shows them the lines and never edits the settings, and the
+installer does not write them. The network commands the method runs as bare calls:
+
+```json
+"gh *",
+"git fetch *",
+"git push *",
+"git ls-remote *"
+```
+
+and its scripts, each twice: as written here, and with `~` replaced by the home folder written
+out, because agents use both spellings (the skills show them their folder with the home folder
+written out):
 
 ```json
 "python3 ~/.agentic-github-flow/plugins/core/scripts/landing.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/push_branch.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/merge_pr.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/review_verdict.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/verified_line.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/overlap_check.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/new_worktree.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/remove_merged_worktree.py *",
@@ -263,18 +274,23 @@ home folder written out. Agents never edit the settings, and the installer does 
 ```
 
 Why each: every one asks GitHub through `gh` or git's network commands as a subprocess, and a
-subprocess of a sandboxed call stays sandboxed (measured 2026-12-01: each failed inside on the
-gh configuration or on `git fetch`); `new_worktree.py` and `remove_merged_worktree.py` also
-write `.git/worktrees`; `start_issue_chat.py` also starts `claude --bg`. Leave out the plugins
-the person did not install. Together with the network commands themselves (`gh *`, `git push *`,
-`git fetch *`, `git ls-remote *`, `ssh *`, `scp *`) and, with Codex, `codex_worker.py` (§8),
-that is every routine command of the method. Left out on purpose, so they run inside:
+subprocess of a sandboxed call stays sandboxed: `landing.py` when the landing mode is `auto`,
+`promote_main.py` through `landing.py` and `git ls-remote`, the others on every run. Measured
+2026-12-01: `overview_state.py`, `overlap_check.py`, `review_verdict.py`, `merge_pr.py`,
+`next_issue.py` and `verified_line.py` failed inside on the gh configuration,
+`remove_merged_worktree.py` and `delete_merged_branch.py` on `git fetch`, and
+`chat_archivable.py` answered on stale refs. `new_worktree.py` and `remove_merged_worktree.py`
+also write `.git/worktrees`; `start_issue_chat.py` also starts `claude --bg`. Leave out the
+plugins the person did not install; with Codex add `codex_worker.py` (§8). Together that is
+every routine command of the method. Left out on purpose, so they run inside:
 `merge_landing.py` (`DESIGN_DECISIONS.md`, 2026-11-11, option D), `verify.py`, the tests and
 every other script of a repository.
 
 An entry is safe only as long as its file is: it runs outside the sandbox with everything the
 person can reach. So the clone stays outside every folder `sandbox.filesystem.allowWrite` opens,
-and none of these scripts runs a repository's code. Git, which they run, reads the repository's
+and none of these scripts runs a repository's code, except that the session
+`start_issue_chat.py` starts loads the new worktree's project settings and hooks, as any session
+opened there does. Git, which they run, reads the repository's
 `.git/config` and hooks; the sandbox keeps those unwritable (measured 2026-12-01). A repository
 whose `core.hooksPath` names a tracked folder gives that up for every excluded git call,
 `git push *` included. An entry decides only where a call runs, not whether it asks first:

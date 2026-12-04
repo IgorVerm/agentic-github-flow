@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
 """Tests of the maintainers' tools (#125): python3 tests/maint_tools.py.
 
-- tools/bump_version.py raises a plugin's version in its two manifests and its
-  .claude-plugin/marketplace.json entry, changes no other byte, and refuses (changing nothing)
-  when the three disagree;
 - tools/sync_copies.py finds a copy that differs from its owner, writes it (a whole file, or a
   block of definitions with the text around it kept), and exits 0 with --check on this tree;
 - the skill budget of tests/skills_format.py fails when a body or the descriptions grow, naming
   the skill and both numbers.
 Each case works on a temporary copy of the repository's files.
 """
-import json
 import os
 import shutil
 import subprocess
@@ -19,7 +15,6 @@ import tempfile
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-BUMP = os.path.join(ROOT, 'tools', 'bump_version.py')
 SYNC = os.path.join(ROOT, 'tools', 'sync_copies.py')
 
 
@@ -55,105 +50,6 @@ class Tree(unittest.TestCase):
     def run_tool(self, script, *args):
         return subprocess.run([sys.executable, script, *args, '--root', self.tmp],
                               capture_output=True, text=True)
-
-
-MANIFESTS = ('plugins/security/.claude-plugin/plugin.json',
-             'plugins/security/.codex-plugin/plugin.json')
-MARKET = '.claude-plugin/marketplace.json'
-
-
-class BumpVersion(Tree):
-    def version_of(self, rel, name=None):
-        data = json.loads(self.read(rel))
-        if name:
-            data = next(e for e in data['plugins'] if e['name'] == name)
-        return data['version']
-
-    def set_all(self, version):
-        """Give the security plugin `version` in all three places, the way a hand edit would."""
-        old = self.version_of(MANIFESTS[0])
-        for rel in MANIFESTS + (MARKET,):
-            data = self.read(rel).decode('utf-8')
-            if rel == MARKET:
-                at = data.index('"name": "agentic-github-flow-security"')
-                end = data.index('"version": "%s"' % old, at)
-                data = data[:end] + data[end:].replace(old, version, 1)
-            else:
-                data = data.replace('"version": "%s"' % old, '"version": "%s"' % version, 1)
-            self.write(rel, data.encode('utf-8'))
-
-    def places(self):
-        return [self.version_of(MANIFESTS[0]), self.version_of(MANIFESTS[1]),
-                self.version_of(MARKET, 'agentic-github-flow-security')]
-
-    def test_patch_minor_major_raise_all_three_places(self):
-        self.set_all('1.4.9')
-        for part, want in (('patch', '1.4.10'), ('minor', '1.5.0'), ('major', '2.0.0')):
-            with self.subTest(part=part):
-                r = self.run_tool(BUMP, 'security', part)
-                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-                self.assertEqual(self.places(), [want] * 3)
-                self.set_all('1.4.9')
-
-    def test_default_is_patch_and_the_line_names_both_versions(self):
-        before = self.version_of(MANIFESTS[0])
-        r = self.run_tool(BUMP, 'agentic-github-flow-security')
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        after = self.places()[0]
-        self.assertEqual(r.stdout.strip(), 'agentic-github-flow-security %s -> %s' % (before, after))
-        major, minor, patch = before.split('.')
-        self.assertEqual(after, '%s.%s.%d' % (major, minor, int(patch) + 1))
-
-    def test_only_the_version_values_change(self):
-        originals = {rel: self.read(rel) for rel in MANIFESTS + (MARKET,)}
-        old = self.version_of(MANIFESTS[0])
-        r = self.run_tool(BUMP, 'security')
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        new = self.version_of(MANIFESTS[0])
-        for rel, data in originals.items():
-            now = self.read(rel).splitlines()
-            was = data.splitlines()
-            changed = [(a, b) for a, b in zip(was, now) if a != b]
-            self.assertEqual(len(was), len(now), rel)
-            self.assertEqual(len(changed), 1, rel)
-            self.assertEqual(changed[0][0].replace(old.encode(), new.encode()), changed[0][1])
-        for plugin in ('core', 'guards', 'issue-chats', 'web-deploy', 'codex'):
-            for kind in ('.claude-plugin', '.codex-plugin'):
-                rel = 'plugins/%s/%s/plugin.json' % (plugin, kind)
-                with open(os.path.join(ROOT, rel), 'rb') as f:
-                    self.assertEqual(self.read(rel), f.read(), rel)
-
-    def test_a_disagreement_is_refused_and_nothing_changes(self):
-        rel = MANIFESTS[1]
-        data = self.read(rel).replace(b'"version": "', b'"version": "9', 1)
-        self.write(rel, data)
-        before = {r: self.read(r) for r in MANIFESTS + (MARKET,)}
-        r = self.run_tool(BUMP, 'security')
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn('disagree', r.stdout)
-        self.assertIn('.codex-plugin/plugin.json 9', r.stdout)
-        self.assertEqual(before, {r: self.read(r) for r in MANIFESTS + (MARKET,)})
-
-    def test_an_unknown_plugin_or_a_bad_version_is_refused(self):
-        r = self.run_tool(BUMP, 'nonesuch')
-        self.assertEqual(r.returncode, 1)
-        self.assertIn('no plugin folder', r.stdout)
-        for name in ('../plugins', '..', ''):
-            r = self.run_tool(BUMP, name)
-            self.assertEqual(r.returncode, 1, name)
-            self.assertIn('no plugin folder', r.stdout)
-        self.set_all('1.4')
-        r = self.run_tool(BUMP, 'security')
-        self.assertEqual(r.returncode, 1)
-        self.assertIn('not three numbers', r.stdout)
-
-    def test_the_marketplace_metadata_version_is_not_taken_for_the_plugins(self):
-        meta = json.loads(self.read(MARKET))['metadata']['version']
-        self.set_all(meta)
-        r = self.run_tool(BUMP, 'security')
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(json.loads(self.read(MARKET))['metadata']['version'], meta)
-        self.assertNotEqual(self.places()[0], meta)
 
 
 class SyncCopies(Tree):

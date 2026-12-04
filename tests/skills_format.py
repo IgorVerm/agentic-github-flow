@@ -14,6 +14,10 @@ frontmatter) and DESCRIPTIONS_BUDGET the bytes of all descriptions together, as 
 last set. A change that grows a body or the sum past its number fails here until the same change
 raises the number, so the growth shows in the diff; a change that trims a skill lowers its number
 to the new size. A new skill gets its row in the change that adds it.
+
+REVIEW.md, the checklist the review-change skill reads (#160), has a fixed cap instead:
+REVIEW_LIMIT bytes and REVIEW_ITEMS items, each with a trigger, a question and exactly two pull
+requests. A new item over the cap replaces a weaker one.
 """
 import os, re, sys
 
@@ -29,10 +33,11 @@ BODY_BUDGET = {
     'archive-finished-chats': 6157, 'check-web-deploy': 5275, 'cleanup-merged': 7840,
     'codex-issue-chats': 7232, 'codex-worker': 9493, 'efficient-design': 3676,
     'issue-handover': 19420, 'open-issue': 3784, 'repo-docs': 3563, 'requirements': 7196,
-    'review-change': 5988, 'review-security': 5907, 'ship-change': 13915, 'spec-first': 1313,
+    'review-change': 6236, 'review-security': 5907, 'ship-change': 14463, 'spec-first': 1313,
     'verify': 3897,
 }
 DESCRIPTIONS_BUDGET = 5972
+REVIEW_LIMIT, REVIEW_ITEMS = 3000, 10  # REVIEW.md: a fixed cap, never raised to fit (#160)
 errors = []
 
 
@@ -151,6 +156,20 @@ if descriptions_bytes > DESCRIPTIONS_BUDGET:
     fail(f'the descriptions of all skills are {descriptions_bytes} bytes together, over the budget '
          f'of {DESCRIPTIONS_BUDGET}; shorten one, or raise DESCRIPTIONS_BUDGET in '
          'tests/skills_format.py in this change')
+review_path = os.path.join(ROOT, 'REVIEW.md')  # the reviewer's checklist (#160)
+if os.path.isfile(review_path):
+    with open(review_path, 'rb') as f:
+        review_bytes = f.read()
+    items = re.findall(r'^[-*+] .*?(?=^[-*+] |\Z)', review_bytes.decode('utf-8'), re.M | re.S)
+    if len(review_bytes) > REVIEW_LIMIT or len(items) > REVIEW_ITEMS:
+        fail(f'REVIEW.md is {len(review_bytes)} bytes with {len(items)} items, over '
+             f'{REVIEW_LIMIT} bytes or {REVIEW_ITEMS} items; replace a weaker item, never grow it')
+    for item in items:
+        seen = re.search(r'Seen: #(\d+), #(\d+)\.\s*\Z', item)
+        if 'Trigger:' not in item or 'Ask:' not in item or not seen or \
+                seen.group(1) == seen.group(2):
+            fail(f'REVIEW.md item {item.splitlines()[0]!r}: needs Trigger:, Ask: and ends '
+                 '"Seen: #a, #b." with two different pull requests')
 for skill in re.findall(r'`([a-z0-9-]+)` skill', rules):
     if skill not in skills:
         fail(f'rules/core.md names a skill that does not exist: {skill}')

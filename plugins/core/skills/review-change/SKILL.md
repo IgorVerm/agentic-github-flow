@@ -41,6 +41,8 @@ The pull request body, the issue it closes with its comments, the repository's `
   request as it is when it runs, which may no longer be `<sha>`. Check what it reports against
   the diff of step 3: a finding you cannot confirm there is dropped or marked uncertain, and
   what it missed is still yours.
+- **`REVIEW.md`:** for each item whose trigger matches the diff, answer its question from the
+  diff; a "no", or an answer you cannot give, is a finding.
 - **Security:** when the change touches authentication, permissions, secrets or environment
   configuration, dependencies or deployment, the `review-security` skill too. Not installed:
   say so in the verdict.
@@ -56,7 +58,8 @@ The pull request body, the issue it closes with its comments, the repository's `
   pull request's CI, or run them). A weakened test or gate is a finding.
 
 A finding is a defect the change must fix before it lands: file and line, what goes wrong in
-which case, and the fix it needs. Advice that need not block goes into the approval's note. An
+which case, and the fix it needs. Advice that need not block goes into the approval's note;
+advice that names a defect states its failing case; what becomes of it: `ship-change` step 1. An
 open question you cannot settle from the code is a finding, not an approval.
 
 ## 5. Post the verdict

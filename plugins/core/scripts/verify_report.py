@@ -20,22 +20,41 @@ says so. It prints Markdown on stdout, to paste into an issue comment:
              findings_rounds() counts them (the review verdict's format: review_verdict.py),
              here for every account that left a verdict, and the approvals beside them. A signed
              review body that approves counts as an approval here, though merge_pr.py never
-             merges on one.
-  kinds      the `Verified:` kinds of those pull requests' bodies, parsed by verified_line.py:
-             how many name each kind (a body may name several), how many have no line or one
-             that does not parse, and how many a reviewer disputed (a review comment with an
-             item `Verified line disputed:`, verified_line.py's disputed()).
+             merges on one. For a landing on local main the same count over its issue's
+             comments, landing comments left out: the findings the integrator sent back.
+  kinds      the `Verified:` kinds of those pull requests' bodies and of those landing comments,
+             parsed by verified_line.py: how many name each kind (a body may name several), how
+             many have no line or one that does not parse, and how many a reviewer disputed (a
+             review comment with an item `Verified line disputed:`, verified_line.py's
+             disputed()).
   seconds    the runs of `fast` and `full` in verify.py's local record (record_path() there owns
              where it is and its header the format) dated in the period: runs, failed, median,
              longest and total seconds. The record is local, so it holds this machine's runs only.
 
 Pull requests merged in the period: with a date, those merged at or after its start; with a
-commit, those whose merge commit (or squash commit) lies between it and the ref. A repository
-that lands on local main has none; its landing comments are not read yet. Not measured yet,
+commit, those whose merge commit (or squash commit) lies between it and the ref.
+
+Landings on local main (the ship-change skill's local-main.md, §1): the issues closed at or
+after the period's start that hold a landing comment, a comment whose signature
+`🤖 <model> (<role>):` is followed by `Landed on local`. The newest one is the issue's landing;
+an issue closed with none is counted apart, as closed without one (in a repository that lands by
+pull request, every closed issue is). With a commit, an issue is closed at the push, after its
+landing, so its landing counts only when the comment's `Landed on local <branch> at <sha>` names
+a commit between --since and the ref, as a pull request's merge commit must. The landing
+comment's line is read as a body's is. A landing comment (or body) of the older form, which gave
+the line as a bullet or in bold (`- **Verified:** ...`), has no line verified_line.py finds, but
+a `Verified` and a colon at the start of a line outside a fenced block, after a bullet, `>` or
+emphasis marks: it counts as one that does not parse, not as one missing. Before #226 the
+record a reviewer posted on landing it (local-main.md §2, step 4) had no prescribed opening, so a
+landing recorded that way and not opened with `Landed on local` counts as closed without a
+landing comment. Not measured yet,
 until #162 needs them: the control set, `Missed by:` lines and misses per stage.
 
-gh is asked once: `gh pr list --state merged --search merged:>=<day>` with bodies, comments and
-reviews, at most LIMIT pull requests (a period that reaches the limit is reported as cut short).
+gh is asked twice: `gh pr list --state merged --search merged:>=<day>` with bodies, comments and
+reviews, and `gh issue list --state closed --search closed:>=<day>` with comments, each at most
+LIMIT (a period that reaches the limit is reported as cut short). gh may list only the first 100
+comments of an issue (not measured: no issue here had more), so a later landing comment is
+missed.
 Inside the Claude Code sandbox gh cannot read its configuration: run the script outside it. -R
 must name the same repository as origin; without it, origin on github.com. AGENTIC_GITHUB_FLOW_GH,
 a JSON list, replaces the `gh` command (tests use it). Exit 0 with the report printed, 2 on a
@@ -55,7 +74,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from landing import GITHUB_URL, gh_command, landing_ref, not_asked  # noqa: E402
 from merge_pr import findings_rounds  # noqa: E402
 from review_verdict import verdict  # noqa: E402
-from verified_line import KINDS, disputed, lines, parse  # noqa: E402
+from verified_line import KINDS, PREFIX, disputed, lines, parse  # noqa: E402
 from verify import KINDS as CHECKS, record_path  # noqa: E402
 
 LIMIT = 1000
@@ -63,6 +82,11 @@ TIMEOUT_S = 300
 DAY = re.compile(r"\A\d{4}-\d{2}-\d{2}\Z")
 REVERTS = re.compile(r"This reverts commit ([0-9a-f]{7,40})")
 FIELDS = "number,title,mergedAt,mergeCommit,body,comments,reviews"
+ISSUE_FIELDS = "number,title,closedAt,comments"
+LANDED = re.compile(r"\A\s*\N{ROBOT FACE}[^\n(]*\([^)\n]*\):\s*(?:\*\*)?Landed on local\b")
+LANDED_AT = re.compile(r"Landed on local \S+ at `?([0-9a-f]{7,40})\b")
+OLD_LINE = re.compile(r"^[ \t]*(?:(?:[-*+]|>)[ \t]*)*(?:\*\*|__|`)?Verified(?:\*\*|__|`)?[ \t]*:",
+                      re.M)
 LATER = ("Not measured yet, later, when #162 needs them: the control set, `Missed by:` lines "
          "and misses per stage.")
 
@@ -169,31 +193,41 @@ def repository(path: str, repo: str | None) -> str:
     return repo or origin_repo
 
 
-def merged(path: str, repo: str, start: datetime.datetime, commit: str | None,
-           log: list) -> tuple:
-    """(the pull requests merged in the period, oldest first; whether LIMIT cut them short)."""
+def gh_list(what: list, what_name: str) -> list:
+    """gh's JSON list for <what> (a `gh ... list` call), or Unreadable with the reason."""
     command = gh_command()
     if command is None:
         raise Unreadable("needs gh")
-    day = (start - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
     try:
-        r = subprocess.run(command + ["pr", "list", "-R", repo, "--state", "merged", "--search",
-                                      f"merged:>={day}", "--limit", str(LIMIT), "--json", FIELDS],
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
+        r = subprocess.run(command + what, stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Unreadable(f"gh did not finish: {e}")
     try:
-        prs = json.loads(r.stdout) if r.returncode == 0 else None
+        found = json.loads(r.stdout) if r.returncode == 0 else None
     except ValueError:
-        prs = None
-    if not isinstance(prs, list):
+        found = None
+    if not isinstance(found, list):
         said = r.stderr.strip().splitlines()[0][:160] if r.stderr.strip() else \
             "no list in its answer"
         if not_asked(r.stderr):
             raise Unreadable("gh could not ask GitHub from here (a sandbox, signed out or no "
                              f"network): run verify_report.py outside the sandbox; gh: {said}")
-        raise Unreadable(f"cannot list merged pull requests: gh: {said}")
+        raise Unreadable(f"cannot list {what_name}: gh: {said}")
+    return found
+
+
+def day_before(start: datetime.datetime) -> str:
+    """The search's first day: one before the start, so no time zone loses a landing."""
+    return (start - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+def merged(path: str, repo: str, start: datetime.datetime, commit: str | None,
+           log: list) -> tuple:
+    """(the pull requests merged in the period, oldest first; whether LIMIT cut them short)."""
+    prs = gh_list(["pr", "list", "-R", repo, "--state", "merged", "--search",
+                   f"merged:>={day_before(start)}", "--limit", str(LIMIT), "--json", FIELDS],
+                  "merged pull requests")
     in_range = {sha for sha, _ in log}
     kept = []
     for pr in prs:
@@ -214,6 +248,31 @@ def merged(path: str, repo: str, start: datetime.datetime, commit: str | None,
     return kept, len(prs) >= LIMIT
 
 
+def closed(repo: str, start: datetime.datetime) -> tuple:
+    """(the issues closed in the period, oldest first; whether LIMIT cut them short)."""
+    issues = gh_list(["issue", "list", "-R", repo, "--state", "closed", "--search",
+                      f"closed:>={day_before(start)}", "--limit", str(LIMIT), "--json",
+                      ISSUE_FIELDS], "closed issues")
+    kept = []
+    for issue in issues:
+        if not isinstance(issue, dict):
+            continue
+        try:
+            if utc(str(issue.get("closedAt") or "")) < start:
+                continue
+        except ValueError:
+            continue
+        kept.append(issue)
+    kept.sort(key=lambda i: str(i.get("closedAt") or ""))
+    return kept, len(issues) >= LIMIT
+
+
+def landing_comments(issue: dict) -> list:
+    """The issue's landing comments, oldest first, as gh lists them."""
+    return [c for c in issue.get("comments") or []
+            if isinstance(c, dict) and LANDED.match(str(c.get("body") or ""))]
+
+
 def reviewed(pr: dict) -> dict:
     """Findings rounds, approvals and whether the line was disputed, for one pull request."""
     logins = {((c or {}).get("author") or {}).get("login", "")
@@ -231,10 +290,18 @@ def reviewed(pr: dict) -> dict:
     return {"rounds": rounds, "approvals": approvals, "disputed": argued}
 
 
+def in_range(comment: dict, shas: list) -> bool:
+    """Whether the landing comment names a commit of the period (a prefix of one of <shas>)."""
+    m = LANDED_AT.search(str(comment.get("body") or ""))
+    return bool(m) and any(sha.startswith(m.group(1)) for sha in shas)
+
+
 def kinds_of(body: str | None) -> tuple:
     """(the kinds the body's line names, in order, without repeats; or None and why not)."""
     if not lines(body):
-        return None, "no line"
+        # the older form, rewritten as a plain line: lines() then finds it, outside fences
+        old = lines(OLD_LINE.sub(PREFIX, body or ""))
+        return None, "does not parse" if old else "no line"
     try:
         items = parse(body)
     except ValueError:
@@ -264,6 +331,40 @@ def runs(path: str, start: datetime.datetime) -> tuple:
     return found, bad
 
 
+def tally(changes: list) -> dict:
+    """Counts over [(label, the thread its verdicts are in, the text holding its line)]: the
+    kinds, lines missing or not parsing, disputes, and the findings rounds section's lines
+    (`lines(column)`)."""
+    rows, kinds, missing, broken, argued = [], {k: 0 for k in KINDS}, 0, 0, 0
+    with_rounds, three, total, verdicts = 0, 0, 0, 0
+    for label, thread, body in changes:
+        seen = reviewed(thread)
+        names, why = kinds_of(body)
+        for k in names or []:
+            kinds[k] += 1
+        missing += why == "no line"
+        broken += why == "does not parse"
+        argued += seen["disputed"]
+        with_rounds += seen["rounds"] > 0
+        three += seen["rounds"] >= 3
+        total += seen["rounds"]
+        verdicts += seen["approvals"] > 0 or seen["rounds"] > 0
+        rows.append(f"| {label} | {seen['rounds']} | {seen['approvals']} | "
+                    f"{', '.join(names) if names else why} | "
+                    f"{'yes' if seen['disputed'] else ''} |")
+
+    def section(column: str) -> list:
+        text = [f"{verdicts} of {len(changes)} reviewed; {with_rounds} with at least one "
+                f"findings round, {three} with three or more; {total} findings rounds in all."]
+        if rows:
+            text += ["", f"| {column} | Findings rounds | Approvals | Verified | Disputed |",
+                     "|---|---|---|---|---|"] + rows
+        return text
+
+    return {"kinds": kinds, "missing": missing, "broken": broken, "argued": argued,
+            "lines": section}
+
+
 def short(sha: str) -> str:
     return sha[:9]
 
@@ -276,11 +377,19 @@ def report(path: str, since: str, repo: str | None) -> str:
     log = messages(path, *span(start, commit, tip))
     repo = repository(path, repo)
     prs, cut = merged(path, repo, start, commit, log)
+    issues, cut_issues = closed(repo, start)
+    landed = [(i, landing_comments(i)) for i in issues]
+    without = sum(1 for _, found in landed if not found)
+    landed = [(i, found) for i, found in landed if found]
+    if commit:
+        shas = [sha for sha, _ in log]
+        landed = [(i, found) for i, found in landed if in_range(found[-1], shas)]
     name = ref.split("/", 2)[-1] if ref.startswith("refs/") else ref
     begin = f"commit {short(commit)}" if commit else start.strftime("%Y-%m-%d")
     out = [f"# How the checks performed: {repo}, since {begin}", "",
            f"Up to {name} at {short(tip)} as last fetched: {len(log)} commits, "
-           f"{len(prs)} pull requests merged."]
+           f"{len(prs)} pull requests merged, {len(landed)} landings on local main (issues "
+           f"closed with a landing comment); {without} issues closed without one."]
     named = git(path, "rev-parse", "--verify", "--quiet", since + "^{commit}").stdout.strip() \
         if commit else ""
     if named and named != commit:
@@ -289,6 +398,9 @@ def report(path: str, since: str, repo: str | None) -> str:
     if cut:
         out.append(f"Cut short: gh listed {LIMIT} pull requests, the limit; ask a shorter "
                    "period.")
+    if cut_issues:
+        out.append(f"Cut short: gh listed {LIMIT} closed issues, the limit; ask a shorter "
+                   "period.")
 
     found = reverts(path, landings(path, start, commit, tip))
     out += ["", "## Merged changes reverted", "", f"{len(found)} reverted."]
@@ -296,34 +408,20 @@ def report(path: str, since: str, repo: str | None) -> str:
         out.append(f"- {short(sha)} reverts {short(reverted)}"
                    + (f": {subject}" if subject else " (not in this clone)"))
 
-    rows, kinds, missing, broken, argued = [], {k: 0 for k in KINDS}, 0, 0, 0
-    with_rounds, three, total, verdicts = 0, 0, 0, 0
-    for pr in prs:
-        seen = reviewed(pr)
-        names, why = kinds_of(pr.get("body"))
-        for k in names or []:
-            kinds[k] += 1
-        missing += why == "no line"
-        broken += why == "does not parse"
-        argued += seen["disputed"]
-        with_rounds += seen["rounds"] > 0
-        three += seen["rounds"] >= 3
-        total += seen["rounds"]
-        verdicts += seen["approvals"] > 0 or seen["rounds"] > 0
-        rows.append(f"| #{pr.get('number')} | {seen['rounds']} | {seen['approvals']} | "
-                    f"{', '.join(names) if names else why} | "
-                    f"{'yes' if seen['disputed'] else ''} |")
-    out += ["", "## Findings rounds per pull request", "",
-            f"{verdicts} of {len(prs)} reviewed; {with_rounds} with at least one findings round, "
-            f"{three} with three or more; {total} findings rounds in all."]
-    if rows:
-        out += ["", "| Pull request | Findings rounds | Approvals | Verified | Disputed |",
-                "|---|---|---|---|---|"] + rows
+    pulls = tally([(f"#{pr.get('number')}", pr, pr.get("body")) for pr in prs])
+    out += ["", "## Findings rounds per pull request", ""] + pulls["lines"]("Pull request")
+    local = tally([(f"#{i.get('number')}",
+                       {"comments": [c for c in i.get("comments") or []
+                                     if not any(c is f for f in found)]},
+                       found[-1].get("body")) for i, found in landed])
+    out += ["", "## Findings rounds per landing on local main", ""] + local["lines"]("Issue")
 
-    out += ["", "## The `Verified:` kinds", "", "| Kind | Pull requests |", "|---|---|"]
-    out += [f"| `{k}` | {n} |" for k, n in kinds.items()]
-    out += [f"| no line | {missing} |", f"| does not parse | {broken} |",
-            f"| disputed by the reviewer | {argued} |"]
+    out += ["", "## The `Verified:` kinds", "",
+            "| Kind | Pull requests | Landings on local main |", "|---|---|---|"]
+    out += [f"| `{k}` | {pulls['kinds'][k]} | {local['kinds'][k]} |" for k in KINDS]
+    for label, key in (("no line", "missing"), ("does not parse", "broken"),
+                       ("disputed by the reviewer", "argued")):
+        out.append(f"| {label} | {pulls[key]} | {local[key]} |")
 
     checks, bad = runs(path, start)
     out += ["", "## Fast and full, this machine's record", "",

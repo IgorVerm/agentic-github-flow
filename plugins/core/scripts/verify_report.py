@@ -44,7 +44,10 @@ a commit between --since and the ref, as a pull request's merge commit must. The
 comment's line is read as a body's is. A landing comment (or body) of the older form, which gave
 the line as a bullet or in bold (`- **Verified:** ...`), has no line verified_line.py finds, but
 a `Verified` and a colon at the start of a line outside a fenced block, after a bullet, `>` or
-emphasis marks: it counts as one that does not parse, not as one missing. Not measured yet,
+emphasis marks: it counts as one that does not parse, not as one missing. Before #226 the
+record a reviewer posted on landing it (local-main.md §2, step 4) had no prescribed opening, so a
+landing recorded that way and not opened with `Landed on local` counts as closed without a
+landing comment. Not measured yet,
 until #162 needs them: the control set, `Missed by:` lines and misses per stage.
 
 gh is asked twice: `gh pr list --state merged --search merged:>=<day>` with bodies, comments and

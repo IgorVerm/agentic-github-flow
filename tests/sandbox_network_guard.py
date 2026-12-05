@@ -465,6 +465,42 @@ def run_all(tmp):
         ('cd %s && gh pr merge 5 --squash' % q, 'gh pr merge -R %s 5 --squash' % O),
         ('cd %s && gh issue comment 5 -F "$HOME/b.md"' % q,
          'gh issue comment -R %s 5 -F "$HOME/b.md"' % O),
+        # a backtick in a gh body or title keeps the call inside, even in single quotes (#208,
+        # measured on Claude Code 2.1.322): the body goes through --body-file, without a cd too
+        ("gh issue comment 5 --body 'a `x` b'",
+         '    gh issue comment 5 --body-file "<file>"\n'),
+        ("gh issue comment 5 --body 'a `x` b'", 'Routine commands under the sandbox'),
+        ('gh pr review 5 -b "see \\`x\\`" --approve',
+         '    gh pr review 5 --body-file "<file>" --approve\n'),
+        ("gh issue create --title t --body='a `x`' -l bug",
+         '    gh issue create --title t --body-file "<file>" -l bug\n'),
+        ("gh pr merge 5 --squash -b'a `x`'", '    gh pr merge 5 --squash --body-file "<file>"\n'),
+        ("gh pr create --head agent/x --title 'Fix `x` now' --body-file b.md",
+         '    gh pr create --head agent/x --title "Fix x now" --body-file b.md\n'),
+        ("gh issue edit 5 -t 'a `b`' --body '`c`'",
+         '    gh issue edit 5 -t "a b" --body-file "<file>"\n'),
+        ("gh issue edit 5 -t 'a `b`'", 'has no file option'),
+        ("cd %s && gh issue comment 5 --body 'a `x`'" % q,
+         '    gh issue comment -R %s 5 --body-file "<file>"\n' % O),
+        ("cd %s && gh pr list && gh issue comment 5 --body 'a `x`' --jq '`'" % q,
+         '"<file>" --jq \'`\'   [a backtick keeps it in the sandbox]'),
+        # ... and in a gh part the body rewrite did not touch (review of #227)
+        ("gh issue comment 5 --body 'a `x`' && gh pr view 5 --jq '`'",
+         "    gh pr view 5 --jq '`'   [a backtick keeps it in the sandbox]\n"),
+        ("gh issue create -e --body 'a `x`'", '    gh issue create -e --body-file "<file>"\n'),
+        # a short switch of the subcommand (gh 2.101.0 --help) that takes a value elsewhere
+        ('gh pr review 5 -r -b "needs \\`x\\`"', '    gh pr review 5 -r --body-file "<file>"\n'),
+        ("gh pr review 5 -a -b 'see `x`'", '    gh pr review 5 -a --body-file "<file>"\n'),
+        ("gh pr merge 5 -s -b 'see `x`'", '    gh pr merge 5 -s --body-file "<file>"\n'),
+        ("gh issue comment 5 -w -b 'see `x`'", '    gh issue comment 5 -w --body-file "<file>"\n'),
+        ("gh pr merge 5 -m -b 'see `x`'", '    gh pr merge 5 -m --body-file "<file>"\n'),
+        ("gh release create v1 -p -t 'a `b`'", '    gh release create v1 -p -t "a b"\n'),
+        # grouped short flags (pflag): switches, then `-b`/`-t` with its value apart or attached
+        ("gh pr review 5 -rb 'see `x`'", '    gh pr review 5 -r --body-file "<file>"\n'),
+        ("gh release create v1 -pt 'a `b`'", '    gh release create v1 -p -t "a b"\n'),
+        ("gh pr review 5 -rb'see `x`'", '    gh pr review 5 -r --body-file "<file>"\n'),
+        ("gh pr merge 5 -dsb='see `x`'", '    gh pr merge 5 -ds --body-file "<file>"\n'),
+        ("gh pr comment 5 -wb 'see `x`'", '    gh pr comment 5 -w --body-file "<file>"\n'),
         # too long to parse, and holding the start of an entry with a middle `*` (re-review)
         ('bash "%s/proj/../evil/tools/remote/run.sh" ' % root + 'a' * 32000,
          'longer than 32000 characters'),
@@ -476,6 +512,15 @@ def run_all(tmp):
     passing = [
         # already a lone excluded call, or no network at all
         'gh issue view 5', 'gh issue view 5 | head', 'ssh box uptime',
+        # #208: a body through a file, a body or title without a backtick, a backtick outside
+        # gh, and -b/-t where they are not a body or title (a branch, an output template)
+        'gh issue comment 5 --body-file b.md', "gh issue comment 5 --body 'plain text'",
+        "gh pr create --title 'a b' --body x --head agent/x", "echo 'a `x`'",
+        "git commit -m 'fix `x`'", "gh run list -b 'a`b'", "gh issue view 5 -t '{{.title}}`'",
+        "gh issue comment 5 --body 'a `x`' > out.txt", "gh issue comment 5 --body 'a `x`' --jq '`'",
+        "cd %s && gh pr view 5 --jq '`'" % q,  # no form runs outside: it keeps its backtick
+        # another flag's value is not a body, in a group too (`-dm` ends in --milestone)
+        "gh issue create --type '-b`x`' --body x", "gh pr create -dm '-b`x`' --body x",
         'bash "%s/tools/remote/wait.sh" lane x' % proj_wt,
         'bash "%s/tools/remote/wait.sh" lane x 2>&1' % proj_wt,
         'bash "%s/tools/remote/wait.sh" a && bash "%s/tools/remote/status.sh" b' % (proj_wt, proj),

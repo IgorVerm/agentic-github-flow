@@ -3,6 +3,19 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## A gh body with a backtick: refused by the sandbox-network guard, 2026-12-01
+
+**Decision (the maintainer),** on #208: a `gh` call whose body holds a backtick stays in the
+sandbox even inside single quotes and fails there, and agents then retry it with the sandbox
+off. Of the overview's three options, (a) a sentence in `rules/core.md`, (b) the skills only, or
+(c) the sandbox-network guard, he answered "akkoord" to (c) (2026-12-01), as the repository's
+`AGENTS.md` asks of a rule that must hold every time. **What:** the guard refuses a gh body or
+title with a backtick, with or without a `cd`, and names the form that runs outside: the body
+through `--body-file "<file>"`; a title, which has no file option, without its backticks (a
+backtick in `--title` was measured to break the same way, 2026-12-05). **Rejected:** (a) and
+(b). **Binds:** `plugins/guards/scripts/pre_tool_sandbox_network.py` (its header, kind 4),
+`tests/sandbox_network_guard.py`. **Detail:** issue #208.
+
 ## A review's advice: fixed in the pull request, an issue only for a defect, 2026-12-01
 
 **Decision (the maintainer),** on #209, after the overview had turned each review's

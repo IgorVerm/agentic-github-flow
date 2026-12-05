@@ -424,6 +424,22 @@ def raw_split(text: str) -> list[str]:
 
 
 def dequote(raw: str) -> str:
+    """The word's value as bash gives it. shlex keeps the backslash before `` ` `` and `$`
+    inside double quotes, where bash drops it: those two are unescaped first."""
+    if "\\" in raw and '"' in raw:
+        out, i, state = [], 0, ""
+        while i < len(raw):
+            c = raw[i]
+            if c == "\\" and state != "'":
+                nxt = raw[i + 1:i + 2]
+                out.append(nxt if state == '"' and nxt in ("`", "$") else raw[i:i + 2])
+                i += 2
+                continue
+            if c in "'\"" and state in ("", c):
+                state = "" if state else c
+            out.append(c)
+            i += 1
+        raw = "".join(out)
     try:
         return " ".join(shlex.split(raw, comments=False)) if raw else ""
     except ValueError as exc:

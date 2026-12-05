@@ -501,6 +501,11 @@ def run_all(tmp):
         ("gh pr review 5 -rb'see `x`'", '    gh pr review 5 -r --body-file "<file>"\n'),
         ("gh pr merge 5 -dsb='see `x`'", '    gh pr merge 5 -ds --body-file "<file>"\n'),
         ("gh pr comment 5 -wb 'see `x`'", '    gh pr comment 5 -w --body-file "<file>"\n'),
+        # a title escaped in double quotes: the value bash gives it, without stray backslashes
+        (r'gh pr create --head agent/x --title "Fix \`x\` now" --body-file b.md',
+         '    gh pr create --head agent/x --title "Fix x now" --body-file b.md\n'),
+        (r'gh issue edit 5 -t "cost \$5 \`x\`"', "    gh issue edit 5 -t 'cost $5 x'\n"),
+        (r'gh issue edit 5 --title="Fix \`x\`"', '    gh issue edit 5 --title "Fix x"\n'),
         # too long to parse, and holding the start of an entry with a middle `*` (re-review)
         ('bash "%s/proj/../evil/tools/remote/run.sh" ' % root + 'a' * 32000,
          'longer than 32000 characters'),

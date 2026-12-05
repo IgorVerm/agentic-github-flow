@@ -25,7 +25,7 @@ strictest answer of all hooks. It reads `sandbox.enabled` and `sandbox.excludedC
 user's Claude Code settings (`$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`)
 and checks every rewrite with the client's matching rules (`matches()`); with the sandbox not
 enabled there, no entries, or on native Windows (no sandbox there; WSL2 counts as Linux), it does
-nothing. Three kinds of call are refused:
+nothing. Four kinds of call are refused:
 1. `cd <dir> && ...` (also `;`, a newline, several `cd`s, a later literal `cd`, `$HOME`) whose
    remainder runs a network command:
    - gh: `-R owner/repo`, right after the subcommand, for the repository gh itself would pick in
@@ -79,11 +79,19 @@ nothing. Three kinds of call are refused:
    before it, unlike `cd`), or a `~` the shell leaves literal (`--git-dir=~/x`, a quoted `~`)
    passes the call. Where no lone call exists, a
    `git` after a `cd` is named with `-C` beside the other rewrites, as a form that runs inside.
+4. A gh body or title holding a backtick, with or without a `cd` (#208, the maintainer's choice
+   (c): a hook, not a sentence in the rules; measured on 2.1.322 for `--body`, `-b`, `--title`,
+   `--search` and `--jq`, escaped or quoted alike): `-b`/`--body` of
+   `issue create|edit|comment` and `pr create|edit|comment|review|merge` becomes
+   `--body-file "<file>"`, and `-t`/`--title` of `issue|pr|release create|edit` loses its
+   backticks, since gh has no title file. A backtick left elsewhere in the call (`--jq`,
+   `--search`) leaves no form that runs outside: then it passes.
 
 It passes, so the call runs as before, whenever a faithful lone call does not exist or cannot be
 shown to match:
 - the network command reads input (`< file`, a here-document or here-string, a pipe into it),
-  writes output to a file, runs in the background (`&`), contains `$(...)` or a backtick, has a
+  writes output to a file, runs in the background (`&`), contains `$(...)` or a backtick (but
+  see 4.), has a
   leading environment assignment or wrapper, or, after a `cd` to another folder, a glob (`*`,
   `?`, `[`) the shell would expand against the wrong folder;
 - a path it would have to rewrite holds `..` (the shell resolves it through symlinks), is `.`,
@@ -891,6 +899,55 @@ def gh_flag_value(cmd: list[Word], *names: str) -> bool:
     return False
 
 
+GH_BODY = {("issue", "create"), ("issue", "edit"), ("issue", "comment"), ("pr", "create"),
+           ("pr", "edit"), ("pr", "comment"), ("pr", "review"), ("pr", "merge")}  # -b, --body
+GH_TITLE = {("issue", "create"), ("issue", "edit"), ("pr", "create"), ("pr", "edit"),
+            ("release", "create"), ("release", "edit")}  # -t, --title
+
+
+def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
+    """A gh body or title holding a backtick (#208), which keeps the whole call inside: the body
+    becomes `--body-file "<file>"`, the title loses its backticks (gh has no title file).
+    Returns the command and which of "body" and "title" changed."""
+    if len(cmd) < 3 or os.path.basename(cmd[0].value) != "gh":
+        return cmd, set()
+    pair = (cmd[1].value, cmd[2].value)
+    names = {}
+    if pair in GH_BODY:
+        names.update({"--body": "body", "-b": "body"})
+    if pair in GH_TITLE:
+        names.update({"--title": "title", "-t": "title"})
+    out, changed, i = list(cmd[:3]), set(), 3
+    while i < len(cmd):
+        w, v = cmd[i], cmd[i].value
+        if v == "--":
+            out += cmd[i:]
+            break
+        flag, value, step = None, None, 1
+        if v in names and i + 1 < len(cmd):  # `--body x`, `-b x`
+            flag, value, step = v, cmd[i + 1], 2
+        elif v.split("=", 1)[0] in names and "=" in v:  # `--body=x`, `-b=x`
+            flag, value = v.split("=", 1)[0], w
+        elif v[:2] in names and len(v) > 2:  # `-bx`
+            flag, value = v[:2], w
+        elif v.startswith("-") and "=" not in v and v in GH_VALUE_FLAGS:
+            out += cmd[i:i + 2]  # another flag's value is not a flag
+            i += 2
+            continue
+        if flag and "`" in value.raw:
+            kind = names[flag]
+            changed.add(kind)
+            if kind == "body":
+                out += [Word("--body-file", "--body-file"), quote("<file>")]
+            else:
+                text = value.value if step == 2 else value.value[len(flag):].lstrip("=")
+                out += [Word(flag, flag), quote(text.replace("`", ""))]
+        else:
+            out += cmd[i:i + step]
+        i += step
+    return out, changed
+
+
 def gh_files(cmd: list[Word], group: str | None, sub: str | None, directory: str) -> list[Word]:
     """File arguments made absolute: --body-file, --notes-file, --input, --dir (also -F for
     issue/pr/release bodies, -D for downloads), `-F key=@file` for api, release upload files."""
@@ -1513,6 +1570,7 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | No
             prefix, cmd, assigned = split_command(tokens)
             cmd = [fill(w, known) for w in cmd]
             kind = classify(cmd)
+            cmd, ticked = gh_backticks(cmd) if kind == "gh" else (cmd, set())
             script_form = None
             if kind == "script":
                 fitting = [f for f in script_forms(cmd, directory)
@@ -1551,12 +1609,13 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | No
                 filters.append(rest[k])
             new = prefix + (script_form or rewrite(kind, cmd, directory, cwd,
                                                    "FETCH_HEAD" in command))
-            ok = matches(" ".join(w.raw for w in new[len(prefix):]), patterns)
+            text = " ".join(w.raw for w in new[len(prefix):])
+            ok = matches(text, patterns) and not (ticked and "`" in text)  # still inside
             written_ok = (matches(" ".join(w.raw for w in cmd), patterns) and not filters
-                          and not part["heredoc"] and not part["subst"])
+                          and not part["heredoc"] and not part["subst"] and not ticked)
             lone_all = lone_all and written_ok
             moved = kind == "git" and len(new) - len(prefix) < len(cmd)  # lost -C or --git-dir
-            found.append((kind, new, ok, bool(filters), written_ok, moved))
+            found.append((kind, new, ok, bool(filters), written_ok, moved, ticked))
     except (Unsafe, Unparsed):
         return None
     if not found:
@@ -1564,10 +1623,11 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | No
     if had_cd:
         if not any(f[2] for f in found):
             return None  # e.g. only git for another folder: no form of it is excluded
-    else:  # without a cd: a script outside its excluded form, or git through -C or --git-dir
+    else:  # without a cd: a script outside its excluded form, git through -C or --git-dir, or
+        # a gh body or title with a backtick
         if not any(ok and ((kind == "script" and not (written_ok and lone_all))
-                           or (kind == "git" and moved))
-                   for kind, _, ok, _, written_ok, moved in found):
+                           or (kind == "git" and moved) or ticked)
+                   for kind, _, ok, _, written_ok, moved, ticked in found):
             return None
     return reason(found, had_cd, directory)
 
@@ -1608,9 +1668,16 @@ def loose_match(parts: list[dict], patterns: list[str]) -> str | None:
 
 
 def reason(found: list, had_cd: bool, directory: str) -> str:
+    ticked = set().union(*(f[6] for f in found))
+    backtick = ("a backtick anywhere in a call, even inside single quotes, keeps it in the "
+                "sandbox, where gh cannot read its configuration (docs/install.md, *Routine "
+                "commands under the sandbox*); this gh call has one in its "
+                + " and ".join(sorted(ticked)) + ".")
     if had_cd:
         why = ("a Bash call that starts with `cd` stays in the sandbox, where this network "
-               "command fails.")
+               "command fails.") + (" Also, " + backtick if ticked else "")
+    elif ticked:
+        why = backtick[0].upper() + backtick[1:]
     elif any(f[0] == "script" for f in found):
         why = ("this script call does not match its excluded entry, so it stays in the "
                "sandbox, where it cannot reach the network.")
@@ -1625,9 +1692,11 @@ def reason(found: list, had_cd: bool, directory: str) -> str:
              + " Run it as its own call; this form matches an entry of your "
                "`sandbox.excludedCommands`, so it runs outside the sandbox as configured:"]
     filtered, needs_value = False, False
-    for kind, new, ok, filters, *_ in found:
+    for kind, new, ok, filters, *_, part_ticked in found:
         line = "    " + " ".join(w.raw for w in new)
-        if not ok:
+        if not ok and part_ticked:
+            line += "   [another backtick keeps it in the sandbox]"
+        elif not ok:
             line += ("   [matches no excluded command (`git -C` and `--git-dir` never do), so "
                      "it runs inside the sandbox]")
         lines.append(line)
@@ -1646,6 +1715,8 @@ def reason(found: list, had_cd: bool, directory: str) -> str:
                      "(compute it in an earlier call).")
     if any(w.value == "<file>" for _, new, *_ in found for w in new):
         lines.append("Write the body with the Write tool and pass its path as `--body-file`.")
+    if "title" in ticked:
+        lines.append("A title has no file option: the form leaves its backticks out.")
     return "\n".join(lines)
 
 

@@ -91,9 +91,8 @@ It passes, so the call runs as before, whenever a faithful lone call does not ex
 shown to match:
 - the network command reads input (`< file`, a here-document or here-string, a pipe into it),
   writes output to a file, runs in the background (`&`), contains `$(...)` or a backtick (but
-  see 4.), has a
-  leading environment assignment or wrapper, or, after a `cd` to another folder, a glob (`*`,
-  `?`, `[`) the shell would expand against the wrong folder;
+  see 4.), has a leading environment assignment or wrapper, or, after a `cd` to another folder,
+  a glob (`*`, `?`, `[`) the shell would expand against the wrong folder;
 - a path it would have to rewrite holds `..` (the shell resolves it through symlinks), is `.`,
   starts with a quoted `~`, or holds a variable without such a literal value, or `$TMPDIR`;
 - its output goes through a pipe to anything other than a display filter (`head`, `tail`,
@@ -930,7 +929,8 @@ def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
             flag, value = v.split("=", 1)[0], w
         elif v[:2] in names and len(v) > 2:  # `-bx`
             flag, value = v[:2], w
-        elif v.startswith("-") and "=" not in v and v in GH_VALUE_FLAGS:
+        elif v.startswith("-") and "=" not in v and v in GH_VALUE_FLAGS and v != "-e":
+            # `-e` is `--editor` (no value) in these subcommands, `--env` elsewhere
             out += cmd[i:i + 2]  # another flag's value is not a flag
             i += 2
             continue
@@ -1610,7 +1610,7 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | No
             new = prefix + (script_form or rewrite(kind, cmd, directory, cwd,
                                                    "FETCH_HEAD" in command))
             text = " ".join(w.raw for w in new[len(prefix):])
-            ok = matches(text, patterns) and not (ticked and "`" in text)  # still inside
+            ok = matches(text, patterns) and "`" not in text  # a backtick keeps it inside
             written_ok = (matches(" ".join(w.raw for w in cmd), patterns) and not filters
                           and not part["heredoc"] and not part["subst"] and not ticked)
             lone_all = lone_all and written_ok
@@ -1694,8 +1694,8 @@ def reason(found: list, had_cd: bool, directory: str) -> str:
     filtered, needs_value = False, False
     for kind, new, ok, filters, *_, part_ticked in found:
         line = "    " + " ".join(w.raw for w in new)
-        if not ok and part_ticked:
-            line += "   [another backtick keeps it in the sandbox]"
+        if not ok and "`" in line:
+            line += "   [a backtick keeps it in the sandbox]"
         elif not ok:
             line += ("   [matches no excluded command (`git -C` and `--git-dir` never do), so "
                      "it runs inside the sandbox]")

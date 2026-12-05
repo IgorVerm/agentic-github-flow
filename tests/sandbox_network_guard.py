@@ -483,7 +483,11 @@ def run_all(tmp):
         ("cd %s && gh issue comment 5 --body 'a `x`'" % q,
          '    gh issue comment -R %s 5 --body-file "<file>"\n' % O),
         ("cd %s && gh pr list && gh issue comment 5 --body 'a `x`' --jq '`'" % q,
-         '"<file>" --jq \'`\'   [another backtick keeps it in the sandbox]'),
+         '"<file>" --jq \'`\'   [a backtick keeps it in the sandbox]'),
+        # ... and in a gh part the body rewrite did not touch (review of #227)
+        ("gh issue comment 5 --body 'a `x`' && gh pr view 5 --jq '`'",
+         "    gh pr view 5 --jq '`'   [a backtick keeps it in the sandbox]\n"),
+        ("gh issue create -e --body 'a `x`'", '    gh issue create -e --body-file "<file>"\n'),
         # too long to parse, and holding the start of an entry with a middle `*` (re-review)
         ('bash "%s/proj/../evil/tools/remote/run.sh" ' % root + 'a' * 32000,
          'longer than 32000 characters'),
@@ -501,6 +505,7 @@ def run_all(tmp):
         "gh pr create --title 'a b' --body x --head agent/x", "echo 'a `x`'",
         "git commit -m 'fix `x`'", "gh run list -b 'a`b'", "gh issue view 5 -t '{{.title}}`'",
         "gh issue comment 5 --body 'a `x`' > out.txt", "gh issue comment 5 --body 'a `x`' --jq '`'",
+        "cd %s && gh pr view 5 --jq '`'" % q,  # no form runs outside: it keeps its backtick
         'bash "%s/tools/remote/wait.sh" lane x' % proj_wt,
         'bash "%s/tools/remote/wait.sh" lane x 2>&1' % proj_wt,
         'bash "%s/tools/remote/wait.sh" a && bash "%s/tools/remote/status.sh" b' % (proj_wt, proj),

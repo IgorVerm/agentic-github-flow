@@ -51,7 +51,8 @@ The pull request body, the issue it closes with its comments, the repository's `
   where what changed would do and no bound is stated, is a finding.
 - **Verified line:** the body's `Verified:` line, checked against the diff as
   [verified-line.md](verified-line.md) says ([verified_line.py](../../scripts/verified_line.py)
-  owns the format). A missing, failing or unproven line is a finding.
+  owns the format). A missing, failing or unproven line is a finding; in local-main mode
+  you write it (verified-line.md step 1).
 - **Overlap:** the body's `Overlap` line (the `ship-change` skill's step 5). A conflict it names
   that the change does not settle is a finding.
 - **Tests:** the checks the repository requires for this kind of change ran and pass (the

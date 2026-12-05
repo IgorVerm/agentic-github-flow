@@ -396,14 +396,26 @@ open('base-copy', 'w').write(os.environ['VERIFY_BASE'] + '\n' + os.environ['VERI
         r = self.verify(clone, '--base', base, 'fast')
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn('remote', r.stderr)
+        # nor without a remote where the landing branch is here (local main): `--base HEAD`
+        # would judge the branch by its own rows
+        r = self.verify(self.repo, '--base', 'HEAD', 'fast')
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('landing branch', r.stderr)
+        self.assertEqual(self.verify(tree, '--base', '', 'fast').returncode, 2)
         # a base without the row refuses as the default branch does
-        self.git(self.repo, 'checkout', '-q', 'main')
         self.write(self.repo, 'HANDOFF.md', handoff(full=marker('only-full')))
         self.commit(self.repo, 'no fast row')
-        self.git(self.repo, 'push', '-q', mirror, 'HEAD:refs/staged/main')
-        r = self.verify(tree, '--base', self.git(self.repo, 'rev-parse', 'HEAD'), 'fast')
-        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)  # not an ancestor of HEAD
+        norow = self.git(self.repo, 'rev-parse', 'HEAD')
+        self.write(self.repo, 'later.txt', 'x')
+        self.commit(self.repo, 'later')
+        self.git(self.repo, 'push', '-q', mirror, 'HEAD:refs/staged/norow')
+        tree2 = os.path.join(self.tmp, 'staged2')
+        self.git(mirror, 'worktree', 'add', '-q', '--detach', tree2, 'refs/staged/norow')
+        r = self.verify(tree2, '--base', norow, 'fast')
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('--base %s has no command in its `fast` row' % norow[:12], r.stderr)
         self.assertEqual(self.ran(tree), [])
+        self.assertEqual(self.ran(tree2), [])
         # an import with a line that does not parse appends nothing
         bad = os.path.join(self.tmp, 'bad.tsv')
         self.write(self.tmp, 'bad.tsv', '# header\n2026-12-05T10:00:00Z\tb\tfast\t1.0\tpassed\tc\n'
@@ -412,15 +424,25 @@ open('base-copy', 'w').write(os.environ['VERIFY_BASE'] + '\n' + os.environ['VERI
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn('line 3', r.stderr)
         self.assertEqual(self.record(self.repo), [])
-        self.assertEqual(self.verify(self.repo, 'import', os.path.join(self.tmp, 'gone')).returncode, 2)
+        gone = os.path.join(self.tmp, 'gone')
+        self.assertEqual(self.verify(self.repo, 'import', gone).returncode, 2)
+        self.write(self.tmp, 'nan.tsv', '2026-12-05T10:00:00Z\tb\tfast\tnan\tpassed\tc\n')
+        nan = os.path.join(self.tmp, 'nan.tsv')
+        self.assertEqual(self.verify(self.repo, 'import', nan).returncode, 2)
+        # a line that differs from a held one only in spacing is held
+        self.write(self.tmp, 'spaced.tsv', '2026-12-05T10:00:00Z\t b \tfast\t1.0\tpassed\tc \n')
+        for added in ('1', '0'):
+            r = self.verify(self.repo, 'import', os.path.join(self.tmp, 'spaced.tsv'))
+            self.assertIn('imported %s lines' % added, r.stdout, r.stdout + r.stderr)
         self.assertEqual(self.record(tree), [])
 
     def test_usage(self):
         self.assertEqual(self.verify(self.repo).returncode, 2)
         self.assertEqual(self.verify(self.repo, 'drive').returncode, 2)
         self.assertEqual(self.verify(self.tmp, 'fast').returncode, 2)  # outside git
-        for args in (['import'], ['--base', 'HEAD', 'import', 'x'], ['--record', 'x', 'import', 'x'],
-                     ['--base', 'HEAD', '--base', 'HEAD', 'fast'], ['fast', '--base', 'HEAD']):
+        for args in (['import'], ['--base', 'HEAD', 'import', 'x'],
+                     ['--record', 'x', 'import', 'x'], ['--base', 'HEAD', '--base', 'HEAD', 'fast'],
+                     ['fast', '--base', 'HEAD']):
             self.assertEqual(self.verify(self.repo, *args).returncode, 2, args)
 
 

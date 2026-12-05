@@ -39,13 +39,14 @@ makes, often on another machine) has no landing branch and no default branch as 
 `--base <commit>` names the base, computed where the landing branch is fetched (the machine that
 pushes: `git merge-base HEAD <landing ref>`) and passed in: the rows are read from HANDOFF.md as
 <commit> holds it, never from the working tree, and `fast` lists the changed paths against it
-as above. Refused (exit 2) in a checkout with a remote, where the base is computed as above, and
-when <commit> is not a commit here or not an ancestor of HEAD. Its record line's branch field
-ends with ` base <short sha>`. `--record <file>` appends the line to <file> in place of the git
-common directory (a staged tree whose git directory is not the pushing machine's). `import
-<file>`, run on the machine that pushes once <file> is back there, appends to this checkout's
-record every line of <file> it does not hold yet, so a second import adds nothing; a line of
-<file> that does not parse as a record line refuses the whole file (exit 2, nothing appended).
+as above. Refused (exit 2) in a checkout with a remote or the landing branch, where the base
+is computed as above, and when <commit> is not a commit here or not an ancestor of HEAD. Its
+record line's branch field ends with ` base <short sha>`. `--record <file>` appends the line to
+<file> in place of the git common directory (a staged tree whose git directory is not the
+pushing machine's). `import <file>`, run on the machine that pushes once <file> is back there,
+appends to this checkout's record every line of <file> it does not hold yet, so a second import
+adds nothing; a line of <file> that does not parse as a record line refuses the whole file
+(exit 2, nothing appended).
 
 Output of the command passes through as bytes, whatever the encoding of this process's own
 output. A reader that leaves early (`verify.py fast | head -1`) ends only the output: the command
@@ -56,6 +57,7 @@ from __future__ import annotations
 
 import datetime
 import errno
+import math
 import os
 import re
 import subprocess
@@ -219,9 +221,10 @@ def parse_args(argv: list) -> dict | None:
 
 def given_base(top: str, base: str) -> str:
     """The full sha of --base <base>; Refused where it cannot stand for the merge base."""
-    if out(top, "remote"):
-        raise Refused("--base is for a staged tree without a remote; this checkout has one, "
-                      "so the base is the merge base with the landing branch (fetch it)")
+    if out(top, "remote") or landing_ref(top):
+        raise Refused("--base is for a staged tree without a remote or a landing branch; this "
+                      "checkout has one, so the base is the merge base with the landing branch "
+                      "(fetch it)")
     sha = out(top, "rev-parse", "-q", "--verify", base + "^{commit}")
     if not sha:
         raise Refused(f"--base {base} is not a commit here: the staged tree lacks its history")
@@ -237,10 +240,16 @@ def record_line(line: str) -> bool:
         return False
     try:
         datetime.datetime.strptime(fields[0], DATE)
-        float(fields[3])
+        if not math.isfinite(float(fields[3])):
+            return False
     except ValueError:
         return False
     return fields[4] == "passed" or fields[4].startswith("failed")
+
+
+def as_written(line: str) -> str:
+    """<line> as append_record() writes it, so a line differing only in spacing is held."""
+    return "\t".join(flat(x) for x in line.split("\t"))
 
 
 def import_record(top: str, source: str) -> int:
@@ -261,8 +270,8 @@ def import_record(top: str, source: str) -> int:
     held = set()
     if os.path.exists(record):
         with open(record, encoding="utf-8", errors="replace") as f:
-            held = {x.rstrip("\r\n") for x in f}
-    new = list(dict.fromkeys(x for _, x in lines if x not in held))
+            held = {as_written(x.rstrip("\r\n")) for x in f}
+    new = list(dict.fromkeys(as_written(x) for _, x in lines if as_written(x) not in held))
     for x in new:
         append_record(record, x.split("\t"))
     say(f"verify: imported {len(new)} lines into {record} "
@@ -285,7 +294,7 @@ def main(argv: list) -> int:
             raise Refused(f"{path} is not in a git repository")
         if kind == "import":
             return import_record(top, opts["file"])
-        given = given_base(top, opts["base"]) if opts["base"] else None
+        given = given_base(top, opts["base"]) if opts["base"] is not None else None
         if given:
             text, source = out(top, "show", f"{given}:HANDOFF.md"), f"{given[:12]}'s"
         else:

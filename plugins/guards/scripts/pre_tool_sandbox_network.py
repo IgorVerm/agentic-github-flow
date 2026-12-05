@@ -84,7 +84,9 @@ nothing. Four kinds of call are refused:
    `--search` and `--jq`, escaped or quoted alike): `-b`/`--body` of
    `issue create|edit|comment` and `pr create|edit|comment|review|merge` becomes
    `--body-file "<file>"`, and `-t`/`--title` of `issue|pr|release create|edit` loses its
-   backticks, since gh has no title file. A backtick left elsewhere in the call (`--jq`,
+   backticks, since gh has no title file. Short flags are read as gh's pflag reads them: grouped
+   behind the subcommand's switches (`-rb x`, `-rbx`), with each subcommand's switches and
+   value flags taken from its `--help`. A backtick left elsewhere in the call (`--jq`,
    `--search`) leaves no form that runs outside: then it passes.
 
 It passes, so the call runs as before, whenever a faithful lone call does not exist or cannot be
@@ -909,6 +911,10 @@ GH_SWITCHES = {("issue", "create"): {"-e", "-w"}, ("issue", "comment"): {"-e", "
                ("pr", "comment"): {"-e", "-w"}, ("pr", "create"): {"-d", "-e", "-f", "-w"},
                ("pr", "review"): {"-a", "-c", "-r"}, ("pr", "merge"): {"-d", "-m", "-r", "-s"},
                ("release", "create"): {"-d", "-p"}}
+# Their long flags that take a value but are not in GH_VALUE_FLAGS (same --help).
+GH_BODY_VALUE_FLAGS = {"--attach", "--type", "--parent", "--blocked-by", "--blocking", "--recover",
+                       "--add-blocked-by", "--add-blocking", "--add-sub-issue",
+                       "--remove-blocked-by", "--remove-blocking", "--remove-sub-issue", "--tag"}
 
 
 def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
@@ -923,32 +929,50 @@ def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
         names.update({"--body": "body", "-b": "body"})
     if pair in GH_TITLE:
         names.update({"--title": "title", "-t": "title"})
+    switches = GH_SWITCHES.get(pair, set())
+    takes_value = (GH_VALUE_FLAGS | GH_BODY_VALUE_FLAGS) - switches
     out, changed, i = list(cmd[:3]), set(), 3
     while i < len(cmd):
         w, v = cmd[i], cmd[i].value
         if v == "--":
             out += cmd[i:]
             break
-        flag, value, step = None, None, 1
+        # flag: -b, -t, --body or --title; lead: switches grouped before it (`-r` of `-rb x`);
+        # at: where the value starts in an attached word (`--body=x`, `-bx`, `-rb=x`)
+        flag, lead, value, step, at = None, "", None, 1, 0
         if v in names and i + 1 < len(cmd):  # `--body x`, `-b x`
             flag, value, step = v, cmd[i + 1], 2
-        elif v.split("=", 1)[0] in names and "=" in v:  # `--body=x`, `-b=x`
-            flag, value = v.split("=", 1)[0], w
-        elif v[:2] in names and len(v) > 2:  # `-bx`
-            flag, value = v[:2], w
-        elif (v.startswith("-") and "=" not in v and v in GH_VALUE_FLAGS
-              and v not in GH_SWITCHES.get(pair, ())):
-            out += cmd[i:i + 2]  # another flag's value is not a flag
-            i += 2
-            continue
+        elif v.startswith("--"):
+            if v.split("=", 1)[0] in names and "=" in v:  # `--body=x`
+                flag, value, at = v.split("=", 1)[0], w, v.index("=") + 1
+            elif v in takes_value:
+                out += cmd[i:i + 2]  # another flag's value is not a flag
+                i += 2
+                continue
+        elif v.startswith("-") and len(v) > 1:  # short flags, grouped as pflag reads them
+            j = 1
+            while j < len(v) and "-" + v[j] in switches:
+                j += 1
+            if j < len(v) and "-" + v[j] in names:  # `-bx`, `-b=x`, `-rb x`, `-rbx`
+                flag, lead = "-" + v[j], v[:j] if j > 1 else ""
+                if j + 1 < len(v):
+                    value, at = w, j + 1 + (v[j + 1] == "=")
+                elif i + 1 < len(cmd):
+                    value, step = cmd[i + 1], 2
+                else:
+                    flag = None
+            elif j == len(v) - 1 and "-" + v[j] in takes_value:  # `-m x`, `-dm x`
+                out += cmd[i:i + 2]
+                i += 2
+                continue
         if flag and "`" in value.raw:
             kind = names[flag]
             changed.add(kind)
+            out += [Word(lead, lead)] if lead else []
             if kind == "body":
                 out += [Word("--body-file", "--body-file"), quote("<file>")]
             else:
-                text = value.value if step == 2 else value.value[len(flag):].lstrip("=")
-                out += [Word(flag, flag), quote(text.replace("`", ""))]
+                out += [Word(flag, flag), quote(value.value[at:].replace("`", ""))]
         else:
             out += cmd[i:i + step]
         i += step

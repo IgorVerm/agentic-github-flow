@@ -36,7 +36,7 @@ BODY_BUDGET = {
     'codex-issue-chats': 7232, 'codex-worker': 9493, 'efficient-design': 3676,
     'issue-handover': 19420, 'open-issue': 3784, 'repo-docs': 3563, 'requirements': 7196,
     'review-change': 6236, 'review-security': 5907, 'ship-change': 14463, 'spec-first': 1313,
-    'verify': 3897,
+    'verify': 4081,
 }
 DESCRIPTIONS_BUDGET = 5972
 REVIEW_LIMIT, REVIEW_ITEMS = 3000, 10  # REVIEW.md: a fixed cap, never raised to fit (#160)

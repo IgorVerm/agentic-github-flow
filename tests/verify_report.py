@@ -11,9 +11,10 @@ verify.py's record is written by hand in the git common directory. The report co
 the findings rounds and approvals per pull request, the `Verified:` kinds, and the fast and full
 seconds of the period only; for a repository that lands on local main, the stub's closed issues
 with landing comments (the newest is the landing, the older form counted as not parsing, the
-landing comment no findings round) give the same counts without a pull request; with --since as a date or as a commit (a commit a merge brought in
-stands for that merge); it asks gh only for the period, and refuses what it cannot read. No
-network.
+landing comment no findings round, with a commit only landings at commits of the period) give
+the same counts without a pull request; with --since as a date or as a commit (a commit a
+merge brought in stands for that merge); it asks gh only for the period, and refuses what it
+cannot read. No network.
 """
 import json
 import os
@@ -309,6 +310,31 @@ class Report(unittest.TestCase):
         self.assertEqual(call[call.index('--state') + 1], 'closed')
         self.assertEqual(call[call.index('-R') + 1], 'o/r')
 
+    def test_landings_since_a_commit_name_a_commit_of_the_period(self):
+        # all closed at the push, after the --since commit; only landings at commits after it
+        # count, as a pull request's merge commit must lie in the range
+        def landing(n, at):
+            return {'number': n, 'closedAt': LATE, 'comments': [comment(
+                'author', f'{ROBOT} Claude (implementer): Landed on local main at {at}: x\n\n'
+                          'Verified: tests: fast passed\n')]}
+        issues = [landing(20, self.m1[:9]), landing(21, self.m2), landing(22, self.m3[:7]),
+                  landing(23, self.squash), landing(24, 'not-a-sha')]
+        path = os.path.join(self.tmp, 'issues.json')
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(issues, f, ensure_ascii=False)
+        r = self.run_report('--since', self.m2, prs=False, issues=path)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn(': 3 commits, 0 pull requests merged, 2 landings on local main', out)
+        self.assertIn('| #22 |', out)
+        self.assertIn('| #23 |', out)
+        for n in (20, 21, 24):
+            self.assertNotIn(f'| #{n} |', out)
+        self.assertIn('| `tests` | 0 | 2 |', out)
+        # with a date, the same issues all count: closed in the period
+        r = self.run_report('--since', '2026-01-15', prs=False, issues=path)
+        self.assertIn(': 8 commits, 0 pull requests merged, 5 landings on local main', r.stdout)
+
     def test_old_form_in_a_body_does_not_parse(self):
         # what tells the older form from a missing line: `Verified` and a colon opening a line
         # after a bullet, quote or emphasis; a line that only mentions the word stays missing
@@ -317,7 +343,8 @@ class Report(unittest.TestCase):
         for body in ('- **Verified:** tests: x', '* Verified: tests: x', '**Verified**: run: y',
                      '> Verified: none: z', '  Verified: tests: indented'):
             self.assertEqual(kinds_of(body), (None, 'does not parse'), body)
-        for body in ('', 'nothing verified here', 'The check was Verified: later.'):
+        for body in ('', 'nothing verified here', 'The check was Verified: later.',
+                     'An example:\n```\n- **Verified:** tests: x\n```\n'):
             self.assertEqual(kinds_of(body), (None, 'no line'), body)
         self.assertEqual(kinds_of('Verified: tests: x'), (['tests'], ''))
 

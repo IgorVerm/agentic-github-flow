@@ -35,19 +35,23 @@ Pull requests merged in the period: with a date, those merged at or after its st
 commit, those whose merge commit (or squash commit) lies between it and the ref.
 
 Landings on local main (the ship-change skill's local-main.md, §1): the issues closed at or
-after the period's start (the commit's date, with a commit) that hold a landing comment, a
-comment whose signature `🤖 <model> (<role>):` is followed by `Landed on local`. The newest one
-is the issue's landing; an issue closed with none is counted apart, as closed without one (in a
-repository that lands by pull request, every closed issue is). The landing comment's line is
-read as a body's is. A landing comment (or body) of the older form, which gave the line as a
-bullet or in bold (`- **Verified:** ...`), has no line verified_line.py finds, but a `Verified`
-and a colon at the start of a line, after a bullet, `>` or emphasis marks: it counts as one that
-does not parse, not as one missing. Not measured yet, until #162 needs them: the control set,
-`Missed by:` lines and misses per stage.
+after the period's start that hold a landing comment, a comment whose signature
+`🤖 <model> (<role>):` is followed by `Landed on local`. The newest one is the issue's landing;
+an issue closed with none is counted apart, as closed without one (in a repository that lands by
+pull request, every closed issue is). With a commit, an issue is closed at the push, after its
+landing, so its landing counts only when the comment's `Landed on local <branch> at <sha>` names
+a commit between --since and the ref, as a pull request's merge commit must. The landing
+comment's line is read as a body's is. A landing comment (or body) of the older form, which gave
+the line as a bullet or in bold (`- **Verified:** ...`), has no line verified_line.py finds, but
+a `Verified` and a colon at the start of a line outside a fenced block, after a bullet, `>` or
+emphasis marks: it counts as one that does not parse, not as one missing. Not measured yet,
+until #162 needs them: the control set, `Missed by:` lines and misses per stage.
 
 gh is asked twice: `gh pr list --state merged --search merged:>=<day>` with bodies, comments and
 reviews, and `gh issue list --state closed --search closed:>=<day>` with comments, each at most
-LIMIT (a period that reaches the limit is reported as cut short).
+LIMIT (a period that reaches the limit is reported as cut short). gh may list only the first 100
+comments of an issue (not measured: no issue here had more), so a later landing comment is
+missed.
 Inside the Claude Code sandbox gh cannot read its configuration: run the script outside it. -R
 must name the same repository as origin; without it, origin on github.com. AGENTIC_GITHUB_FLOW_GH,
 a JSON list, replaces the `gh` command (tests use it). Exit 0 with the report printed, 2 on a
@@ -67,7 +71,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from landing import GITHUB_URL, gh_command, landing_ref, not_asked  # noqa: E402
 from merge_pr import findings_rounds  # noqa: E402
 from review_verdict import verdict  # noqa: E402
-from verified_line import KINDS, disputed, lines, parse  # noqa: E402
+from verified_line import KINDS, PREFIX, disputed, lines, parse  # noqa: E402
 from verify import KINDS as CHECKS, record_path  # noqa: E402
 
 LIMIT = 1000
@@ -77,6 +81,7 @@ REVERTS = re.compile(r"This reverts commit ([0-9a-f]{7,40})")
 FIELDS = "number,title,mergedAt,mergeCommit,body,comments,reviews"
 ISSUE_FIELDS = "number,title,closedAt,comments"
 LANDED = re.compile(r"\A\s*\N{ROBOT FACE}[^\n(]*\([^)\n]*\):\s*(?:\*\*)?Landed on local\b")
+LANDED_AT = re.compile(r"Landed on local \S+ at `?([0-9a-f]{7,40})\b")
 OLD_LINE = re.compile(r"^[ \t]*(?:(?:[-*+]|>)[ \t]*)*(?:\*\*|__|`)?Verified(?:\*\*|__|`)?[ \t]*:",
                       re.M)
 LATER = ("Not measured yet, later, when #162 needs them: the control set, `Missed by:` lines "
@@ -282,10 +287,18 @@ def reviewed(pr: dict) -> dict:
     return {"rounds": rounds, "approvals": approvals, "disputed": argued}
 
 
+def in_range(comment: dict, shas: list) -> bool:
+    """Whether the landing comment names a commit of the period (a prefix of one of <shas>)."""
+    m = LANDED_AT.search(str(comment.get("body") or ""))
+    return bool(m) and any(sha.startswith(m.group(1)) for sha in shas)
+
+
 def kinds_of(body: str | None) -> tuple:
     """(the kinds the body's line names, in order, without repeats; or None and why not)."""
     if not lines(body):
-        return None, "does not parse" if OLD_LINE.search(body or "") else "no line"
+        # the older form, rewritten as a plain line: lines() then finds it, outside fences
+        old = lines(OLD_LINE.sub(PREFIX, body or ""))
+        return None, "does not parse" if old else "no line"
     try:
         items = parse(body)
     except ValueError:
@@ -365,6 +378,9 @@ def report(path: str, since: str, repo: str | None) -> str:
     landed = [(i, landing_comments(i)) for i in issues]
     without = sum(1 for _, found in landed if not found)
     landed = [(i, found) for i, found in landed if found]
+    if commit:
+        shas = [sha for sha, _ in log]
+        landed = [(i, found) for i, found in landed if in_range(found[-1], shas)]
     name = ref.split("/", 2)[-1] if ref.startswith("refs/") else ref
     begin = f"commit {short(commit)}" if commit else start.strftime("%Y-%m-%d")
     out = [f"# How the checks performed: {repo}, since {begin}", "",

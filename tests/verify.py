@@ -10,7 +10,10 @@ directory, which a second worktree reaches too; a failing command is recorded as
 last line of output, and exits non-zero. `fast` gets the changed paths in a file named by
 VERIFY_CHANGED (committed since the default branch, staged, unstaged and untracked) and the base
 commit in VERIFY_BASE. Several commands in one cell run in order and stop at the first failure.
-Without the section or the row it refuses and records nothing. No network.
+Without the section or the row it refuses and records nothing. In a staged tree (a detached
+worktree of a bare repository without a remote) `--base` names the base and the rows' commit,
+`--record` the record's file, and `import` brings that file into the pushing machine's record
+once, where verify_report.py counts it. No network.
 """
 import os
 import shutil
@@ -320,10 +323,127 @@ open('base-copy', 'w').write(os.environ['VERIFY_BASE'] + '\n' + os.environ['VERI
         self.assertEqual(self.ran(self.repo), [])
         self.assertEqual(self.record(self.repo), [])
 
+    def staged(self):
+        """A staged tree as a repository's own staging script makes one: a detached worktree of
+        a bare repository without a remote, holding the branch's history under a ref that is no
+        branch. Returns (tree, base): base is the merge base the pushing machine computes."""
+        self.write(self.repo, 'HANDOFF.md', handoff(fast=marker('branch-fast')))
+        self.write(self.repo, 'committed.txt', 'x')
+        self.commit(self.repo, 'the branch rewrites its own check')
+        base = self.git(self.repo, 'merge-base', 'HEAD', 'main')
+        mirror = os.path.join(self.tmp, 'mirror.git')
+        self.git(self.tmp, 'init', '-q', '--bare', mirror)
+        self.git(self.repo, 'push', '-q', mirror, 'HEAD:refs/staged/run')
+        tree = os.path.join(self.tmp, 'staged')
+        self.git(mirror, 'worktree', 'add', '-q', '--detach', tree, 'refs/staged/run')
+        self.write(tree, 'untracked.txt', 'x')
+        return tree, base
+
+    def test_staged_tree_with_a_given_base_and_record_imported(self):
+        tree, base = self.staged()
+        r = self.verify(tree, 'fast')
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('--base', r.stderr)
+        rec = os.path.join(self.tmp, 'brought-back.tsv')
+        r = self.verify(tree, '--base', base, '--record', rec, 'fast')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # the base's row, not the branch's or the working tree's; the changed paths against it
+        self.assertEqual(self.ran(tree), ['main-fast'])
+        self.assertIn('3 changed paths since ' + base[:12], r.stdout)
+        r = self.verify(tree, '--base', base, '--record', rec, 'full')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.ran(tree), ['main-fast', 'main-full'])
+        self.assertEqual(self.record(tree), [], 'nothing in the mirror with --record')
+        with open(rec, encoding='utf-8') as f:
+            lines = [x.rstrip('\n').split('\t') for x in f if not x.startswith('#')]
+        self.assertEqual([x[2] for x in lines], ['fast', 'full'])
+        for x in lines:
+            self.assertTrue(x[1].startswith('detached '), x)
+            self.assertTrue(x[1].endswith(' base ' + base[:12]), x)
+        # brought back to the machine that pushes: imported once, counted by verify_report.py
+        r = self.verify(self.repo, 'import', rec)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('imported 2 lines', r.stdout)
+        r = self.verify(self.repo, 'import', rec)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('imported 0 lines', r.stdout)
+        self.assertEqual(len(self.record(self.repo)), 2)
+        sys.path.insert(0, os.path.dirname(TOOL))
+        import datetime
+        import verify_report
+        found, bad = verify_report.runs(self.repo, datetime.datetime(2000, 1, 1,
+                                                                     tzinfo=datetime.timezone.utc))
+        self.assertEqual((len(found['fast']), len(found['full']), bad), (1, 1, 0))
+
+    def test_staged_tree_refusals(self):
+        tree, base = self.staged()
+        self.git(self.repo, 'checkout', '-q', '-b', 'other', 'main')
+        self.write(self.repo, 'other.txt', 'x')
+        self.commit(self.repo, 'not an ancestor')
+        mirror = os.path.join(self.tmp, 'mirror.git')
+        self.git(self.repo, 'push', '-q', mirror, 'HEAD:refs/staged/other')
+        other = self.git(self.repo, 'rev-parse', 'HEAD')
+        for args, says in ((['--base', other], 'not an ancestor'),
+                           (['--base', '0' * 40], 'not a commit'),
+                           (['--base', 'HEAD~1', '--record'], None)):
+            r = self.verify(tree, *args, 'fast')
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            if says:
+                self.assertIn(says, r.stderr)
+        # a checkout with a remote computes its base itself
+        clone = os.path.join(self.tmp, 'clone')
+        self.git(self.tmp, 'clone', '-q', self.repo, clone)
+        r = self.verify(clone, '--base', base, 'fast')
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('remote', r.stderr)
+        # nor without a remote where the landing branch is here (local main): `--base HEAD`
+        # would judge the branch by its own rows
+        r = self.verify(self.repo, '--base', 'HEAD', 'fast')
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('landing branch', r.stderr)
+        self.assertEqual(self.verify(tree, '--base', '', 'fast').returncode, 2)
+        # a base without the row refuses as the default branch does
+        self.write(self.repo, 'HANDOFF.md', handoff(full=marker('only-full')))
+        self.commit(self.repo, 'no fast row')
+        norow = self.git(self.repo, 'rev-parse', 'HEAD')
+        self.write(self.repo, 'later.txt', 'x')
+        self.commit(self.repo, 'later')
+        self.git(self.repo, 'push', '-q', mirror, 'HEAD:refs/staged/norow')
+        tree2 = os.path.join(self.tmp, 'staged2')
+        self.git(mirror, 'worktree', 'add', '-q', '--detach', tree2, 'refs/staged/norow')
+        r = self.verify(tree2, '--base', norow, 'fast')
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('--base %s has no command in its `fast` row' % norow[:12], r.stderr)
+        self.assertEqual(self.ran(tree), [])
+        self.assertEqual(self.ran(tree2), [])
+        # an import with a line that does not parse appends nothing
+        bad = os.path.join(self.tmp, 'bad.tsv')
+        self.write(self.tmp, 'bad.tsv', '# header\n2026-12-05T10:00:00Z\tb\tfast\t1.0\tpassed\tc\n'
+                   'not a record line\n')
+        r = self.verify(self.repo, 'import', bad)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn('line 3', r.stderr)
+        self.assertEqual(self.record(self.repo), [])
+        gone = os.path.join(self.tmp, 'gone')
+        self.assertEqual(self.verify(self.repo, 'import', gone).returncode, 2)
+        self.write(self.tmp, 'nan.tsv', '2026-12-05T10:00:00Z\tb\tfast\tnan\tpassed\tc\n')
+        nan = os.path.join(self.tmp, 'nan.tsv')
+        self.assertEqual(self.verify(self.repo, 'import', nan).returncode, 2)
+        # a line that differs from a held one only in spacing is held
+        self.write(self.tmp, 'spaced.tsv', '2026-12-05T10:00:00Z\t b \tfast\t1.0\tpassed\tc \n')
+        for added in ('1', '0'):
+            r = self.verify(self.repo, 'import', os.path.join(self.tmp, 'spaced.tsv'))
+            self.assertIn('imported %s lines' % added, r.stdout, r.stdout + r.stderr)
+        self.assertEqual(self.record(tree), [])
+
     def test_usage(self):
         self.assertEqual(self.verify(self.repo).returncode, 2)
         self.assertEqual(self.verify(self.repo, 'drive').returncode, 2)
         self.assertEqual(self.verify(self.tmp, 'fast').returncode, 2)  # outside git
+        for args in (['import'], ['--base', 'HEAD', 'import', 'x'],
+                     ['--record', 'x', 'import', 'x'], ['--base', 'HEAD', '--base', 'HEAD', 'fast'],
+                     ['fast', '--base', 'HEAD']):
+            self.assertEqual(self.verify(self.repo, *args).returncode, 2, args)
 
 
 if __name__ == '__main__':

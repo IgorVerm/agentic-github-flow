@@ -18,7 +18,9 @@ occasion confirms what its author already believed.
    documentation, `fast` for most changes, `full` for a change under `critical paths`.
 3. **Run `fast` while working and before every push** with
    `python3 <plugin>/scripts/verify.py fast` ([verify.py](../../scripts/verify.py); `<plugin>`
-   is the folder two levels above this skill's folder). Fix what fails; after two failed
+   is the folder two levels above this skill's folder). In a staged tree without a remote, pass
+   `--base <sha>`, the merge base computed where the landing branch is fetched, and
+   `--record <file>`, then `verify.py import <file>` there. Fix what fails; after two failed
    corrections of the same problem, stop and report.
 4. **A check made for this issue goes on the issue** when it first fails, before the fix: a
    signed comment with the check in a code block and the command that runs it, and there it

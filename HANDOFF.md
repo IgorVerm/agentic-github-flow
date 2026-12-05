@@ -73,10 +73,11 @@ Checked on 2026-11-29.
   are kept; `repo-docs` lays out the `## Verification` section of a repository's `HANDOFF.md`.
   `plugins/core/scripts/verify.py` (#154) runs the `fast` or `full` row as the default branch
   holds it, hands `fast` the changed paths, and appends a line per run to `verify-record.tsv`
-  in the git common directory (its header owns the format). The `Verified:` line's format is
-  owned by `plugins/core/scripts/verified_line.py` (#155): `ship-change` step 4 writes it,
-  `review-change` step 4 checks it against the diff and reruns a task check from its issue
-  comment. The gate (#156): the row `verification gate` (`off` when missing) makes
+  in the git common directory (its header owns the format); in a staged tree without a remote,
+  `--base`, `--record` and `import` bring its runs into the pushing machine's record (#225).
+  The `Verified:` line's format is owned by `plugins/core/scripts/verified_line.py` (#155):
+  `ship-change` step 4 writes it, `review-change` step 4 checks it against the diff and reruns a
+  task check from its issue comment. The gate (#156): the row `verification gate` (`off` when missing) makes
   `push_branch.py` and `merge_pr.py` check that the body's line parses, and `promote_main.py`
   the landing comment it is given with `--body-file` in local-main mode (#187); `observe` prints
   `OBSERVED, not refused`, `enforce` refuses the unasked push, the automatic merge and the

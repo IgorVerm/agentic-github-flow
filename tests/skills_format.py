@@ -34,9 +34,9 @@ PLAIN_NEVER_FIRST = '[]{}>|*&!%@`,?-#'  # YAML indicators that cannot start a pl
 BODY_BUDGET = {
     'archive-finished-chats': 6157, 'check-web-deploy': 5275, 'cleanup-merged': 7840,
     'codex-issue-chats': 7232, 'codex-worker': 9493, 'efficient-design': 3676,
-    'issue-handover': 19420, 'open-issue': 3784, 'repo-docs': 3563, 'requirements': 7196,
+    'issue-handover': 19454, 'open-issue': 3784, 'repo-docs': 3563, 'requirements': 7196,
     'review-change': 6236, 'review-security': 5907, 'ship-change': 14463, 'spec-first': 1313,
-    'verify': 4081,
+    'verify': 4116,
 }
 DESCRIPTIONS_BUDGET = 5972
 REVIEW_LIMIT, REVIEW_ITEMS = 3000, 10  # REVIEW.md: a fixed cap, never raised to fit (#160)

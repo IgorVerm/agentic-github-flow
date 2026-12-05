@@ -85,8 +85,9 @@ Checked on 2026-11-29.
   landing on local main.
   The report (#159, a small first version): `plugins/core/scripts/verify_report.py --since
   <date|commit>`, run on demand outside the sandbox, prints Markdown over the period asked:
-  merged changes reverted, findings rounds per merged pull request, the `Verified:` kinds and
-  disputes, and `fast` and `full` seconds from this machine's record. The control set,
+  merged changes reverted, findings rounds per merged pull request and per landing on local main
+  (an issue closed in the period with a landing comment), the `Verified:` kinds and disputes of
+  both, and `fast` and `full` seconds from this machine's record. The control set,
   `Missed by:` lines and misses per stage come when #162 needs them.
   `merge_pr.py` guards `## Verification` in two halves: the list of critical systems merges
   alone as an audit change, every other line on the maintainer's word. It holds removed checks

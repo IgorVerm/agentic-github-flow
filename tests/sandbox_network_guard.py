@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks the guards plugin's pre_tool_sandbox_network.py: python3 tests/sandbox_network_guard.py.
 
+Protects: plugins/guards/scripts/pre_tool_sandbox_network.py (loss)
+
 The guard refuses a Bash call only when it can name a lone call that does the same and matches
 an `excludedCommands` entry configured now, with the sandbox enabled. Everything here runs in a
 scratch folder whose path holds a space: a Claude settings folder (CLAUDE_CONFIG_DIR) per

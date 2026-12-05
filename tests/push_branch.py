@@ -2,6 +2,8 @@
 """Checks plugins/core/scripts/push_branch.py in throwaway repositories (#26):
 python3 tests/push_branch.py.
 
+Protects: plugins/core/scripts/push_branch.py (gate), plugins/core/scripts/push_paths.py (gate)
+
 A bare origin on disk, a clone with the real templates/pre-push installed, and a temporary HOME
 holding the hook's scripts (as tests/pre_push_checks.py builds them); a stand-in `gh`
 (AGENTIC_GITHUB_FLOW_GH) answers `pr list` from a fixture and records `pr create`. A folder

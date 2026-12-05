@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks plugins/core/scripts/verify_report.py on a temporary repository: python3 tests/verify_report.py.
 
+Protects: plugins/core/scripts/verify_report.py (gate)
+
 A clone of a local bare origin holds a period of landings with fixed dates: two merges, a commit
 reverted on its own branch (never landed: not counted), a merge that reverts a landed commit
 (counted), and a squash-like commit naming a revert of a commit that never landed. gh is a stub (AGENTIC_GITHUB_FLOW_GH) that answers `pr list` from a fixture of

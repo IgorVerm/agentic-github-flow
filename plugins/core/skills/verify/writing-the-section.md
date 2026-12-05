@@ -74,3 +74,8 @@ when the finding names the part, its category and the loss in one line; a findin
 is advice.
 
 Then the first pruning pass applies the pruning rule (`SKILL.md`) to the checks that exist.
+
+Each test file names in its header what it protects, in one paragraph:
+`Protects: <critical path> (<category>), ...`, each path matching an entry of the list and
+carrying that entry's category, or `Protects: none: <reason>`. In this method's repository
+`tests/repo_checks.py` owns the format and fails a test file without it.

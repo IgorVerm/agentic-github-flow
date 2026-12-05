@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks the guards plugin's pre_tool_merge_guard.py (#108): python3 tests/merge_guard.py.
 
+Protects: plugins/guards/scripts/pre_tool_merge_guard.py (loss)
+
 A throwaway repository whose main changed .claude/ (branch `main`) and one whose change leaves
 .claude/ alone (branch `readme`); the task worktree stands in for the session's own folder. BLOCK
 lists the spellings of a bare merge of `main` the guard must refuse; ALLOW what must pass. The

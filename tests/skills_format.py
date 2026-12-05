@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks the always-loaded rules and the skills: python3 tests/skills_format.py.
 
+Protects: plugins/*/skills/* (gate), rules/* (loss)
+
 Both clients (Claude Code, Codex) read the same skill files, so the checks keep them inside what
 both accept: the Agent Skills frontmatter (name, description) plus the one Claude Code extension
 allowed here, and the size limits past which adherence drops or a client truncates. Skill names

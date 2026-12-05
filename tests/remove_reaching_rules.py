@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests of tools/remove_reaching_rules.py (#33): python3 tests/remove_reaching_rules.py.
 
+Protects: tools/remove_reaching_rules.py (loss)
+
 In a temporary settings folder: without --apply nothing is written; --apply refuses while no
 enabled guards plugin runs the git guard with --claude; with one it keeps a backup equal to the
 file as it was and removes exactly the ask and deny rules the installer's REACHES_COMMIT names,

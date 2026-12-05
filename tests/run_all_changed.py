@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks the selection of `python3 tests/run_all.py --changed`: python3 tests/run_all_changed.py.
 
+Protects: tests/run_all.py (gate), tests/check_triggers.json (gate)
+
 - a documentation-only change runs only the entries that run on every change (`*`);
 - a path no pattern knows, a change to run_all.py or to the trigger map, a missing map, or
   changed paths that cannot be read, run every test;

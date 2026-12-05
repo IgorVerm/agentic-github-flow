@@ -2,6 +2,10 @@
 """Checks merge_landing.py (#50, frozen .claude) in throwaway repositories:
 python3 tests/merge_landing.py.
 
+Protects: plugins/core/scripts/merge_landing.py (loss),
+  plugins/core/scripts/remove_merged_worktree.py (loss),
+  plugins/issue-chats/scripts/chat_archivable.py (loss)
+
 A bare repository stands in for GitHub. The task worktree's .claude/ is made read-only (mode
 555 directories, 444 files) to stand in for the Claude Code sandbox, which keeps a session from
 writing its own working directory's .claude/: a plain `git merge` of a main that changed

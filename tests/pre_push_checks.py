@@ -2,6 +2,9 @@
 """Checks the content checks of templates/pre-push in throwaway repositories (#40):
 python3 tests/pre_push_checks.py.
 
+Protects: templates/pre-push (loss), plugins/core/scripts/push_paths.py (gate),
+  plugins/security/scripts/scan_secrets.py (loss)
+
 The hook lists the commits a push sends and runs, from the installed clone
 (`$HOME/.agentic-github-flow`, here a temporary HOME holding a copy of this checkout's scripts):
 the secret scan, the personal-data check and, when the push goes out without the user's yes

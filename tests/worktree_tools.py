@@ -2,6 +2,10 @@
 """Checks the core plugin's worktree scripts and templates/pre-push in throwaway repositories:
 python3 tests/worktree_tools.py.
 
+Protects: plugins/core/scripts/remove_merged_worktree.py (loss),
+  plugins/core/scripts/delete_merged_branch.py (loss),
+  plugins/core/scripts/new_worktree.py (daily), templates/pre-push (loss)
+
 A bare repository stands in for GitHub and a small script stands in for `gh`: it answers
 `gh pr list --head <branch> [--base <b>] --state merged` from FAKE_GH_PRS and `gh issue view <n>`
 from FAKE_GH_ISSUES. Merges are made the ways GitHub makes them (merge commit, squash, and none),

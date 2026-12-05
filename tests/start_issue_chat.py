@@ -2,6 +2,9 @@
 """Checks plugins/issue-chats/scripts/start_issue_chat.py against a stand-in `claude` and `gh`:
 python3 tests/start_issue_chat.py.
 
+Protects: plugins/issue-chats/scripts/start_issue_chat.py (loss),
+  plugins/issue-chats/scripts/handover_note.py (loss)
+
 No real session starts: a stand-in `claude` first on PATH answers `auth status`, `agents --json`,
 `--bg`, `stop` and `--desktop --resume` from a state file and logs each call, writes the new
 session's transcript (its reply to the ready prompt: a real one on a chosen model, the

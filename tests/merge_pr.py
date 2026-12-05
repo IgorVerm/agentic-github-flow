@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks plugins/core/scripts/merge_pr.py in a throwaway repository: python3 tests/merge_pr.py.
 
+Protects: plugins/core/scripts/merge_pr.py (gate)
+
 A bare origin on disk holds the base branch and the pull request's head at refs/pull/7/head; a
 stand-in `gh` (AGENTIC_GITHUB_FLOW_GH) answers `pr view` from a fixture and records `pr merge`.
 A folder remote is not GitHub, so landing.py decides pull request unless HANDOFF.md says local

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Usage: python3 tests/claude_permissions.py   (exits non-zero on any finding)
 
+Protects: plugins/guards/policy/claude-permissions.json (loss)
+
 Checks the guards plugin's policy/claude-permissions.json, the one owner of the Claude Code ask
 and deny rules that the installer merges with --guards: it parses, no rule appears twice or in
 both lists, there is no allow list, and no git rule has a `*` that can reach into a commit

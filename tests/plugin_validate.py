@@ -3,6 +3,9 @@
 skills folder: python3 tests/plugin_validate.py. Strict mode fails on warnings too (unknown
 fields, missing metadata). Exits 77 (skipped) when no claude command is found; CLAUDE=<path>
 overrides it.
+
+Protects: .claude-plugin/marketplace.json (silent), plugins/*/.claude-plugin/* (silent),
+  plugins/*/skills/* (gate)
 """
 import os
 import shutil

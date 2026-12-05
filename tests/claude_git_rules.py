@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Checks Claude Code's git protection as a whole: python3 tests/claude_git_rules.py.
 
+Protects: plugins/guards/policy/claude-permissions.json (loss),
+  plugins/guards/scripts/pre_tool_git_guard.py (loss)
+
 The decision for a Bash call is what Claude Code makes of the guards plugin's
 policy/claude-permissions.json together with the git guard hook in its `--claude` mode: "deny"
 when a deny rule matches or the guard blocks, "ask" when an ask rule matches or the guard asks,

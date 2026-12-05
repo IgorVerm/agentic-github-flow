@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Checks the guards plugin's pre_tool_git_guard.py: python3 tests/git_guard.py.
 
+Protects: plugins/guards/scripts/pre_tool_git_guard.py (loss)
+
 BLOCK lists commands the core rules' §Git forbids, in the spellings the Codex prefix rules cannot see
 (tests/codex_policy.py GAPS) and inside wrappers. ALLOW lists everyday commands, including commit
 messages that merely mention a forbidden command, which must pass. The hook contract (JSON on

@@ -2,6 +2,9 @@
 """The fixture and the cases of the delete guard's tests: imported by tests/delete_guard.py and
 tests/delete_guard_differential.py, so both judge the same commands in the same fixture.
 
+Protects: none: the fixture and cases of tests/delete_guard.py and
+  tests/delete_guard_differential.py, which name what they protect
+
 Importing it builds a fixture home folder in a temporary directory, with
 `Library/Application Support`, `AppData`, a git repository and a folder of worktrees in it, and
 a temporary folder of its own (TMPDIR). ASK lists commands that must reach the user's approval,

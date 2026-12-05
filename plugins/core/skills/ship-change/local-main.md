@@ -35,9 +35,10 @@ once git lets one through.
   move or delete another session's files in the primary checkout to make it pass. If your client
   may not reach the primary checkout, hand the landing to an agent that may.
 
-The landing comment, posted on the issue once it landed (`gh issue comment <n> --body-file <file>`,
-the file the gate read), and in the same landing, when the repository keeps
-`archive_implementations.md`, its line `YYYY-MM-DD — <item> (#n) — landed <commit>`:
+Once it landed, post the landing comment on the issue, on either route:
+`gh issue comment <n> --body-file <file>`, the file the gate read. In the same landing, when
+the repository keeps `archive_implementations.md`, add its line
+`YYYY-MM-DD — <item> (#n) — landed <commit>`. The landing comment:
 
 ```text
 🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>; efficient design: <result>
@@ -73,11 +74,11 @@ The issue stays open, assigned to you, until the push.
    paths by name, read the complete staged diff, then commit without paths. The full gate runs on
    that result M, then the overlap check, then `promote_main.py <M>`. Its refusals are handled
    as in §1: a moved landing branch is merged into the integration branch and checked per §3.
-4. **It records** on the issue, posting the file the gate read: §1's landing comment, signed
-   by the reviewer, with the landing branch's commit before, S, which commit each check
-   covered, the `Efficient design:` line as checked, and the landing's one `Verified:` line,
-   written by the reviewer from the author's evidence and what it ran itself. The author posts
-   no second landing comment.
+4. **It records** on the issue with `gh issue comment <n> --body-file <file>`, the file the
+   gate read: §1's landing comment, signed by the reviewer, with the landing branch's commit
+   before, S, which commit each check covered, the `Efficient design:` line as checked, and
+   the landing's one `Verified:` line, written by the reviewer from the author's evidence and
+   what it ran itself. The author posts no second landing comment.
 
 ## 3. When the landing branch moved: reusing evidence
 

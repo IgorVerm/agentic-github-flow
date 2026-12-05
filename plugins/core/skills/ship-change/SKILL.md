@@ -68,7 +68,8 @@ The review route, in both modes:
   still review it on GitHub. In local-main mode the reviewer also lands it.
 
 On either route, whoever checks the change checks the `Efficient design:` and `Verified:` lines
-of step 4 against the diff (the core rule *Work grows with what changed*).
+of step 4 against the diff (the core rule *Work grows with what changed*); in local-main mode
+whoever lands writes the latter.
 
 **A review's advice** (what need not block) has one outcome, the first that fits
 (`DESIGN_DECISIONS.md`, 2026-12-01): small advice inside the change's scope is fixed before it

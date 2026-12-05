@@ -902,6 +902,13 @@ GH_BODY = {("issue", "create"), ("issue", "edit"), ("issue", "comment"), ("pr", 
            ("pr", "edit"), ("pr", "comment"), ("pr", "review"), ("pr", "merge")}  # -b, --body
 GH_TITLE = {("issue", "create"), ("issue", "edit"), ("pr", "create"), ("pr", "edit"),
             ("release", "create"), ("release", "edit")}  # -t, --title
+# The short switches (no value) of those subcommands, per `gh <group> <sub> --help` (gh 2.101.0):
+# several take a value elsewhere (GH_VALUE_FLAGS: `-e` is `--env` in `gh secret`), and read as one
+# here they would swallow a `-b`/`-t` that follows.
+GH_SWITCHES = {("issue", "create"): {"-e", "-w"}, ("issue", "comment"): {"-e", "-w"},
+               ("pr", "comment"): {"-e", "-w"}, ("pr", "create"): {"-d", "-e", "-f", "-w"},
+               ("pr", "review"): {"-a", "-c", "-r"}, ("pr", "merge"): {"-d", "-m", "-r", "-s"},
+               ("release", "create"): {"-d", "-p"}}
 
 
 def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
@@ -929,8 +936,8 @@ def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
             flag, value = v.split("=", 1)[0], w
         elif v[:2] in names and len(v) > 2:  # `-bx`
             flag, value = v[:2], w
-        elif v.startswith("-") and "=" not in v and v in GH_VALUE_FLAGS and v != "-e":
-            # `-e` is `--editor` (no value) in these subcommands, `--env` elsewhere
+        elif (v.startswith("-") and "=" not in v and v in GH_VALUE_FLAGS
+              and v not in GH_SWITCHES.get(pair, ())):
             out += cmd[i:i + 2]  # another flag's value is not a flag
             i += 2
             continue

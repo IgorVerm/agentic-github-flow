@@ -488,6 +488,13 @@ def run_all(tmp):
         ("gh issue comment 5 --body 'a `x`' && gh pr view 5 --jq '`'",
          "    gh pr view 5 --jq '`'   [a backtick keeps it in the sandbox]\n"),
         ("gh issue create -e --body 'a `x`'", '    gh issue create -e --body-file "<file>"\n'),
+        # a short switch of the subcommand (gh 2.101.0 --help) that takes a value elsewhere
+        ('gh pr review 5 -r -b "needs \\`x\\`"', '    gh pr review 5 -r --body-file "<file>"\n'),
+        ("gh pr review 5 -a -b 'see `x`'", '    gh pr review 5 -a --body-file "<file>"\n'),
+        ("gh pr merge 5 -s -b 'see `x`'", '    gh pr merge 5 -s --body-file "<file>"\n'),
+        ("gh issue comment 5 -w -b 'see `x`'", '    gh issue comment 5 -w --body-file "<file>"\n'),
+        ("gh pr merge 5 -m -b 'see `x`'", '    gh pr merge 5 -m --body-file "<file>"\n'),
+        ("gh release create v1 -p -t 'a `b`'", '    gh release create v1 -p -t "a b"\n'),
         # too long to parse, and holding the start of an entry with a middle `*` (re-review)
         ('bash "%s/proj/../evil/tools/remote/run.sh" ' % root + 'a' * 32000,
          'longer than 32000 characters'),

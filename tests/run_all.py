@@ -36,7 +36,7 @@ TESTS = ['skills_format.py', 'repo_checks.py', 'claude_permissions.py', 'git_gua
          'merge_landing.py', 'merge_guard.py', 'archive_guard.py', 'landing.py', 'promote_main.py',
          'merge_pr.py', 'review_verdict.py', 'pre_push_checks.py', 'push_branch.py',
          'codex_worker.py', 'codex_tools.py', 'maint_tools.py', 'remove_reaching_rules.py',
-         'plugin_validate.py', 'verify.py', 'run_all_changed.py']
+         'plugin_validate.py', 'verify.py', 'verify_report.py', 'run_all_changed.py']
 MAP = 'tests/check_triggers.json'
 SELECTION = ('tests/run_all.py', MAP)  # a change to either runs everything
 EVERY = '*'

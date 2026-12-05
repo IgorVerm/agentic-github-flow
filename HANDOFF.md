@@ -81,13 +81,23 @@ Checked on 2026-11-29.
   the landing comment it is given with `--body-file` in local-main mode (#187); `observe` prints
   `OBSERVED, not refused`, `enforce` refuses the unasked push, the automatic merge and the
   landing on local main.
+  The report (#159, a small first version): `plugins/core/scripts/verify_report.py --since
+  <date|commit>`, run on demand outside the sandbox, prints Markdown over the period asked:
+  merged changes reverted, findings rounds per merged pull request, the `Verified:` kinds and
+  disputes, and `fast` and `full` seconds from this machine's record. The control set,
+  `Missed by:` lines and misses per stage come when #162 needs them.
   `merge_pr.py` guards `## Verification` in two halves: the list of critical systems merges
   alone as an audit change, every other line on the maintainer's word. It holds removed checks
   by the row `removed checks` (`maintainer`, or `reviewer` with a critical or unknown trigger
   held) and the merge after a third findings round (#157). This repository's own section,
   §Verification below (#158): `fast` selects the test files by `tests/check_triggers.json`, the
   map `merge_pr.py` reads for removed checks as well; `critical paths` holds the proposal's first
-  guess until the audit change replaces it.
+  guess until the audit change replaces it. Here the gate is `observe` (#199; the ruling in
+  `DESIGN_DECISIONS.md`): the observe period starts with the merge on `main` that set the row, the
+  first line of
+  ``git log --first-parent --reverse --format=%H -S'| `verification gate` | `observe` |' main -- HANDOFF.md``,
+  and the report of #159 reads the first 20 landings after it, before #162 chooses the gates to
+  enforce.
 - Efficient design (#37): the core skill `efficient-design` is a checklist at design and review
   (work per frame, request or job run grows with what changed, not with all data), and the core
   rule *Work grows with what changed* has the author write an `Efficient design:` line in the
@@ -167,7 +177,7 @@ Checked on 2026-11-29.
 | `drive` | `none`: the tests already run the real hooks, installer and scripts |
 | `check paths` | `tests/**` |
 | `critical paths` | `plugins/guards/*`, `plugins/core/scripts/merge_pr.py`, `plugins/core/scripts/push_branch.py`, `plugins/core/scripts/push_paths.py`, `plugins/core/scripts/landing.py`, `plugins/core/scripts/review_verdict.py`, `templates/pre-push`, `tools/installer.py`, `install.sh`, `install.ps1`, `rules/*`, `plugins/*/.claude-plugin/*`, `plugins/*/.codex-plugin/*`, `.claude-plugin/marketplace.json`, `plugins/*/skills/*`, `plugins/security/scripts/scan_secrets.py`, `plugins/core/scripts/verified_line.py`, `plugins/core/scripts/remove_merged_worktree.py`, `plugins/*/scripts/work_proof.py`, `plugins/core/scripts/delete_merged_branch.py`, `plugins/core/scripts/merge_landing.py`, `plugins/core/scripts/promote_main.py`, `plugins/core/scripts/clone_dedupe_worktree.py`, `plugins/issue-chats/scripts/archive_guard.py`, `plugins/issue-chats/scripts/chat_archivable.py`, `plugins/issue-chats/scripts/run-guard.sh`, `plugins/issue-chats/scripts/landing.py`, `plugins/issue-chats/hooks/hooks.json`, `plugins/issue-chats/scripts/start_issue_chat.py`, `plugins/codex/scripts/*`, `plugins/security/scripts/audit_dependencies.py`, `templates/gitignore-secrets`, `plugins/security/scripts/gitignore-secrets`, `.agents/plugins/marketplace.json`, `.github/workflows/*`, `tests/run_all.py`, `tests/repo_checks.py`, `.gitattributes`, `plugins/core/scripts/verify.py`, `tests/check_triggers.json`, `plugins/core/scripts/new_worktree.py`, `plugins/issue-chats/scripts/overview_state.py`, `plugins/issue-chats/scripts/handover_note.py`, `tools/remove_reaching_rules.py`, `tools/sync_copies.py`, `docs/install.md` |
-| `verification gate` | `off` |
+| `verification gate` | `observe` |
 | `removed checks` | `maintainer` |
 | `check triggers` | `tests/check_triggers.json` |
 
@@ -228,7 +238,7 @@ Checked on 2026-11-29.
 | the documents for users | `README.md` (the entry), `docs/guide.md` (for colleagues: what it does, what to ask for), `docs/install.md` (for the installing agent) |
 | the guards | `plugins/guards/scripts/*.py` headers, `plugins/guards/policy/*.rules`, `tests/git_guard.py`, `tests/claude_git_rules.py` (the Claude permission rules and the git guard's `--claude` mode together, against the rules before #33), `tests/delete_guard.py` (cases in `tests/delete_guard_cases.py`; `tests/delete_guard_differential.py` checks it never asks less than before issue 4), `tests/personal_data_guard.py`, `tests/sandbox_network_guard.py` (with `--guards sandbox` in `tools/installer.py`), `tests/merge_guard.py`, `tests/claude_permissions.py`, `tests/codex_policy.py` (part 3: the opt-in `gcloud.rules`) |
 | automatic merging and the unasked push | `plugins/core/scripts/merge_pr.py`, `push_branch.py` and `review_verdict.py` headers, `plugins/core/skills/ship-change/SKILL.md` steps 6 to 8, `plugins/core/skills/review-change/SKILL.md`, `DESIGN_DECISIONS.md`, `tests/merge_pr.py`, `tests/push_branch.py`, `tests/review_verdict.py` |
-| verification | §Verification above, `tests/run_all.py` header and `tests/check_triggers.json` (the selection of `fast`), `plugins/core/skills/verify/` (`SKILL.md`, `writing-the-section.md`), `plugins/core/scripts/verify.py` and `verified_line.py` headers, `plugins/core/skills/review-change/verified-line.md`, `tests/verify.py`, `tests/review_verdict.py` (the `Verified:` line's cases), `docs/proposals/verification-gate.md` |
+| verification | §Verification above, `tests/run_all.py` header and `tests/check_triggers.json` (the selection of `fast`), `plugins/core/skills/verify/` (`SKILL.md`, `writing-the-section.md`), `plugins/core/scripts/verify.py`, `verified_line.py` and `verify_report.py` headers, `plugins/core/skills/review-change/verified-line.md`, `tests/verify.py`, `tests/verify_report.py`, `tests/review_verdict.py` (the `Verified:` line's cases), `docs/proposals/verification-gate.md` |
 | landing modes | `plugins/core/scripts/landing.py` and `promote_main.py` headers, `plugins/core/skills/ship-change/` (`SKILL.md`, `local-main.md`), `tests/landing.py`, `tests/promote_main.py` |
 | worktrees and cleanup | `plugins/core/scripts/*.py` headers, `plugins/core/skills/cleanup-merged/SKILL.md`, `tests/worktree_tools.py`, `tests/new_worktree.py` |
 | merging the landing branch in the sandbox | `plugins/core/scripts/merge_landing.py` header, `frozen_unexplained` in `plugins/core/scripts/work_proof.py`, `plugins/core/skills/ship-change/SKILL.md` step 2, `DESIGN_DECISIONS.md`, `tests/merge_landing.py`, `plugins/guards/scripts/pre_tool_merge_guard.py` header, `tests/merge_guard.py` |

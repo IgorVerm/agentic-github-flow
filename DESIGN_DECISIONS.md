@@ -54,6 +54,16 @@ why a call stays inside), `method.md` §8,
 paths exist).
 **Detail:** issue #195, the ruling issuecomment-7280542943.
 
+## The verification gate here: observe, 2026-11-30
+
+**Decision (the maintainer),** on #199: "zet observe aan". The row `verification gate` of
+`HANDOFF.md` §Verification goes from `off` to `observe`, stage 3 of the proposal's Part D: a
+landing without a valid `Verified:` line is reported as `OBSERVED, not refused`, and nothing is
+refused for it. The observe period starts with the merge on `main` that set the row (§State
+names the command that finds it); the report of #159 reads the first 20 landings after it,
+before #162 chooses the gates to enforce. **Binds:** `HANDOFF.md` §Verification.
+**Detail:** issue #199.
+
 ## Ruleset on main, 2026-11-30
 
 **Decision (the maintainer),** on #46: "pas die docs aan ivm merge pull". The ruleset he set up
@@ -132,7 +142,8 @@ the map `merge_pr.py` also reads for removed checks (one owner for both); `skill
 runs everything. `full` is `python3 tests/run_all.py`, in CI on three systems. `removed checks`
 stays `maintainer` until the first pruning pass (#161) has merged. `critical paths` holds the
 proposal's first guess (§C.3) until the audit change replaces it; the audit change gets an issue
-of its own. `verification gate` stays `off` for now. His answers on #158, 2026-11-29: "1 off 2
+of its own. `verification gate` stays `off` for now (`observe` since 2026-11-30: *The
+verification gate here: observe, 2026-11-30*). His answers on #158, 2026-11-29: "1 off 2
 nieuwe issue 3 2 weken revieuw test repo pax_deorum".
 **Rejected:** a number of tests or of seconds as a gate (first and second rounds); keeping a
 check for having caught something (third round). **Binds:** `HANDOFF.md` §Verification,

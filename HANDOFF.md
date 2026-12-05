@@ -87,7 +87,12 @@ Checked on 2026-11-29.
   held) and the merge after a third findings round (#157). This repository's own section,
   §Verification below (#158): `fast` selects the test files by `tests/check_triggers.json`, the
   map `merge_pr.py` reads for removed checks as well; `critical paths` holds the proposal's first
-  guess until the audit change replaces it.
+  guess until the audit change replaces it. Here the gate is `observe` (#199; the ruling in
+  `DESIGN_DECISIONS.md`): the observe period starts with the merge on `main` that set the row, the
+  first line of
+  ``git log --first-parent --reverse --format=%H -S'| `verification gate` | `observe` |' main -- HANDOFF.md``,
+  and the report of #159 reads the first 20 landings after it, before #162 chooses the gates to
+  enforce.
 - Efficient design (#37): the core skill `efficient-design` is a checklist at design and review
   (work per frame, request or job run grows with what changed, not with all data), and the core
   rule *Work grows with what changed* has the author write an `Efficient design:` line in the
@@ -167,7 +172,7 @@ Checked on 2026-11-29.
 | `drive` | `none`: the tests already run the real hooks, installer and scripts |
 | `check paths` | `tests/**` |
 | `critical paths` | `plugins/guards/*`, `plugins/core/scripts/merge_pr.py`, `plugins/core/scripts/push_branch.py`, `plugins/core/scripts/push_paths.py`, `plugins/core/scripts/landing.py`, `plugins/core/scripts/review_verdict.py`, `templates/pre-push`, `tools/installer.py`, `install.sh`, `install.ps1`, `rules/*`, `plugins/*/.claude-plugin/*`, `plugins/*/.codex-plugin/*`, `.claude-plugin/marketplace.json`, `plugins/*/skills/*`, `plugins/security/scripts/scan_secrets.py`, `plugins/core/scripts/verified_line.py`, `plugins/core/scripts/remove_merged_worktree.py`, `plugins/*/scripts/work_proof.py`, `plugins/core/scripts/delete_merged_branch.py`, `plugins/core/scripts/merge_landing.py`, `plugins/core/scripts/promote_main.py`, `plugins/core/scripts/clone_dedupe_worktree.py`, `plugins/issue-chats/scripts/archive_guard.py`, `plugins/issue-chats/scripts/chat_archivable.py`, `plugins/issue-chats/scripts/run-guard.sh`, `plugins/issue-chats/scripts/landing.py`, `plugins/issue-chats/hooks/hooks.json`, `plugins/issue-chats/scripts/start_issue_chat.py`, `plugins/codex/scripts/*`, `plugins/security/scripts/audit_dependencies.py`, `templates/gitignore-secrets`, `plugins/security/scripts/gitignore-secrets`, `.agents/plugins/marketplace.json`, `.github/workflows/*`, `tests/run_all.py`, `tests/repo_checks.py`, `.gitattributes`, `plugins/core/scripts/verify.py`, `tests/check_triggers.json`, `plugins/core/scripts/new_worktree.py`, `plugins/issue-chats/scripts/overview_state.py`, `plugins/issue-chats/scripts/handover_note.py`, `tools/remove_reaching_rules.py`, `tools/sync_copies.py`, `docs/install.md` |
-| `verification gate` | `off` |
+| `verification gate` | `observe` |
 | `removed checks` | `maintainer` |
 | `check triggers` | `tests/check_triggers.json` |
 

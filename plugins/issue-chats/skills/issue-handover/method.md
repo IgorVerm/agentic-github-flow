@@ -32,8 +32,9 @@ sidebar only after the merge and its cleanup.
 **In local-main mode** (the core plugin's `landing.py` decides per repository, `ship-change`
 step 1): a chat's task ends when its work has *landed* on the local landing branch (the
 `ship-change` skill's `local-main.md`, §1, or §2 where an agent that did not write it reviews and
-lands it). The chat records the landing, hands over and archives itself in that same turn: its
-commits are on local main, where the primary checkout keeps them, so the archive loses nothing.
+lands it). Whoever lands posts the landing comment, once; the chat hands over and archives
+itself in that same turn: its commits are on local main, where the primary checkout keeps
+them, so the archive loses nothing.
 The push of the landing branch stays the user's word, given in any chat (`local-main.md` §5);
 its cleanup closes the landed issues.
 
@@ -206,7 +207,8 @@ Each issue chat runs this:
    grant for the push the chat pushed and opened the pull request before the pick (the comment
    then opens `pull request opened: #<n>`): it tells the user and goes on with item 4 in the
    same turn. In local-main
-   mode the comment opens `landed on local <branch> at <commit>`, the chat tells the user what
+   mode the comment opens `landed on local <branch> at <commit>`, posted once by whoever lands,
+   and the chat tells the user what
    landed in place of asking for a push, ends its own live work and archives itself (item 4
    does not apply).
 4. **Push, see it through, and leave:** when the user says yes, in a later turn, or right

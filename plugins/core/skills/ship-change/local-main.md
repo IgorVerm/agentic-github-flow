@@ -76,7 +76,7 @@ The issue stays open, assigned to you, until the push.
    as in §1: a moved landing branch is merged into the integration branch and checked per §3.
 4. **It records** on the issue with `gh issue comment <n> --body-file <file>`, the file the
    gate read: §1's landing comment, signed by the reviewer, with the landing branch's commit
-   before, S, which commit each check covered, the `Efficient design:` line as checked, and
+   before, S, which commit each check covered, the efficient design result as checked, and
    the landing's one `Verified:` line, written by the reviewer from the author's evidence and
    what it ran itself. The author posts no second landing comment.
 

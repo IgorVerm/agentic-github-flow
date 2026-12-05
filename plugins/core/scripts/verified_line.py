@@ -4,9 +4,11 @@
 Usage: python3 verified_line.py check --body-file <file|->
        python3 verified_line.py check --pr <n> [-C <checkout>] [-R <owner>/<repo>]
 
-The author writes the line in the pull request body, or in the landing comment in local-main
-mode (the ship-change skill's step 4; the verify skill says which evidence to choose); the
-reviewer checks it (the review-change skill's step 4). One line per landing, never per commit:
+Whoever lands writes the line: the author in the pull request body (the ship-change skill's
+step 4), in local-main mode the lander in the landing comment (local-main.md §1; on the
+independent route the reviewer, from the author's evidence); the verify skill says which
+evidence to choose, and the review-change skill's step 4 checks it. One line per landing,
+never per commit:
 
   Verified: <kind>: <evidence>[; <kind>: <evidence>]...
 

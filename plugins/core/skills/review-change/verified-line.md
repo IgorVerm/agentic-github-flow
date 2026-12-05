@@ -4,9 +4,9 @@ Read with [SKILL.md](SKILL.md), step 4; `<plugin>`, `<n>` and `<sha>` are as def
 line's format belongs to `verified_line.py`, the kinds of evidence and the admission test to the
 `verify` skill. This file says how a reviewer checks the line.
 
-1. **It parses.** Run `python3 <plugin>/scripts/verified_line.py check --pr <n>`, which reads
-   the pull request body itself. If the body has no line, or the line fails the check, that is a
-   finding. In local-main mode, where you land S, the author hands over evidence and no line:
+1. **It parses.** With a pull request, run
+   `python3 <plugin>/scripts/verified_line.py check --pr <n>`, which reads the pull request body
+   itself. If the body has no line, or the line fails the check, that is a finding. In local-main mode, where you land S, the author hands over evidence and no line:
    you write the landing's one line into the landing comment (the `ship-change` skill's
    `local-main.md` §2 steps 3 and 4) from that evidence, checked as 2 to 4 say, and run
    `check --body-file <file>` on that comment's file before it lands.

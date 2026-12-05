@@ -9,7 +9,9 @@ reverted on its own branch (never landed: not counted), a merge that reverts a l
 merged pull requests with bodies, review verdicts and a disputed line, and logs its arguments;
 verify.py's record is written by hand in the git common directory. The report counts the revert,
 the findings rounds and approvals per pull request, the `Verified:` kinds, and the fast and full
-seconds of the period only, with --since as a date or as a commit (a commit a merge brought in
+seconds of the period only; for a repository that lands on local main, the stub's closed issues
+with landing comments (the newest is the landing, the older form counted as not parsing, the
+landing comment no findings round) give the same counts without a pull request; with --since as a date or as a commit (a commit a merge brought in
 stands for that merge); it asks gh only for the period, and refuses what it cannot read. No
 network.
 """
@@ -29,11 +31,16 @@ LATE = '2026-02-01T10:00:00Z'
 STUB = r'''import json, os, sys
 with open(os.environ['STUB_LOG'], 'a', encoding='utf-8') as f:
     f.write(json.dumps(sys.argv[1:]) + '\n')
-if os.environ.get('STUB_FAIL'):
-    sys.stderr.write(os.environ['STUB_FAIL'] + '\n')
+fail = os.environ.get('STUB_FAIL_' + sys.argv[1].upper()) or os.environ.get('STUB_FAIL')
+if fail:
+    sys.stderr.write(fail + '\n')
     sys.exit(1)
-with open(os.environ['STUB_PRS'], 'rb') as f:
-    sys.stdout.buffer.write(f.read())
+answer = os.environ.get('STUB_' + {'pr': 'PRS', 'issue': 'ISSUES'}[sys.argv[1]])
+if answer:
+    with open(answer, 'rb') as f:
+        sys.stdout.buffer.write(f.read())
+else:
+    sys.stdout.write('[]')
 '''
 
 
@@ -134,17 +141,23 @@ class Report(unittest.TestCase):
         self.git(self.repo, 'merge', '-q', '--no-ff', '-m', message, branch, env=LATE)
         return self.git(self.repo, 'rev-parse', 'HEAD')
 
-    def run_report(self, *args, fail=None):
+    def run_report(self, *args, fail=None, issues=None, prs=True, fail_issues=None):
         env = dict(self.env, AGENTIC_GITHUB_FLOW_GH=json.dumps([sys.executable, self.stub]),
-                   STUB_PRS=self.prs, STUB_LOG=self.log)
+                   STUB_LOG=self.log)
+        if prs:
+            env['STUB_PRS'] = self.prs
+        if issues:
+            env['STUB_ISSUES'] = issues
         if fail:
             env['STUB_FAIL'] = fail
+        if fail_issues:
+            env['STUB_FAIL_ISSUE'] = fail_issues
         return subprocess.run([sys.executable, TOOL, '-C', self.repo, '-R', 'o/r', *args],
                               capture_output=True, text=True, encoding='utf-8', env=env)
 
-    def gh_calls(self):
+    def gh_calls(self, what='pr'):
         with open(self.log, encoding='utf-8') as f:
-            return [json.loads(line) for line in f]
+            return [c for c in map(json.loads, f) if c[0] == what]
 
     def check_period(self, out):
         """What both forms of --since report for the same landings."""
@@ -156,9 +169,9 @@ class Report(unittest.TestCase):
         self.assertIn('| #4 | 0 | 0 | does not parse |  |', out)
         self.assertNotIn('| #5 |', out)
         for kind, n in (('goal', 1), ('tests', 1), ('none', 1), ('standing-check', 0)):
-            self.assertIn(f'| `{kind}` | {n} |', out)
-        self.assertIn('| does not parse | 1 |', out)
-        self.assertIn('| disputed by the reviewer | 1 |', out)
+            self.assertIn(f'| `{kind}` | {n} | 0 |', out)
+        self.assertIn('| does not parse | 1 | 0 |', out)
+        self.assertIn('| disputed by the reviewer | 1 | 0 |', out)
         # the record from the period's start on: 2026-02-01 and later
         self.assertIn('| `fast` | 2 | 1 | 15.0 | 20.0 | 30.0 |', out)
         self.assertIn('| `full` | 1 | 0 | 100.0 | 100.0 | 100.0 |', out)
@@ -171,9 +184,9 @@ class Report(unittest.TestCase):
         out = r.stdout
         self.check_period(out)
         self.assertIn('# How the checks performed: o/r, since 2026-01-15', out)
-        self.assertIn(': 8 commits, 4 pull requests merged.', out)
+        self.assertIn(': 8 commits, 4 pull requests merged, 0 landings on local main', out)
         self.assertIn('| #3 | 0 | 0 | no line |  |', out)
-        self.assertIn('| no line | 1 |', out)
+        self.assertIn('| no line | 1 | 0 |', out)
         self.assertIn('2 of 4 reviewed; 1 with at least one findings round, 0 with three or '
                       'more; 2 findings rounds in all.', out)
         call = self.gh_calls()[-1]
@@ -189,7 +202,7 @@ class Report(unittest.TestCase):
         self.assertIn(f'since commit {self.start[:9]}', out)
         self.assertNotIn('off the first-parent chain', out)
         # every commit after start; #5's merge commit is start itself
-        self.assertIn(': 8 commits, 4 pull requests merged.', out)
+        self.assertIn(': 8 commits, 4 pull requests merged, 0 landings on local main', out)
         self.assertIn('2 of 4 reviewed', out)
         self.assertIn('merged:>=2025-12-31', self.gh_calls()[-1])
 
@@ -202,7 +215,7 @@ class Report(unittest.TestCase):
         self.assertIn(f'since commit {self.m1[:9]}', out)
         self.assertIn(f'--since {self.a} is off the first-parent chain of origin/main: the '
                       f'period starts at {self.m1[:9]}, the commit that brought it in.', out)
-        self.assertIn(': 6 commits, 2 pull requests merged.', out)
+        self.assertIn(': 6 commits, 2 pull requests merged, 0 landings on local main', out)
         self.assertIn('| #2 |', out)
         self.assertIn('| #4 |', out)
         self.assertNotIn('| #1 |', out)
@@ -213,18 +226,18 @@ class Report(unittest.TestCase):
         self.assertIn(f'since commit {self.m2[:9]}', r.stdout)
         self.assertIn(f'--since {self.b} is off the first-parent chain of origin/main: the '
                       f'period starts at {self.m2[:9]}, the commit that brought it in.', r.stdout)
-        self.assertIn(': 3 commits, 0 pull requests merged.', r.stdout)
+        self.assertIn(': 3 commits, 0 pull requests merged, 0 landings on local main', r.stdout)
 
     def test_a_short_period(self):
         # after m2: the revert of a lands with m3 (a was on main before it): counted
         r = self.run_report('--since', self.m2)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn(': 3 commits, 0 pull requests merged.', r.stdout)
+        self.assertIn(': 3 commits, 0 pull requests merged, 0 landings on local main', r.stdout)
         self.assertIn('1 reverted.', r.stdout)
         self.assertIn('0 of 0 reviewed', r.stdout)
         r = self.run_report('--since', self.m3)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn(': 1 commits, 0 pull requests merged.', r.stdout)
+        self.assertIn(': 1 commits, 0 pull requests merged, 0 landings on local main', r.stdout)
         self.assertIn('0 reverted.', r.stdout)
 
     def test_reverts_that_never_landed_are_not_counted(self):
@@ -233,6 +246,80 @@ class Report(unittest.TestCase):
         self.assertNotIn(f'reverts {self.b[:9]}', out)
         self.assertNotIn(f'{self.squash[:9]} reverts', out)
         self.assertNotIn(f'{self.on_branch[:9]} reverts', out)
+
+    def landing_issues(self):
+        """Closed issues of a repository that lands on local main: no pull requests."""
+        sha = self.m3
+        landed = f'{ROBOT} Claude (reviewer): Landed on local main at {sha[:9]}: the change; ' \
+                 'checks: fast passed; overlap: none; efficient design: holds'
+        issues = [
+            {'number': 10, 'closedAt': LATE, 'comments': [
+                comment('author', f'{ROBOT} Claude (implementer): handed over at {sha}'),
+                comment('reviewer', f'{ROBOT} Claude (review): Findings at {sha}\n\n'
+                                    '1. Verified line disputed: the evidence is another check.\n'),
+                comment('reviewer', f'{ROBOT} Claude (review): Findings at {sha}\n\n1. a bug\n'),
+                comment('reviewer', landed + '\n\nVerified: goal: https://github.com/example/'
+                                    'repo/issues/10#issuecomment-1; tests: fast passed\n')]},
+            {'number': 11, 'closedAt': LATE, 'comments': [
+                comment('author', landed + '\n\nVerified: none: an earlier landing\n'),
+                comment('author', f'{ROBOT} Claude (review): Approved {sha}\n'),
+                comment('author', landed + '\n\nVerified: run: the tool was run\n')]},
+            # the older form: the line as a bold bullet, which verified_line.py does not read
+            {'number': 12, 'closedAt': LATE, 'comments': [
+                comment('author', landed.replace('(reviewer)', '(implementer)')
+                        + '\n- **Verified:** tests: fast passed\n')]},
+            {'number': 13, 'closedAt': LATE, 'comments': [comment('author', landed + '\n')]},
+            # closed without a landing comment: the words alone, unsigned, do not make one
+            {'number': 14, 'closedAt': LATE, 'comments': [
+                comment('someone', 'Landed on local main at abc, Verified: tests: x')]},
+            {'number': 15, 'closedAt': '2026-01-02T10:00:00Z', 'comments': [
+                comment('author', landed + '\n\nVerified: seen: before the period\n')]},
+        ]
+        path = os.path.join(self.tmp, 'issues.json')
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(issues, f, ensure_ascii=False)
+        return path
+
+    def test_landings_on_local_main_without_pull_requests(self):
+        r = self.run_report('--since', '2026-01-15', prs=False, issues=self.landing_issues())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn(': 8 commits, 0 pull requests merged, 4 landings on local main (issues '
+                      'closed with a landing comment); 1 issues closed without one.', out)
+        local = out.split('## Findings rounds per landing on local main', 1)[1]
+        # #10: two findings comments before the landing; the landing comment, signed by the
+        # reviewer, is no findings round
+        self.assertIn('2 of 4 reviewed; 1 with at least one findings round, 0 with three or '
+                      'more; 2 findings rounds in all.', local)
+        self.assertIn('| #10 | 2 | 0 | goal, tests | yes |', local)
+        # #11: the newest landing comment is the landing
+        self.assertIn('| #11 | 0 | 1 | run |  |', local)
+        self.assertIn('| #12 | 0 | 0 | does not parse |  |', local)
+        self.assertIn('| #13 | 0 | 0 | no line |  |', local)
+        self.assertNotIn('| #14 |', out)
+        self.assertNotIn('| #15 |', out)
+        for kind, n in (('goal', 1), ('tests', 1), ('run', 1), ('none', 0), ('seen', 0)):
+            self.assertIn(f'| `{kind}` | 0 | {n} |', out)
+        self.assertIn('| no line | 0 | 1 |', out)
+        self.assertIn('| does not parse | 0 | 1 |', out)
+        self.assertIn('| disputed by the reviewer | 0 | 1 |', out)
+        call = self.gh_calls('issue')[-1]
+        self.assertEqual(call[:2], ['issue', 'list'])
+        self.assertIn('closed:>=2026-01-14', call)
+        self.assertEqual(call[call.index('--state') + 1], 'closed')
+        self.assertEqual(call[call.index('-R') + 1], 'o/r')
+
+    def test_old_form_in_a_body_does_not_parse(self):
+        # what tells the older form from a missing line: `Verified` and a colon opening a line
+        # after a bullet, quote or emphasis; a line that only mentions the word stays missing
+        sys.path.insert(0, os.path.join(ROOT, 'plugins', 'core', 'scripts'))
+        from verify_report import kinds_of
+        for body in ('- **Verified:** tests: x', '* Verified: tests: x', '**Verified**: run: y',
+                     '> Verified: none: z', '  Verified: tests: indented'):
+            self.assertEqual(kinds_of(body), (None, 'does not parse'), body)
+        for body in ('', 'nothing verified here', 'The check was Verified: later.'):
+            self.assertEqual(kinds_of(body), (None, 'no line'), body)
+        self.assertEqual(kinds_of('Verified: tests: x'), (['tests'], ''))
 
     def test_refused(self):
         side = self.git(self.repo, 'rev-parse', 'one')
@@ -253,6 +340,10 @@ class Report(unittest.TestCase):
         r = self.run_report('--since', '2026-01-15', fail='HTTP 404: Not Found')
         self.assertEqual(r.returncode, 2)
         self.assertIn('cannot list merged pull requests: gh: HTTP 404', r.stderr)
+        r = self.run_report('--since', '2026-01-15', fail_issues='HTTP 502: Bad Gateway')
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.stdout, '')
+        self.assertIn('cannot list closed issues: gh: HTTP 502', r.stderr)
 
 
 if __name__ == '__main__':

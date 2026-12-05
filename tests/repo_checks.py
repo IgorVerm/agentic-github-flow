@@ -204,6 +204,14 @@ for rel in ['README.md'] + sorted(f for f in files if f.startswith('docs/') and 
                 fail('%s:%d: %s %s names what the installer does not know (choose from %s)'
                      % (rel, number, option, value, ', '.join(sorted(known[option]))))
 
+# installed script paths in the user documents name scripts that exist: a renamed script would
+# leave its sandbox.excludedCommands entry matching nothing, and the call sandboxed (#195)
+for rel in ['README.md'] + sorted(f for f in files if f.startswith('docs/') and f.endswith('.md')):
+    for number, line in enumerate(read(rel).splitlines(), 1):
+        for path in re.findall(r'~/\.agentic-github-flow/(plugins/[\w-]+/scripts/[\w.-]+)', line):
+            if path not in files:
+                fail('%s:%d: names ~/.agentic-github-flow/%s, which does not exist' % (rel, number, path))
+
 # copies: the list and the comparison are tools/sync_copies.py's
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import sync_copies  # noqa: E402

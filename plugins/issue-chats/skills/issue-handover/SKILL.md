@@ -86,7 +86,7 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    adapter has the author start that integrator itself, the author ends its turn or hands over
    only after its receipt, and the integrator posts the landing comment), then the signed
    comment opens with
-   `landed on local <landing branch> at <commit>` and the fields of `local-main.md` §1, posted
+   `Landed on local <landing branch> at <commit>` and the fields of `local-main.md` §1, posted
    once, by whoever lands;
    the issue stays open and assigned until the push's cleanup closes it. Landing refused: stop
    and report, no hand-over. A correction to an earlier comment is a new comment, never an

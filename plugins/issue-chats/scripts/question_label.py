@@ -258,7 +258,8 @@ def on_ask(data: dict) -> int:
         print(f"question label: this question makes the chat for issue #{issue} wait on the user, "
               f"but #{issue} does not carry `{label}`, so nobody looking at the issues can see "
               f"that. Put the question on the issue first, signed, and add the label in the same "
-              f"step:\n  gh issue comment {issue} --body '<signature> <the question>' && "
+              f"step, the question written to a file outside the repository (a backtick in "
+              f"--body keeps gh in the sandbox):\n  gh issue comment {issue} --body-file <file> && "
               f"gh issue edit {issue} --add-label {shlex.quote(label)}\n(once per repository, if "
               f"the label is missing: gh label create {shlex.quote(label)}). Then ask again. "
               f"The rule: issue-handover method.md §4, Questions for the user.", file=sys.stderr)

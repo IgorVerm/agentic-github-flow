@@ -545,9 +545,15 @@ every repository that uses issue chats (`DESIGN_DECISIONS.md`, 2026-11-27, #168)
   `merge_landing.py` (`ship-change` step 2). On the primary checkout it runs only what must
   run there: the worktree tool and `remove_merged_worktree.py` (`cleanup-merged`), each as the
   bare call `python3 <core plugin>/scripts/<script> -C <primary checkout> …`, never after a
-  `cd`: a call that starts with `cd` matches no `sandbox.excludedCommands` entry and stays in
-  the sandbox, where `.git/worktrees` of every other worktree is read-only, so a worktree
-  cannot be made there and a removal stops halfway (#193).
+  `cd`, which keeps the call in the sandbox: a worktree cannot be made there and a removal
+  stops halfway (#193).
+- **Every script at the installed path, never the sandbox switched off:** it runs each script
+  at `<plugin>` as the skills define it (the installed clone), never a copy in its own worktree
+  or another checkout, also in agentic-github-flow's own repository, and writes every comment
+  through `--body-file`. Only then does a call match the user's `sandbox.excludedCommands`
+  entries; why a call stays inside and the entries: `docs/install.md`, *Routine commands under
+  the sandbox* (#195). A call that fails inside for want of an entry is reported to the user
+  with the missing entry, not retried with the sandbox off.
 - **Only state and claims on the standing issue:** a question, an answer or a finding goes on
   its owning issue (§5), so every hand-over's state comment stays among the newest 100 that
   `overview_state.py` reads. The question hook (`question_label.py`) exempts the issue with the

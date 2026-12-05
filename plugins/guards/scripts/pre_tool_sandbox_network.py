@@ -6,8 +6,11 @@ Claude Code runs a Bash call outside its sandbox only when every part of the cal
 entry of `sandbox.excludedCommands`. A call that starts with `cd` never matches. It stays in the
 sandbox, where gh, ssh and similar tools fail, and the agent retries it with
 `dangerouslyDisableSandbox`. In one measured setup a fifth of all Bash calls left the sandbox
-that way, most of them starting with `cd` (#20). What matches was measured on Claude Code
-2.1.317; re-measure on a new client:
+that way, most of them starting with `cd` (#20). Why that matters, how an agent writes a call
+that matches, and the entries the method needs: docs/install.md, *Routine commands under the
+sandbox* (#195). What matches was measured on Claude Code 2.1.317 (the backtick on
+2026-11-30); re-measure on a new client:
+- a backtick anywhere in the call, even inside single quotes, keeps it inside;
 - every unescaped `*` of an entry is "any characters", `/`, quotes and spaces included; a single
   trailing ` *` also matches no arguments; `X:*` is a prefix;
 - a quoted or backslash-escaped command name never matches, while quoted arguments do;

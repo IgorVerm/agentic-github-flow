@@ -6,8 +6,9 @@ Usage: python3 new_worktree.py [-C <primary checkout>] <task> [--branch <name>] 
 
 Run it from the primary checkout of a repository, or name that checkout with -C from anywhere
 else: a chat in a linked worktree (an issue chat, the overview chat) runs the bare call
-`python3 <this script> -C <primary> <task>`, which a `sandbox.excludedCommands` entry for the
-script matches, where `cd <primary> && …` never does (#193). It fetches origin (unless
+`python3 <this script> -C <primary> <task>`, never after a `cd` (why, and the
+`sandbox.excludedCommands` entry: docs/install.md, *Routine commands under the sandbox*;
+#193). It fetches origin (unless
 --no-fetch), then creates `../<repo>-worktrees/<task>` on a new branch (default
 `agent/<task>`) from <base> (default: the landing branch, the row `landing branch` of HANDOFF.md's `## Landing settings`
 (landing.py), else origin's default branch as fetched, else local main or master; in local-main

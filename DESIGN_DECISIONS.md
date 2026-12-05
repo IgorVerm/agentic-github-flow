@@ -33,6 +33,27 @@ script catches the pattern, or when the pattern no longer occurs. Its value is m
 `REVIEW.md`, `REVIEW_LIMIT` and `REVIEW_ITEMS` in `tests/skills_format.py`, `review-change`
 step 4. **Detail:** issue #160.
 
+## Routine commands under the sandbox: narrow exclusions, keys never opened, 2026-11-30
+
+**Decision (the maintainer),** on #195: "We moeten niet telkens de sandbox uitzetten. Dat is ook
+geen veilige werkwijze" (we must not keep switching the sandbox off; that is no safe way to work
+either), and on the boundary: "Een test of een script uit een repo kan je sleutels niet lezen.
+Die grens wil #195 zo houden: de sleutels nooit openzetten voor de sandbox, alleen smalle
+uitzonderingen per commando. akkoord" (a test or a repository's script cannot read your keys;
+#195 keeps that boundary: never open the keys to the sandbox, only narrow exceptions per
+command; agreed).
+**What:** no `allowRead` for `~/.ssh` or the gh configuration and no broad network or write
+grant to the sandbox. Each routine command of the method gets a `sandbox.excludedCommands`
+entry naming one fixed command at a path the sandbox cannot write (the installed clone), never a
+worktree path; the list is text for the user to apply, not an edit by an agent or the
+installer. Agents write the bare call (no `cd`, no `git -C` on a network command, no backtick:
+body text through `--body-file`) and run the scripts at the installed path.
+**Binds:** `docs/install.md` (*Routine commands under the sandbox*, the owner of the list and of
+why a call stays inside), `method.md` §8,
+`plugins/issue-chats/scripts/question_label.py` (its hint), `tests/repo_checks.py` (the listed
+paths exist).
+**Detail:** issue #195, the ruling issuecomment-7280542943.
+
 ## The verification gate here: observe, 2026-11-30
 
 **Decision (the maintainer),** on #199: "zet observe aan". The row `verification gate` of

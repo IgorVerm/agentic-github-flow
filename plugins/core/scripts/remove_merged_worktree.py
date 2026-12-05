@@ -8,9 +8,10 @@ Usage: python3 remove_merged_worktree.py [-C <primary checkout>] [--dry-run] [--
 Run it from the repository's primary checkout, outside the worktrees it removes, or name that
 checkout with -C, which refuses a linked worktree; a relative <worktree> is still read from the
 cwd. A chat in a linked worktree (an issue chat, the overview chat) runs the bare call
-`python3 <this script> -C <primary> …`, which a `sandbox.excludedCommands` entry for the script
-matches, where `cd <primary> && …` never does: inside the sandbox `git worktree remove` deletes
-the files and then cannot delete the worktree's link in `.git/worktrees` (#193). Raw
+`python3 <this script> -C <primary> …`, never after a `cd` (why, and the
+`sandbox.excludedCommands` entry: docs/install.md, *Routine commands under the sandbox*):
+inside the sandbox `git worktree remove` deletes the files and then cannot delete the
+worktree's link in `.git/worktrees` (#193). Raw
 `git worktree remove` deletes ignored files without asking, so the guards refuse it and this
 script is the agents' way to remove a worktree. "The default branch" below is the landing branch
 when HANDOFF.md's `## Landing settings` names one (landing.py): in local-main mode work is merged

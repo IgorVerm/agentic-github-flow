@@ -31,7 +31,7 @@ Protects: tests/repo_checks.py (loss), plugins/*/.claude-plugin/* (silent),
   `Protects:` and lists what the file's tests protect, as `<path> (<category>)` items separated
   by `, ` (continuation lines indented), or reads `Protects: none: <reason>` (#214). Each path
   matches an entry of HANDOFF.md's `critical paths` row (read as merge_pr.py reads it), names a
-  file of the repository unless it is a pattern, and carries the category of the entry's line
+  file of the repository (a pattern at least one), and carries the category of the entry's line
   under the table; the categories are writing-the-section.md's. The line and the test names
   together say what each test tests.
 The author's and the maintainer's names are assembled below, so this file does not count as a
@@ -237,18 +237,22 @@ sys.path.insert(0, os.path.join(ROOT, 'plugins', 'core', 'scripts'))
 import merge_pr  # noqa: E402  the reader of the `critical paths` row
 CATEGORIES = ('loss', 'stop', 'gate', 'daily', 'silent')  # writing-the-section.md owns them
 PROTECTS = re.compile(r'^Protects:[ \t]*(.*(?:\n[ \t]+\S.*)*)', re.M)
-PROTECTED = re.compile(r'`?([^\s`(),]+)`? \((\w+)\)')
+PROTECTED = re.compile(r'(`?)([^\s`(),]+)\1 \((\w+)\)')
 handoff = read('HANDOFF.md')
 critical = merge_pr.items(merge_pr.verification_cell(handoff, merge_pr.CRITICAL))
 listed = dict(re.findall(r'^- `([^`]+)`: (\w+):', merge_pr.section(handoff, 'Verification'), re.M))
 test_files = sorted(f for f in files if re.fullmatch(r'tests/[^/]+\.py', f))
 for rel in test_files:
-    found = PROTECTS.findall(ast.get_docstring(ast.parse(read(rel))) or '')
+    try:
+        found = PROTECTS.findall(ast.get_docstring(ast.parse(read(rel).lstrip('\ufeff'))) or '')
+    except SyntaxError as e:
+        fail('%s: its module docstring cannot be read: %s' % (rel, e))
+        continue
     value = ' '.join(found[0].split()) if len(found) == 1 else ''
     if not value:
         fail('%s: its module docstring needs one paragraph `Protects: <critical path> '
              '(<category>), ...` or `Protects: none: <reason>` (#214)' % rel)
-    elif value.startswith('none'):
+    elif re.match(r'none\b', value):
         if not re.match(r'none: \S', value):
             fail('%s: `Protects: none` needs its reason: `Protects: none: <reason>`' % rel)
     else:
@@ -257,13 +261,14 @@ for rel in test_files:
             if not m:
                 fail('%s: Protects: "%s" is not `<critical path> (<category>)`' % (rel, item))
                 continue
-            path, category = m.groups()
+            _, path, category = m.groups()
             patterns = [p for p in critical if merge_pr.matches(path, [p])]
             if not patterns:
                 fail('%s: Protects: %s matches no entry of HANDOFF.md\'s `critical paths` row'
                      % (rel, path))
-            elif not any(c in path for c in '*?[') and path not in files:
-                fail('%s: Protects: %s is no file of the repository' % (rel, path))
+            elif not (any(merge_pr.matches(f, [path]) for f in files)
+                      if any(c in path for c in '*?[') else path in files):
+                fail('%s: Protects: %s names no file of the repository' % (rel, path))
             else:
                 allowed = {c for p in patterns for c in ([listed[p]] if p in listed else CATEGORIES)}
                 if category not in allowed:

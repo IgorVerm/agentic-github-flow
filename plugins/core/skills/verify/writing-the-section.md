@@ -75,6 +75,7 @@ is advice.
 
 Then the first pruning pass applies the pruning rule (`SKILL.md`) to the checks that exist.
 
-Each test file names in its header the critical paths it protects with their categories, or
-`none` and why: its `Protects:` line; in this method's repository `tests/repo_checks.py` owns
-the format and fails a test file without it.
+Each test file names in its header what it protects, in one paragraph:
+`Protects: <critical path> (<category>), ...`, each path matching an entry of the list and
+carrying that entry's category, or `Protects: none: <reason>`. In this method's repository
+`tests/repo_checks.py` owns the format and fails a test file without it.

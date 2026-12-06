@@ -123,7 +123,9 @@ repository's before-period has none either, so seconds are reported, not judged)
   here; gate records in the game repository once they exist);
 - *survival:* still present after 30 days and not removed by a pruning pass;
 - *weak:* no assertion on the changed behaviour (classifier), or passes with the change reverted;
-- *flake rate:* failures in 5 reruns on the landing commit; *seconds per catch.*
+- *flake rate:* failures in 5 reruns on the landing commit;
+- *seconds per catch:* the seconds the period's added tests ran in the recorded runs, divided by
+  their later catches (*no catch* when there are none).
 A run that loads the Spark waits for the maintainer's word.
 
 **H4.** Per landing, on its changed lines: lint and static-analysis warnings added (clippy,
@@ -172,6 +174,18 @@ limit.
 All intervals are 90% bootstrap intervals over landings (10,000 resamples, a fixed seed in the
 script). Each verdict is computed per repository.
 
+Rules that hold for every hypothesis below:
+- **Order.** The rules are tried in this order and the first that holds gives the verdict:
+  *helps*, *hurts*, *no difference*, *too little data*. So where a band of *no difference* and a
+  threshold of *helps* or *hurts* overlap, *helps* or *hurts* wins.
+- **Too little data has a reason.** The report says which: *below the minimum* of §7, or
+  *inconclusive*, meaning the minimum was met and no other rule held.
+- **A before value of zero.** A ratio of rates (H2's escapes per landing) adds 0.5 to the event
+  count on both sides before dividing. A relative change or ratio of medians (H2's guardrails,
+  H4, H5) uses the means instead of the medians when the before median is 0, and the report says
+  so. A bootstrap resample whose denominator is still 0 counts as an unbounded change in the
+  direction of its numerator. A measure that is 0 on both sides is *not informative*.
+
 1. **H1:** difference *d* = share caught (after) − share caught (before). Helps: interval above
    0 and *d* ≥ +10 points. Hurts: interval below 0 and *d* ≤ −10 points. No difference: the
    whole interval within ±10 points. Otherwise too little data.
@@ -181,14 +195,17 @@ script). Each verdict is computed per repository.
    the median wall-clock per landing rises by more than 25%, H2 cannot be *helps*; it becomes *no
    difference* with the trade-off stated.
 3. **H3:** primary, the difference in mutation kill rate of a landing's own tests (after −
-   before): helps at ≥ +10 points with the interval above 0, hurts at ≤ −10 points with the
-   interval below 0, no difference within ±10 points. Secondary, with no verdict of its own: the
+   before), with the rule of H1: helps at ≥ +10 points with the interval above 0, hurts at
+   ≤ −10 points with the interval below 0, no difference when the whole interval lies within
+   ±10 points, otherwise too little data. Secondary, with no verdict of its own: the
    after-period's tests fail on base for the right reason in at least 70% and are weak in at most
    20% of cases; a miss is reported as *ceremony risk*.
 4. **H4:** each informative measure gets a relative change of the period medians with its
    interval and an equivalence band of ±20%. Helps: at least 3 measures better beyond the band
    (interval outside it) and none worse beyond it. Hurts: the mirror. No difference: every
-   measure's interval within the band. Otherwise too little data.
+   measure's interval within the band. Otherwise too little data. With fewer than 3
+   informative measures H4 can be only *no difference* or *too little data*, and the report
+   says so.
 5. **H5:** ratio of the median full cost per landed issue (after ÷ before). Helps: interval
    below 1 and ratio ≤ 0.85. Hurts: interval above 1 and ratio ≥ 1.15. No difference: the whole
    interval within [0.87, 1.15]. Otherwise too little data. Time gets the same rule, reported
@@ -199,13 +216,16 @@ script). Each verdict is computed per repository.
 
 **Comparable work.** Every measure is broken down by size (changed lines ≤ 50, 51–300, > 300)
 and by area (this repository: the plugin or `tests`/`tools`; game repository: the crate or
-tool folder). A *helps* or *hurts* verdict also requires that the direction holds in every cell
-with at least 10 landings per period; a difference seen in one cell only is reported as such and
-the verdict is *no difference*.
+tool folder). A *helps* or *hurts* verdict also requires that the point estimate lies on the
+same side of no change in every cell with at least 10 landings per period. If it does not, the
+verdict is *no difference*, and the report names the cells that went the other way. With no such
+cell the rule is not applied, and the report says so.
 
-**Placebo split.** The same analysis is run on a false split *L* days before the transition. If
-the placebo reaches the same verdict at a comparable size, the real verdict is *too little data*:
-the difference is not attributable to the method.
+**Placebo split.** The same analysis is run on the before-period alone, split in its middle:
+its first half against its second half, with the same rules. If the placebo gives *helps* or
+*hurts* in the same direction as the real verdict, the real verdict becomes *too little data*
+(*inconclusive*): the difference is not attributable to the method. If either half is below the
+minimum of §7, the placebo is *not possible*; the report says so beside the verdict, which stands.
 
 ### 6.7 Reporting: the numbers first, the verdict after
 

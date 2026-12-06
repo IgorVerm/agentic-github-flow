@@ -476,9 +476,9 @@ def run_all(tmp):
          '    gh issue create --title t --body-file "<file>" -l bug\n'),
         ("gh pr merge 5 --squash -b'a `x`'", '    gh pr merge 5 --squash --body-file "<file>"\n'),
         ("gh pr create --head agent/x --title 'Fix `x` now' --body-file b.md",
-         '    gh pr create --head agent/x --title "Fix x now" --body-file b.md\n'),
+         "    gh pr create --head agent/x --title 'Fix x now' --body-file b.md\n"),
         ("gh issue edit 5 -t 'a `b`' --body '`c`'",
-         '    gh issue edit 5 -t "a b" --body-file "<file>"\n'),
+         '    gh issue edit 5 -t \'a b\' --body-file "<file>"\n'),
         ("gh issue edit 5 -t 'a `b`'", 'has no file option'),
         ("cd %s && gh issue comment 5 --body 'a `x`'" % q,
          '    gh issue comment -R %s 5 --body-file "<file>"\n' % O),
@@ -494,18 +494,22 @@ def run_all(tmp):
         ("gh pr merge 5 -s -b 'see `x`'", '    gh pr merge 5 -s --body-file "<file>"\n'),
         ("gh issue comment 5 -w -b 'see `x`'", '    gh issue comment 5 -w --body-file "<file>"\n'),
         ("gh pr merge 5 -m -b 'see `x`'", '    gh pr merge 5 -m --body-file "<file>"\n'),
-        ("gh release create v1 -p -t 'a `b`'", '    gh release create v1 -p -t "a b"\n'),
+        ("gh release create v1 -p -t 'a `b`'", "    gh release create v1 -p -t 'a b'\n"),
         # grouped short flags (pflag): switches, then `-b`/`-t` with its value apart or attached
         ("gh pr review 5 -rb 'see `x`'", '    gh pr review 5 -r --body-file "<file>"\n'),
-        ("gh release create v1 -pt 'a `b`'", '    gh release create v1 -p -t "a b"\n'),
+        ("gh release create v1 -pt 'a `b`'", "    gh release create v1 -p -t 'a b'\n"),
         ("gh pr review 5 -rb'see `x`'", '    gh pr review 5 -r --body-file "<file>"\n'),
         ("gh pr merge 5 -dsb='see `x`'", '    gh pr merge 5 -ds --body-file "<file>"\n'),
         ("gh pr comment 5 -wb 'see `x`'", '    gh pr comment 5 -w --body-file "<file>"\n'),
         # a title escaped in double quotes: the value bash gives it, without stray backslashes
         (r'gh pr create --head agent/x --title "Fix \`x\` now" --body-file b.md',
          '    gh pr create --head agent/x --title "Fix x now" --body-file b.md\n'),
-        (r'gh issue edit 5 -t "cost \$5 \`x\`"', "    gh issue edit 5 -t 'cost $5 x'\n"),
+        (r'gh issue edit 5 -t "cost \$5 \`x\`"', r'    gh issue edit 5 -t "cost \$5 x"' + '\n'),
         (r'gh issue edit 5 --title="Fix \`x\`"', '    gh issue edit 5 --title "Fix x"\n'),
+        # the title keeps its own quoting, so a variable in it still expands (review round 4)
+        (r'gh issue edit 5 -t "Release $VERSION: fix \`x\`"',
+         '    gh issue edit 5 -t "Release $VERSION: fix x"\n'),
+        (r'gh release create v1 -pt"a \`b\` $c"', '    gh release create v1 -p -t "a b $c"\n'),
         # too long to parse, and holding the start of an entry with a middle `*` (re-review)
         ('bash "%s/proj/../evil/tools/remote/run.sh" ' % root + 'a' * 32000,
          'longer than 32000 characters'),
@@ -526,6 +530,8 @@ def run_all(tmp):
         "cd %s && gh pr view 5 --jq '`'" % q,  # no form runs outside: it keeps its backtick
         # another flag's value is not a body, in a group too (`-dm` ends in --milestone)
         "gh issue create --type '-b`x`' --body x", "gh pr create -dm '-b`x`' --body x",
+        # an escaped `$` in double quotes is a literal folder or file, not a variable (round 4)
+        r'cd %s && ssh -i "\$k" box uptime' % q,
         'bash "%s/tools/remote/wait.sh" lane x' % proj_wt,
         'bash "%s/tools/remote/wait.sh" lane x 2>&1' % proj_wt,
         'bash "%s/tools/remote/wait.sh" a && bash "%s/tools/remote/status.sh" b' % (proj_wt, proj),

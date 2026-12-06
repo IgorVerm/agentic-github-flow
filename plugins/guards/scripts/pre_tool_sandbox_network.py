@@ -424,22 +424,6 @@ def raw_split(text: str) -> list[str]:
 
 
 def dequote(raw: str) -> str:
-    """The word's value as bash gives it. shlex keeps the backslash before `` ` `` and `$`
-    inside double quotes, where bash drops it: those two are unescaped first."""
-    if "\\" in raw and '"' in raw:
-        out, i, state = [], 0, ""
-        while i < len(raw):
-            c = raw[i]
-            if c == "\\" and state != "'":
-                nxt = raw[i + 1:i + 2]
-                out.append(nxt if state == '"' and nxt in ("`", "$") else raw[i:i + 2])
-                i += 2
-                continue
-            if c in "'\"" and state in ("", c):
-                state = "" if state else c
-            out.append(c)
-            i += 1
-        raw = "".join(out)
     try:
         return " ".join(shlex.split(raw, comments=False)) if raw else ""
     except ValueError as exc:
@@ -933,6 +917,25 @@ GH_BODY_VALUE_FLAGS = {"--attach", "--type", "--parent", "--blocked-by", "--bloc
                        "--remove-blocked-by", "--remove-blocking", "--remove-sub-issue", "--tag"}
 
 
+def drop_backticks(raw: str) -> str:
+    """The word as written, without its backticks: each one goes with a backslash that escapes it
+    (outside single quotes), the rest of the quoting stays, so a `$VERSION` still expands."""
+    out, i, state = [], 0, ""
+    while i < len(raw):
+        c = raw[i]
+        if c == "\\" and state != "'":
+            if raw[i + 1:i + 2] != "`":
+                out.append(raw[i:i + 2])
+            i += 2
+            continue
+        if c in "'\"" and state in ("", c):
+            state = "" if state else c
+        if c != "`":
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
     """A gh body or title holding a backtick (#208), which keeps the whole call inside: the body
     becomes `--body-file "<file>"`, the title loses its backticks (gh has no title file).
@@ -988,7 +991,10 @@ def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
             if kind == "body":
                 out += [Word("--body-file", "--body-file"), quote("<file>")]
             else:
-                out += [Word(flag, flag), quote(value.value[at:].replace("`", ""))]
+                raw = value.raw[at:] if value.raw[:at] == value.value[:at] else None
+                title = (Word(drop_backticks(raw), dequote(drop_backticks(raw))) if raw
+                         else quote(value.value[at:].replace("`", "")))
+                out += [Word(flag, flag), title]
         else:
             out += cmd[i:i + step]
         i += step

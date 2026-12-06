@@ -465,6 +465,10 @@ What would show the method is wrong: a `none` on a change that later needed a fi
 rounds rising after the gate; issues whose check was rewritten by the agent that did the
 work; the same evidence text on every landing.
 
+Whether the method pays off at all, before against after, is measured by the frozen protocol in
+`docs/evaluations/verify-effect.md` (#232), which owns that evaluation's definitions and
+thresholds.
+
 ## B.6 The two choices left to the author
 
 The maintainer left two of the four questions of the third version to the author (rulings

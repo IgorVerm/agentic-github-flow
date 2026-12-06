@@ -72,7 +72,7 @@ repository's settings section or the user's request supplies it.
      next pick) and reports to the user, as for a refused landing (`issue-handover` step 2).
 
   After the receipt the integrator owns the review, the landing and its record on the issue, whose
-  text opens with `landed on local <landing branch> at <commit>` (`issue-handover` step 2). At
+  text opens with `Landed on local <landing branch> at <commit>` (`issue-handover` step 2). At
   `issue-handover` step 6 this chat tells the user who accepted S, in place of what landed. The integrator's
   message after its record, or after sending S back, begins this chat's next turn: it reads the
   issue, takes S back or, once landed, runs *Archive* below for the integrator's thread and then

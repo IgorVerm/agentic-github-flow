@@ -35,19 +35,27 @@ once git lets one through.
   move or delete another session's files in the primary checkout to make it pass. If your client
   may not reach the primary checkout, hand the landing to an agent that may.
 
-The landing comment, posted on the issue once it landed (`gh issue comment <n> --body-file <file>`,
-the file the gate read), and in the same landing, when the repository keeps
-`archive_implementations.md`, its line `YYYY-MM-DD — <item> (#n) — landed <commit>`:
-`🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>; efficient design: <result>`,
-and on a line of its own the `Verified:` line (SKILL step 4).
+Once it landed, post the landing comment on the issue, on either route:
+`gh issue comment <n> --body-file <file>`, the file the gate read. In the same landing, when
+the repository keeps `archive_implementations.md`, add its line
+`YYYY-MM-DD — <item> (#n) — landed <commit>`. The landing comment:
+
+```text
+🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>; efficient design: <result>
+
+Verified: <kind>: <evidence>
+```
+
+It holds one `Verified:` line per landing (the `verify` skill's step 5), plain at the start of
+its line, no bullet or bold: the form [verified_line.py](../../scripts/verified_line.py) parses.
 The issue stays open, assigned to you, until the push.
 
 ## 2. Independent review: the reviewer lands it
 
-1. **The author** hands over a clean branch at an exact commit S, with what was checked, what
-   is not covered, the `Efficient design:` line and, on a line of its own, the `Verified:` line
-   (SKILL step 4) on the issue, and stops
-   writing to it.
+1. **The author** hands over a clean branch at an exact commit S on the issue, with its
+   evidence (what was checked, the commands and their results, a task check's comment URL),
+   what is not covered and the `Efficient design:` line, and stops writing to it. It writes
+   no `Verified:` line: the reviewer writes the landing's one line.
 2. **The reviewer,** a fresh session or subagent that did not write the change, reviews the diff
    and the evidence of S with the `review-change` skill. What affects correctness or the stated
    requirements goes back to the author; a new author commit needs a new review.
@@ -66,9 +74,11 @@ The issue stays open, assigned to you, until the push.
    paths by name, read the complete staged diff, then commit without paths. The full gate runs on
    that result M, then the overlap check, then `promote_main.py <M>`. Its refusals are handled
    as in §1: a moved landing branch is merged into the integration branch and checked per §3.
-4. **It records** on the issue, posting the file the gate read: the landing branch's commit
-   before, S, the landed commit, the reviewer, which commit each check covered, and the
-   `Efficient design:` and `Verified:` lines as checked.
+4. **It records** on the issue with `gh issue comment <n> --body-file <file>`, the file the
+   gate read: §1's landing comment, signed by the reviewer, with the landing branch's commit
+   before, S, which commit each check covered, the efficient design result as checked, and
+   the landing's one `Verified:` line, written by the reviewer from the author's evidence and
+   what it ran itself. The author posts no second landing comment.
 
 ## 3. When the landing branch moved: reusing evidence
 

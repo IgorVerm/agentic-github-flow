@@ -3,6 +3,21 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## One `Verified:` line per landing, in local-main mode the lander's, 2026-12-05
+
+**Decision (the maintainer),** on #226, to the overview's proposal "one `Verified:` line per
+landing, in the integrator's checked comment, instead of the author's line plus a restated
+copy": "akkoord". In local-main mode a landing carried the line twice, the author's in its
+hand-over and the integrator's restated copy in the landing comment, and in the one repository
+measured the copy was a bullet with a bold `Verified` that `verified_line.py` does not parse.
+Now the author hands over its evidence and no line; whoever lands writes the one line in the
+landing comment that `promote_main.py` reads and that is posted on the issue, plain at the start
+of its line, in the form `verified_line.py` parses. **Rejected:** teaching `verified_line.py`
+the bullet form. **Binds:** `ship-change` `local-main.md` §1 (the comment's form, the owner) and
+§2, `verify` step 5, `review-change` step 4 and `verified-line.md`, `ship-change` step 1's
+review routes, `issue-handover` step 2.
+**Detail:** issue #226.
+
 ## A gh body with a backtick: refused by the sandbox-network guard, 2026-12-01
 
 **Decision (the maintainer),** on #208: a `gh` call whose body holds a backtick stays in the
@@ -11,10 +26,14 @@ off. Of the overview's three options, (a) a sentence in `rules/core.md`, (b) the
 (c) the sandbox-network guard, he answered "akkoord" to (c) (2026-12-01), as the repository's
 `AGENTS.md` asks of a rule that must hold every time. **What:** the guard refuses a gh body or
 title with a backtick, with or without a `cd`, and names the form that runs outside: the body
-through `--body-file "<file>"`; a title, which has no file option, without its backticks (a
-backtick in `--title` was measured to break the same way, 2026-12-05). **Rejected:** (a) and
-(b). **Binds:** `plugins/guards/scripts/pre_tool_sandbox_network.py` (its header, kind 4),
-`tests/sandbox_network_guard.py`. **Detail:** issue #208.
+through `--body-file "<file>"`; a title, which has no file option (a backtick in `--title` was
+measured to break the same way, 2026-12-05), as a placeholder `'<title>'` the agent fills in
+itself without backticks. Review rounds 3 to 7 kept finding spellings where removing backticks
+changed what bash expands (`${V%.*}`, `{1.\`.3}`, a leading `#`); of the overview's options (a)
+another round or (b) no rewritten title, the maintainer chose "b, push 208 als het klaar is"
+(2026-12-06). **Rejected:** (a) and (b) of the first question; naming the title without its
+backticks. **Binds:** `plugins/guards/scripts/pre_tool_sandbox_network.py` (its header, kind
+4), `tests/sandbox_network_guard.py`. **Detail:** issue #208.
 
 ## A review's advice: fixed in the pull request, an issue only for a defect, 2026-12-01
 

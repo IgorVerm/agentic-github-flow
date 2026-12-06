@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run a repository's fast or full check and keep a local record of it.
 
-Usage: python3 verify.py [-C <checkout>] fast|full
+Usage: python3 verify.py [-C <checkout>] [--base <commit>] [--record <file>] fast|full
+       python3 verify.py [-C <checkout>] import <file>
 
 The `verify` skill runs it while working and before every push. It reads the row `fast` or
 `full` of the `## Verification` section of HANDOFF.md as the default branch holds it, as last
@@ -33,6 +34,20 @@ exit <n>: <the last line of output>` (`failed: interrupted` on Ctrl-C), and the 
 how long the checks take and what they caught before a push; it decides nothing. A record that
 cannot be written is reported and does not change the exit status.
 
+A staged tree (a detached checkout without a remote that a repository's own staging script
+makes, often on another machine) has no landing branch and no default branch as fetched. There
+`--base <commit>` names the base, computed where the landing branch is fetched (the machine that
+pushes: `git merge-base HEAD <landing ref>`) and passed in: the rows are read from HANDOFF.md as
+<commit> holds it, never from the working tree, and `fast` lists the changed paths against it
+as above. Refused (exit 2) in a checkout with a remote or the landing branch, where the base
+is computed as above, and when <commit> is not a commit here or not an ancestor of HEAD. Its
+record line's branch field ends with ` base <short sha>`. `--record <file>` appends the line to
+<file> in place of the git common directory (a staged tree whose git directory is not the
+pushing machine's). `import <file>`, run on the machine that pushes once <file> is back there,
+appends to this checkout's record every line of <file> it does not hold yet, so a second import
+adds nothing; a line of <file> that does not parse as a record line refuses the whole file
+(exit 2, nothing appended).
+
 Output of the command passes through as bytes, whatever the encoding of this process's own
 output. A reader that leaves early (`verify.py fast | head -1`) ends only the output: the command
 runs on and the run is recorded (a closed pipe gives EPIPE, on Windows EINVAL). Exit 0 when it passed, 1 when it failed, 130 when
@@ -42,6 +57,7 @@ from __future__ import annotations
 
 import datetime
 import errno
+import math
 import os
 import re
 import subprocess
@@ -56,7 +72,9 @@ SECTION = re.compile(r"^## Verification[ \t]*$(.*?)(?=^## |\Z)", re.M | re.S)
 RECORD = "verify-record.tsv"
 HEADER = "# date\tbranch\tcheck\tseconds\tresult\tcommand\n"
 KINDS = ("fast", "full")
-USAGE = "usage: verify.py [-C <checkout>] fast|full"
+USAGE = ("usage: verify.py [-C <checkout>] [--base <commit>] [--record <file>] fast|full\n"
+         "       verify.py [-C <checkout>] import <file>")
+DATE = "%Y-%m-%dT%H:%M:%SZ"
 
 
 class Refused(Exception):
@@ -77,11 +95,11 @@ def cells(line: str) -> list:
     return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line.strip()[1:])]
 
 
-def commands(text: str | None, kind: str) -> list:
+def commands(text: str | None, kind: str, where: str = "the default branch") -> list:
     """The commands of the row <kind> of `## Verification`; Refused when there are none."""
     sec = SECTION.search(text or "")
     if not sec:
-        raise Refused("HANDOFF.md on the default branch has no `## Verification` section; "
+        raise Refused(f"HANDOFF.md on {where} has no `## Verification` section; "
                       "the verify skill's writing-the-section.md says how to write it")
     for line in sec.group(1).splitlines():
         if not line.strip().startswith("|"):
@@ -94,7 +112,7 @@ def commands(text: str | None, kind: str) -> list:
             if found and found[0].lower() not in ("none", "-"):
                 return found
             break
-    raise Refused(f"the `## Verification` section on the default branch has no command in "
+    raise Refused(f"the `## Verification` section on {where} has no command in "
                   f"its `{kind}` row")
 
 
@@ -182,41 +200,131 @@ def run(command: str, top: str, env: dict) -> tuple:
         raise
 
 
+def parse_args(argv: list) -> dict | None:
+    """The options and the kind, or None for a usage error."""
+    opts = {"path": ".", "base": None, "record": None, "kind": None, "file": None}
+    flags = {"-C": "path", "--base": "base", "--record": "record"}
+    seen = set()
+    while argv and argv[0] in flags:
+        if len(argv) < 2 or argv[0] in seen:
+            return None
+        seen.add(argv[0])
+        opts[flags[argv[0]]], argv = argv[1], argv[2:]
+    if len(argv) == 1 and argv[0] in KINDS:
+        opts["kind"] = argv[0]
+    elif len(argv) == 2 and argv[0] == "import" and not seen - {"-C"}:
+        opts["kind"], opts["file"] = "import", argv[1]
+    else:
+        return None
+    return opts
+
+
+def given_base(top: str, base: str) -> str:
+    """The full sha of --base <base>; Refused where it cannot stand for the merge base."""
+    if out(top, "remote") or landing_ref(top):
+        raise Refused("--base is for a staged tree without a remote or a landing branch; this "
+                      "checkout has one, so the base is the merge base with the landing branch "
+                      "(fetch it)")
+    sha = out(top, "rev-parse", "-q", "--verify", base + "^{commit}")
+    if not sha:
+        raise Refused(f"--base {base} is not a commit here: the staged tree lacks its history")
+    if git(top, "merge-base", "--is-ancestor", sha, "HEAD").returncode != 0:
+        raise Refused(f"--base {base} is not an ancestor of HEAD")
+    return sha
+
+
+def record_line(line: str) -> bool:
+    """Whether <line> (without its line break) parses as a line of the record."""
+    fields = line.split("\t")
+    if len(fields) != 6 or fields[2] not in KINDS:
+        return False
+    try:
+        datetime.datetime.strptime(fields[0], DATE)
+        if not math.isfinite(float(fields[3])):
+            return False
+    except ValueError:
+        return False
+    return fields[4] == "passed" or fields[4].startswith("failed")
+
+
+def as_written(line: str) -> str:
+    """<line> as append_record() writes it, so a line differing only in spacing is held."""
+    return "\t".join(flat(x) for x in line.split("\t"))
+
+
+def import_record(top: str, source: str) -> int:
+    """Append the lines of <source> that this checkout's record does not hold yet."""
+    record = record_path(top)
+    if record is None:
+        raise Refused("git gave no common directory")
+    try:
+        with open(source, encoding="utf-8") as f:
+            lines = [x.rstrip("\r\n") for x in f]
+    except (OSError, UnicodeDecodeError) as e:
+        raise Refused(f"cannot read {source}: {e}")
+    lines = [(n, x) for n, x in enumerate(lines, 1) if x.strip() and not x.startswith("#")]
+    bad = [str(n) for n, x in lines if not record_line(x)]
+    if bad:
+        raise Refused(f"{source}: line {', '.join(bad)} does not parse as a record line; "
+                      "nothing imported")
+    held = set()
+    if os.path.exists(record):
+        with open(record, encoding="utf-8", errors="replace") as f:
+            held = {as_written(x.rstrip("\r\n")) for x in f}
+    new = list(dict.fromkeys(as_written(x) for _, x in lines if as_written(x) not in held))
+    for x in new:
+        append_record(record, x.split("\t"))
+    say(f"verify: imported {len(new)} lines into {record} "
+        f"({len(lines) - len(new)} already there or repeated)")
+    return 0
+
+
 def main(argv: list) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")  # its own lines; the command's pass as bytes
-    path = "."
-    if len(argv) >= 2 and argv[0] == "-C":
-        path, argv = argv[1], argv[2:]
-    if len(argv) != 1 or argv[0] not in KINDS:
+    opts = parse_args(argv)
+    if opts is None:
         print(USAGE, file=sys.stderr)
         return 2
-    kind = argv[0]
+    path, kind = opts["path"], opts["kind"]
     try:
         top = out(path, "rev-parse", "--show-toplevel")
         if top is None:
             raise Refused(f"{path} is not in a git repository")
-        found = commands(settings_text(top), kind)
+        if kind == "import":
+            return import_record(top, opts["file"])
+        given = given_base(top, opts["base"]) if opts["base"] is not None else None
+        if given:
+            text, source = out(top, "show", f"{given}:HANDOFF.md"), f"{given[:12]}'s"
+        else:
+            text, source = settings_text(top), "the default branch's"
+            if text is None and not landing_ref(top):
+                raise Refused("neither the default branch nor the landing branch is here "
+                              "(fetch them; in a staged tree without a remote: --base)")
+        found = commands(text, kind, f"--base {given[:12]}" if given else "the default branch")
         command = " && ".join(found)
         env = dict(os.environ)
         env.pop("VERIFY_CHANGED", None)
         env.pop("VERIFY_BASE", None)
         if kind == "fast":
-            ref = landing_ref(top)
-            if not ref:
-                raise Refused("the landing branch is not here (fetch it): the changed paths "
-                              "need it as their base")
-            base = out(top, "merge-base", "HEAD", ref)
+            base = given
             if not base:
-                raise Refused(f"HEAD and {ref} have no merge base here (a shallow clone, or "
-                              "unrelated histories): the changed paths cannot be listed")
+                ref = landing_ref(top)
+                if not ref:
+                    raise Refused("the landing branch is not here (fetch it): the changed "
+                                  "paths need it as their base (in a staged tree without a "
+                                  "remote: --base)")
+                base = out(top, "merge-base", "HEAD", ref)
+                if not base:
+                    raise Refused(f"HEAD and {ref} have no merge base here (a shallow clone, "
+                                  "or unrelated histories): the changed paths cannot be listed")
             paths = changed_paths(top, base)
     except (Refused, SettingError) as e:
         print(f"verify.py: {e}", file=sys.stderr)
         return 2
     listing = None
-    say(f"verify: {kind} from the default branch's HANDOFF.md: {command}")
+    say(f"verify: {kind} from {source} HANDOFF.md: {command}")
     if kind == "fast":
         fd, listing = tempfile.mkstemp(prefix="verify-changed-", suffix=".txt")
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
@@ -238,12 +346,13 @@ def main(argv: list) -> int:
         if listing and os.path.exists(listing):
             os.unlink(listing)
     seconds = time.monotonic() - started
-    date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    record = record_path(top)
+    date = datetime.datetime.now(datetime.timezone.utc).strftime(DATE)
+    record = os.path.abspath(opts["record"]) if opts["record"] else record_path(top)
+    branch = branch_name(top) + (f" base {given[:12]}" if given else "")
     try:
         if record is None:
             raise OSError("git gave no common directory")
-        append_record(record, [date, branch_name(top), kind, f"{seconds:.1f}", result, command])
+        append_record(record, [date, branch, kind, f"{seconds:.1f}", result, command])
         where = f"recorded in {record}"
     except OSError as e:
         where = f"not recorded: {e}"

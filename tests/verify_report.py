@@ -404,7 +404,7 @@ class Measures(unittest.TestCase):
 
     ARGS = ('--transition', '2026-03-01', '2026-03-05', '--length', '20',
             '--as-of', '2026-04-20')
-    SHARED = ('tmp', 'env', 'repo', 'pulls', 'c2', 'c3', 'issues', 'api', 'areas')
+    SHARED = ('tmp', 'env', 'repo', 'pulls', 'c2', 'c3', 'c34', 'issues', 'api', 'areas')
 
     @classmethod
     def setUpClass(cls):
@@ -452,6 +452,9 @@ class Measures(unittest.TestCase):
         self.land(31, 21, [('bump (#21)', at('03-18'))], at('03-18', 12))
         self.pulls[-1]['author'] = {'login': 'dependabot', 'is_bot': True}
         self.land(32, 23, [('thirty-two (#23)', at('03-06'))], at('03-07', 12))
+        # two landings of one issue, the second reverting the first: rework, not an escape
+        self.c34 = self.land(34, 24, [('thirty-four (#24)', at('03-19'))], at('03-19', 12))[0]
+        self.land(35, 24, [('revert', at('03-20'), self.c34)], at('03-20', 12))
         self.git(self.repo, 'push', '-q', 'origin', 'main')
         self.git(self.repo, 'fetch', '-q', 'origin')
 
@@ -504,7 +507,7 @@ class Measures(unittest.TestCase):
              created=None):
         """A pull request from agent/<issue>-x, merged with a merge commit; returns its oids.
         A commit given as ('revert', when[, sha]) reverts sha, or the branch's previous one."""
-        branch = f'agent/{issue}-x'
+        branch = f'agent/{issue}-pr{number}'
         self.git(self.repo, 'checkout', '-q', '-b', branch, 'main')
         oids, listed = [], []
         for c in commits:
@@ -525,7 +528,7 @@ class Measures(unittest.TestCase):
         merge = self.git(self.repo, 'rev-parse', 'HEAD')
         self.pulls.append({
             'number': number, 'title': f'pull {number}', 'body': body,
-            'author': {'login': 'IgorVerm', 'is_bot': False},
+            'author': {'login': 'author', 'is_bot': False},
             'createdAt': created or commits[0][1], 'mergedAt': merged,
             'mergeCommit': {'oid': merge}, 'headRefName': branch, 'commits': listed,
             'comments': [], 'reviews': [], 'additions': lines, 'deletions': 0,
@@ -562,7 +565,7 @@ class Measures(unittest.TestCase):
         period = {k: (v['period'], v['status']) for k, v in found.items()}
         for n in (1, 2, 3):
             self.assertEqual(period[f'pr#{n}'], ('before', 'counted'), n)
-        for n in (5, 6, 7, 8, 10):
+        for n in (5, 6, 7, 8, 10, 34, 35):
             self.assertEqual(period[f'pr#{n}'], ('after', 'counted'), n)
         # work started before the transition, landed after its start
         self.assertEqual(period['pr#4'], ('transition', 'transition'))
@@ -581,6 +584,9 @@ class Measures(unittest.TestCase):
 
     def test_a_revert_inside_the_same_issue_is_rework(self):
         _, found, _ = self.run_measures()
+        # across two landings of one issue: rework of the reverted one, and no reference
+        self.assertEqual(found['pr#34']['escape_candidates'], [])
+        self.assertEqual(found['pr#34']['rework']['reverts_inside'], 1)
         two = found['pr#2']
         self.assertEqual(two['escape_candidates'], [])
         self.assertEqual(two['rework'], {'commits_after_first_review': 2, 'findings_rounds': 1,
@@ -606,7 +612,7 @@ class Measures(unittest.TestCase):
                          [found['pr#8']['commits'][1]])
         self.assertEqual(found['pr#6']['caught_candidates']['ci_failures'], [1])
         control = sorted(k for k, v in found.items() if v['control'])
-        self.assertEqual(control, ['pr#10', 'pr#3', 'pr#6', 'pr#7'])
+        self.assertEqual(control, ['pr#10', 'pr#3', 'pr#34', 'pr#35', 'pr#6', 'pr#7'])
 
     def test_strata(self):
         _, found, _ = self.run_measures('--areas', self.areas)
@@ -619,10 +625,14 @@ class Measures(unittest.TestCase):
     def test_aggregates_only_and_a_cell_under_5(self):
         out, _, _ = self.run_measures('--second-split', '2026-03-10')
         self.assertIn('| before | all | <5 |', out)
-        self.assertIn('| after | all | 5 | 4 | 1 | 2 | 1 | 0 | 1 | 3 | 1 | 0 | 0 |', out)
+        self.assertIn('| after | all | 7 | 4 | 1 | 2 | 1 | 0 | 1 | 5 | 1 | 0 | 1 |', out)
+        # 6 landings of at most 50 lines, but the one over 300 would be the `all` row minus
+        # them: both print <5
+        self.assertIn('| after | >300 | <5 |', out)
         self.assertIn('| after | <=50 | <5 |', out)
         second = out.split('## Second split', 1)[1]
-        self.assertIn('| after | all | <5 |', second)
+        self.assertIn('| after | all | 5 |', second)
+        self.assertIn('| before | all | <5 |', second)
         self.assertIn('| after | 0 | 1 | 1 | 0 |', out)  # misses per stage
         self.assertNotIn('pr#', out)
         self.assertNotIn('#15', out)
@@ -644,6 +654,18 @@ class Measures(unittest.TestCase):
         self.assertEqual(own_issues('Revert "one (#11)"\n\nThis reverts commit abc1234.'), set())
         self.assertEqual(own_issues('squashed (#13)\n\n* Revert "one (#11)"\n\n'
                                     'This reverts commit abc1234.'), {13})
+        # the core rules end a subject with its own issue
+        self.assertEqual(own_issues('Revert "one (#11)" (#13)\n\nThis reverts commit '
+                                    'abc1234.'), {13})
+
+    def test_findings_items_are_the_outermost_items(self):
+        sys.path.insert(0, os.path.join(ROOT, 'plugins', 'core', 'scripts'))
+        from verify_measures import findings_items
+        body = (f'{ROBOT} Claude (review): Findings at {"a" * 40}\n\n1. one\n   - scenario\n'
+                '   - fix\n2. two\n   - fix\n')
+        self.assertEqual(findings_items({'comments': [comment('r', body)]}), 2)
+        self.assertEqual(findings_items({'comments': [comment(
+            'r', f'{ROBOT} Claude (review): Findings at {"a" * 40}\n\nno list\n')]}), 1)
 
     def test_a_landing_on_local_main(self):
         # issue 12 landed on local main: its commits are those naming (#12) up to the

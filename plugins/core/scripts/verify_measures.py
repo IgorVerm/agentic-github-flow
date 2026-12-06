@@ -44,7 +44,7 @@ Escape candidates (§3), per landing, each with its source and the signals that 
                outside the quoted subject `Revert "..."` that git writes.
   reference    a later landing whose title, body or commit messages, with the `Missed by:` lines
                taken out, name the landing's issue, pull request or a commit of it (7 or more
-               hex digits).
+               hex digits); not a landing whose revert of it was ruled rework.
   missed-by    the same, named only in a `Missed by: <stage>` line. A candidate whose only signal
                is this one is counted apart (§3, vocabulary asymmetry).
   reopen       the landing's issue reopened within W (gh's issue events; an issue gh cannot
@@ -54,8 +54,9 @@ Escape candidates (§3), per landing, each with its source and the signals that 
 Caught candidates (§3):
   fixups       commits of a pull request, after its first and not merges, whose subject starts
                with `fixup!`, `squash!` or `amend!` or names a fix, repair or correction.
-  findings     the items of each findings verdict (review_verdict.py's format; numbered or bulleted
-               lines, at least one), and one per review that requests changes.
+  findings     the items of each findings verdict (review_verdict.py's format; its numbered lines,
+               else its bullets, at the outermost level, at least one), and as many for a review
+               that requests changes.
   ci_failures  the GitHub Actions runs on one of the pull request's commits, before its merge,
                that ended failure, timed_out or startup_failure.
 The control set: counted landings with no findings item and no escape candidate.
@@ -69,7 +70,9 @@ of its changed lines (the longest prefix wins per file; none: `other`); without 
 
 Output. --out names the per-landing candidates file (JSON), the input of #234; for a private
 repository it stays on this machine. stdout gets aggregates only, per period and stratum: a cell
-with fewer than 5 landings prints `<5` in every column.
+with fewer than 5 landings prints `<5` in every column, and so does the smallest other cell of
+its dimension (sizes, or areas) while the hidden ones hold 1 to 4 landings together, so that the
+`all` row minus the shown cells does not give them away.
 
 Read only the periods asked: gh is asked for the pull requests merged and the issues updated
 since the day before the before-period starts, for each counted issue's events, and for the
@@ -107,14 +110,15 @@ CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\
 NUMBER = re.compile(r"#(\d+)\b")
 SHA = re.compile(r"\b[0-9a-f]{7,40}\b")
 MISSED = re.compile(r"^[ \t]*(?:[-*+>][ \t]*)*(?:\*\*)?Missed by(?:\*\*)?[ \t]*:(.*)$", re.M | re.I)
-QUOTED_REVERT = re.compile(r'^[ \t]*(?:[-*+][ \t]+)?Revert ".*"[ \t]*$', re.M)
+QUOTED_REVERT = re.compile(r'^[ \t]*(?:[-*+][ \t]+)?Revert ".*"', re.M)
 FIXUP = re.compile(r"\A(?:fixup!|squash!|amend!)|\b(?:fix(?:es|ed)?|repair(?:s|ed)?|"
                    r"correct(?:s|ed)?)\b", re.I)
 MERGE_SUBJECT = re.compile(r"\AMerge (?:branch|remote-tracking branch|pull request|"
                            r"commit|'|[0-9a-f]{7,40}\b|origin/)", re.I)
 VERDICT_SHA = re.compile(r"\A(?:\*\*)?(?:Findings at|Approved)(?:\*\*)?\s*:?\s*`?([0-9a-f]{7,40})",
                          re.I)
-ITEM = re.compile(r"^[ \t]*(?:\d+[.)]|[-*+])[ \t]+\S", re.M)
+NUMBERED = re.compile(r"^\d+[.)][ \t]+\S", re.M)  # the outermost level only:
+BULLET = re.compile(r"^[-*+][ \t]+\S", re.M)       # indented sub-items are not items
 BUG = re.compile(r"bug|defect", re.I)
 FAILED = {"failure", "timed_out", "startup_failure"}
 # printed with the aggregates: what a count falls back to where the data leave it open
@@ -122,6 +126,7 @@ DEFAULTS = (
     "no claim comment: work starts at the first commit",
     "no review verdict: rework counts the commits after the pull request was opened, and 0 on "
     "local main",
+    "a first verdict whose commit is not on the branch (a rebase): no rework commits",
     "no --areas: one area, `all`",
     "a landing's area: the one holding most of its changed lines, the first by name on a tie",
     "a `Missed by:` stage outside author, review and gate-ci: `other`",
@@ -278,19 +283,24 @@ def area_of(files: dict, areas: dict | None) -> str:
     return sorted(held.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
 
 
+def items(text: str) -> int:
+    """The findings in a verdict's text: its numbered items, else its bullets, at least one."""
+    return len(NUMBERED.findall(text)) or len(BULLET.findall(text)) or 1
+
+
 def findings_items(thread: dict) -> int:
     count = 0
     for c in thread.get("comments") or []:
         signed = verdict((c or {}).get("body"))
         if signed and not signed[0]:
-            count += max(1, len(ITEM.findall(signed[1])))
+            count += items(signed[1])
     for r in thread.get("reviews") or []:
         state = str((r or {}).get("state") or "").upper()
         signed = verdict((r or {}).get("body"))
         if signed and not signed[0]:
-            count += max(1, len(ITEM.findall(signed[1])))
+            count += items(signed[1])
         elif state == "CHANGES_REQUESTED":
-            count += max(1, len(ITEM.findall(str((r or {}).get("body") or ""))))
+            count += items(str((r or {}).get("body") or ""))
     return count
 
 
@@ -401,6 +411,7 @@ def escapes(landings: list, index: Index, commits: dict, issues: list, events: d
         for c in x["commits"]:
             seen.setdefault(c["oid"], c["message"])
     done = set()  # a squash commit repeats its branch's messages: one revert counts once
+    rework = set()  # (carrier, target) pairs a revert made rework: no reference candidate
     for sha, message in seen.items():
         for reverted in REVERTS.findall(message):
             target = index.holding(reverted)
@@ -412,12 +423,14 @@ def escapes(landings: list, index: Index, commits: dict, issues: list, events: d
             if carrier is target:
                 target["reverts_inside"] += 1
                 continue
+            pair = (carrier["id"] if carrier else sha, target["id"])
             mine = own_issues(message) | (carrier["issues"] if carrier else set())
             theirs = target["issues"] | own_issues(
                 next((c["message"] for c in target["commits"] if c["oid"].startswith(reverted)),
                      ""))
             if mine & theirs:
                 target["reverts_inside"] += 1
+                rework.add(pair)
                 continue
             moment = carrier["landed"] if carrier else (commits.get(sha) or {}).get("committed")
             if within(target, moment):
@@ -427,11 +440,11 @@ def escapes(landings: list, index: Index, commits: dict, issues: list, events: d
         text = "\n".join([y["title"], y["body"]] + [c["message"] for c in y["commits"]])
         plain, missed_lines = strip_missed(text)
         for x in index.named(*names(plain)):
-            if x is not y and within(x, y["landed"]):
+            if x is not y and within(x, y["landed"]) and (y["id"], x["id"]) not in rework:
                 add(x, y["id"], y["landed"], "reference", stages_in(missed_lines))
         for line in missed_lines:
             for x in index.named(*names(line)):
-                if x is not y and within(x, y["landed"]):
+                if x is not y and within(x, y["landed"]) and (y["id"], x["id"]) not in rework:
                     add(x, y["id"], y["landed"], "missed-by", stages_in([line]))
     # reopened issues
     for x in landings:
@@ -587,6 +600,19 @@ def masked(n: int, value) -> str:
     return "<5" if n < MIN_CELL else str(value)
 
 
+def suppressed(cells: list) -> set:
+    """The names of the cells of one dimension (the sizes, or the areas) to print as `<5`: those
+    under 5 landings, and, while the hidden ones hold 1 to 4 landings together, the smallest
+    shown one too, so that the `all` row minus the shown cells does not give them away."""
+    hidden = {name for name, cell in cells if len(cell) < MIN_CELL}
+    while 0 < sum(len(c) for n, c in cells if n in hidden) < MIN_CELL:
+        shown = [(len(c), n) for n, c in cells if n not in hidden]
+        if not shown:
+            break
+        hidden.add(min(shown)[1])
+    return hidden
+
+
 def aggregates(data: dict, key: str, title: str) -> list:
     counted = [x for x in data["landings"] if x["status"] == "counted"
                and x[key] in ("before", "after")]
@@ -600,9 +626,12 @@ def aggregates(data: dict, key: str, title: str) -> list:
         cells = [("all", mine)] + [(s, [x for x in mine if x["size"] == s]) for s in SIZES]
         for area in sorted({x["area"] for x in counted} - {"all"}):
             cells.append((f"area: {area}", [x for x in mine if x["area"] == area]))
+        hidden = suppressed(cells[1:1 + len(SIZES)]) | suppressed(cells[1 + len(SIZES):])
+        if len(mine) < MIN_CELL:
+            hidden |= {name for name, _ in cells}
         for name, cell in cells:
             n = len(cell)
-            if n < MIN_CELL:
+            if name in hidden:
                 rows.append(f"| {period} | {name} | " + " | ".join(["<5"] * 11) + " |")
                 continue
             esc = [e for x in cell for e in x["escape_candidates"]]

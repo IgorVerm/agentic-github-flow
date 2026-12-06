@@ -117,6 +117,15 @@ VERDICT_SHA = re.compile(r"\A(?:\*\*)?(?:Findings at|Approved)(?:\*\*)?\s*:?\s*`
 ITEM = re.compile(r"^[ \t]*(?:\d+[.)]|[-*+])[ \t]+\S", re.M)
 BUG = re.compile(r"bug|defect", re.I)
 FAILED = {"failure", "timed_out", "startup_failure"}
+# printed with the aggregates: what a count falls back to where the data leave it open
+DEFAULTS = (
+    "no claim comment: work starts at the first commit",
+    "no review verdict: rework counts the commits after the pull request was opened, and 0 on "
+    "local main",
+    "no --areas: one area, `all`",
+    "a landing's area: the one holding most of its changed lines, the first by name on a tie",
+    "a `Missed by:` stage outside author, review and gate-ci: `other`",
+)
 
 
 def when(text: str) -> datetime.datetime:
@@ -631,7 +640,11 @@ def summary(data: dict) -> str:
            f"transition {data['transition']['start']} to {data['transition']['end']}, "
            f"after-period {data['after']['start']} to {data['after']['end']}.",
            "Landings by status: " + ", ".join(f"{k} {masked(v, v)}"
-                                             for k, v in sorted(left.items())) + "."]
+                                             for k, v in sorted(left.items())) + ".",
+           "", "Defaults where the data leave a count open: " + "; ".join(DEFAULTS) + "."]
+    if data["events_unread"]:
+        out.append(f"Issues whose events gh could not list, counted as never reopened: "
+                   f"{masked(len(data['events_unread']), len(data['events_unread']))}.")
     out += aggregates(data, "period", "Primary split")
     if data["second_split"]:
         s = data["second_split"]

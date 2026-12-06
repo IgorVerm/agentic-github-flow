@@ -626,6 +626,7 @@ class Measures(unittest.TestCase):
         self.assertIn('| after | 0 | 1 | 1 | 0 |', out)  # misses per stage
         self.assertNotIn('pr#', out)
         self.assertNotIn('#15', out)
+        self.assertIn('Defaults where the data leave a count open: no claim comment', out)
 
     def test_the_second_split(self):
         _, found, _ = self.run_measures('--second-split', '2026-03-10',

@@ -303,7 +303,7 @@ On approval (2026-12-06):
   thresholds are unchanged.
 - The same day, the independent review of the pull request found gaps that would have left a
   verdict to be chosen after the data were read. These rules were added and no number changed;
-  they wait for the maintainer's word:
+  the maintainer approved them on 2026-12-06 ("akkoord"):
   - the order in which the verdict rules are tried, where H2's band overlaps its thresholds;
   - H3's *no difference* and *too little data* written out as H1's;
   - the rule for a before value of zero (+0.5 on event counts, means when a before median is 0);

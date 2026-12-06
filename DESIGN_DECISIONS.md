@@ -17,8 +17,11 @@ with its own `Check:`, paths and order, one pull request each. He then clarified
 "ik bedoel niet gewoon pass fail zeggen maar per categorie van dei drempels resultaat geven aan
 me". So the report gives, for every threshold category, per repository and per split: the
 measured before and after values, the 90% interval, the threshold and *n*. The verdict follows
-the numbers and never replaces them. **Rejected:** the 2026-12-05 date as the only split; a
-report of verdicts alone. **Binds:** `docs/evaluations/verify-effect.md` (§2, §6.7, §10), the
+the numbers and never replaces them. The independent review of the pull request then found gaps
+that would have left a verdict to be chosen after the data were read. The overview put the added
+rules to him (the order in which the verdict rules are tried, a before value of zero, the strata
+and placebo rules, listed in the protocol's §10), with no number changed. He answered "akkoord".
+**Rejected:** the 2026-12-05 date as the only split; a report of verdicts alone. **Binds:** `docs/evaluations/verify-effect.md` (§2, §6.7, §10), the
 sub-issues of #232. **Detail:** issue #232.
 
 ## One `Verified:` line per landing, in local-main mode the lander's, 2026-12-05

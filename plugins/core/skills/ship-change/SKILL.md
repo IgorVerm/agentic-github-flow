@@ -222,5 +222,7 @@ Your own pull request, in pull-request mode, until it is merged or the user take
      third findings round waits for the user: ask.
    - **Not switched on:** tell the user that the pull request is ready to merge (green checks,
      the approving review and its commit) and wait for their word on it; then `gh pr ready <n>`
-     and `gh pr merge <n>` with the method the repository uses.
+     and `gh pr merge <n> -R <owner/repo> --<method> --match-head-commit <sha> --delete-branch`,
+     as `merge_pr.py` does: the word covers deleting the branch on GitHub. Never without `-R`:
+     gh then also removes the worktree holding the branch, under a live chat.
 6. **After the merge:** the `cleanup-merged` skill.

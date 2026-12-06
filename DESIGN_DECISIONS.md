@@ -3,6 +3,23 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## A merge on the user's word deletes the branch on GitHub, with `-R`, 2026-12-06
+
+**Decision (the maintainer),** on #222. A merge through `merge_pr.py` deleted the head branch
+at the merge, while a merge on the user's word (`ship-change` step 5) did not. That left the
+task branch on GitHub and made `cleanup-merged` step 3 ask: "waarom moet je dit vragen dit is
+toch deel vande automatisch opruim flow ?" (2026-12-05). He agreed to narrow the issue to that
+one line ("4 ja"). Measured on #226 (2026-12-06): `gh pr merge --delete-branch` without `-R`,
+run from another worktree of the repository, also removed the task's worktree and its local
+branch under a live chat. gh 2.101's source (`pkg/cmd/pr/merge/merge.go`) skips the local side
+whenever `--repo` is given (`CanDeleteLocalBranch = !Changed("repo")`), and that is the form
+`merge_pr.py` uses. To the proposal "the word route uses `gh pr merge <n> -R <owner/repo>
+--<method> --match-head-commit <sha> --delete-branch`, the same form as `merge_pr.py`; that
+script and the guards stay untouched" he answered "akkoord" (2026-12-06). The user's word on
+the merge covers deleting the merged branch on GitHub. The local branch and the worktree wait
+for `cleanup-merged`. **Rejected:** `--delete-branch` without `-R`; a separate deletion in
+`cleanup-merged` without asking. **Binds:** `ship-change` step 5. **Detail:** issue #222.
+
 ## One `Verified:` line per landing, in local-main mode the lander's, 2026-12-05
 
 **Decision (the maintainer),** on #226, to the overview's proposal "one `Verified:` line per

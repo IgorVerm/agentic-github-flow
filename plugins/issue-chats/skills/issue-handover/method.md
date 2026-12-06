@@ -32,8 +32,9 @@ sidebar only after the merge and its cleanup.
 **In local-main mode** (the core plugin's `landing.py` decides per repository, `ship-change`
 step 1): a chat's task ends when its work has *landed* on the local landing branch (the
 `ship-change` skill's `local-main.md`, §1, or §2 where an agent that did not write it reviews and
-lands it). The chat records the landing, hands over and archives itself in that same turn: its
-commits are on local main, where the primary checkout keeps them, so the archive loses nothing.
+lands it). Whoever lands posts the landing comment, once; the chat hands over and archives
+itself in that same turn: its commits are on local main, where the primary checkout keeps
+them, so the archive loses nothing.
 The push of the landing branch stays the user's word, given in any chat (`local-main.md` §5);
 its cleanup closes the landed issues.
 
@@ -82,7 +83,7 @@ does the overview chat (§8).
 most important ready issue from an area no working chat is in yet. An area is taken while an
 open issue with its label is assigned (the claim) and its newest claim or hand-off comment
 (right after the signature: `claimed for chat`, `ready to push:`, `pull request opened:` or
-`landed on local <branch> at`, skill `issue-handover`) is a claim. An issue whose branch is ready
+`Landed on local <branch> at`, skill `issue-handover`) is a claim. An issue whose branch is ready
 to push, or whose work landed on local main, stays assigned until the merge or the verified push
 closes it, but no chat works on it any more. `priority: critical` and
 `priority: high` still go first, even in a taken area. An issue counts as in a free area when it
@@ -206,7 +207,8 @@ Each issue chat runs this:
    grant for the push the chat pushed and opened the pull request before the pick (the comment
    then opens `pull request opened: #<n>`): it tells the user and goes on with item 4 in the
    same turn. In local-main
-   mode the comment opens `landed on local <branch> at <commit>`, the chat tells the user what
+   mode the comment opens `Landed on local <branch> at <commit>`, posted once by whoever lands,
+   and the chat tells the user what
    landed in place of asking for a push, ends its own live work and archives itself (item 4
    does not apply).
 4. **Push, see it through, and leave:** when the user says yes, in a later turn, or right

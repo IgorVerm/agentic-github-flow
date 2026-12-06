@@ -2,7 +2,8 @@
 """Checks plugins/core/scripts/review_verdict.py: python3 tests/review_verdict.py.
 
 Protects: plugins/core/scripts/review_verdict.py (gate),
-  plugins/core/scripts/verified_line.py (gate)
+  plugins/core/scripts/verified_line.py (gate),
+  plugins/core/skills/ship-change/local-main.md (gate)
 
 The script owns the review comment's format: it writes the approval or the findings, posts them
 with `gh pr comment`, and parses a comment for merge_pr.py. A stand-in `gh`
@@ -18,12 +19,13 @@ each kind parses, `;` joins kinds, and a missing line, a second line, an unknown
 evidence, `none` without a reason or beside another kind, and a standing check without the
 defect it fails on or the test that fails are refused, with a message that names the colon
 when a kind stands without one; `check --pr` reads the body through gh; the task-check URLs and
-a reviewer's dispute are found.
+a reviewer's dispute are found; the landing comment local-main.md prescribes parses (#226).
 Offline: no network, no real gh.
 """
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -37,6 +39,7 @@ _spec = importlib.util.spec_from_file_location('review_verdict_script', TOOL)
 rv = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rv)  # by path: this test file has the same name
 LINE_TOOL = os.path.join(SCRIPTS, 'verified_line.py')
+LOCAL_MAIN = os.path.join(ROOT, 'plugins', 'core', 'skills', 'ship-change', 'local-main.md')
 _spec = importlib.util.spec_from_file_location('verified_line_script', LINE_TOOL)
 vl = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(vl)
@@ -294,6 +297,19 @@ class VerifiedLine(unittest.TestCase):
         # an info string opens a fence but never closes one
         nested = '```\n```python\nVerified: none: still inside\n```\n'
         self.assertEqual(vl.parse(nested + self.body('Verified: tests: ran')), [('tests', 'ran')])
+
+    def test_the_documented_landing_comment_parses(self):
+        # local-main.md prescribes the landing comment that promote_main.py's gate reads (#226):
+        # filled in, it must parse, or every local-main landing is written in a form the gate
+        # and the report cannot read.
+        with open(LOCAL_MAIN, encoding='utf-8') as f:
+            doc = f.read()
+        blocks = [b for b in re.findall(r'^```text\n(.*?)^```', doc, re.M | re.S)
+                  if 'Landed on local' in b.split('\n', 1)[0]]
+        self.assertEqual(len(blocks), 1, 'one landing comment block in local-main.md')
+        body = blocks[0].replace('<kind>: <evidence>', 'tests: python3 tests/run_all.py, passed')
+        body = re.sub(r'<[^>]+>', 'x', body)
+        self.assertEqual(vl.parse(body), [('tests', 'python3 tests/run_all.py, passed')])
 
     def test_a_task_check_lives_on_the_issue(self):
         pull = 'https://github.com/acme/tool/pull/7#issuecomment-99'

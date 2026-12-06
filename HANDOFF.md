@@ -76,7 +76,8 @@ Checked on 2026-11-29.
   in the git common directory (its header owns the format); in a staged tree without a remote,
   `--base`, `--record` and `import` bring its runs into the pushing machine's record (#225).
   The `Verified:` line's format is owned by `plugins/core/scripts/verified_line.py` (#155):
-  `ship-change` step 4 writes it, `review-change` step 4 checks it against the diff and reruns a
+  `ship-change` step 4 writes it (in local-main mode whoever lands, in the landing comment:
+  `local-main.md` §1, #226), `review-change` step 4 checks it against the diff and reruns a
   task check from its issue comment. The gate (#156): the row `verification gate` (`off` when missing) makes
   `push_branch.py` and `merge_pr.py` check that the body's line parses, and `promote_main.py`
   the landing comment it is given with `--body-file` in local-main mode (#187); `observe` prints

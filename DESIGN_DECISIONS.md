@@ -3,6 +3,21 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## One `Verified:` line per landing, in local-main mode the lander's, 2026-12-05
+
+**Decision (the maintainer),** on #226, to the overview's proposal "one `Verified:` line per
+landing, in the integrator's checked comment, instead of the author's line plus a restated
+copy": "akkoord". In local-main mode a landing carried the line twice, the author's in its
+hand-over and the integrator's restated copy in the landing comment, and in the one repository
+measured the copy was a bullet with a bold `Verified` that `verified_line.py` does not parse.
+Now the author hands over its evidence and no line; whoever lands writes the one line in the
+landing comment that `promote_main.py` reads and that is posted on the issue, plain at the start
+of its line, in the form `verified_line.py` parses. **Rejected:** teaching `verified_line.py`
+the bullet form. **Binds:** `ship-change` `local-main.md` §1 (the comment's form, the owner) and
+§2, `verify` step 5, `review-change` step 4 and `verified-line.md`, `ship-change` step 1's
+review routes, `issue-handover` step 2.
+**Detail:** issue #226.
+
 ## A review's advice: fixed in the pull request, an issue only for a defect, 2026-12-01
 
 **Decision (the maintainer),** on #209, after the overview had turned each review's

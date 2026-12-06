@@ -3,6 +3,20 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Evaluation of verify: the protocol, 2026-12-06
+
+**Decision (the maintainer),** on #232, through the overview chat, on the draft protocol
+`docs/evaluations/verify-effect.md`: "akkoord met drempels maar duidelijk opsplitsen". The
+thresholds, the observation window of 14 days, the minimum samples and the weighting of cache
+reads in H5 stand as drafted, and the protocol is frozen. He did not pick between the two dates
+for the game repository; the overview took the draft's recommendation: the primary split starts
+at the first `Verified:` landing (2026-11-28), and the split at its `## Verification` section
+(2026-12-05) is reported beside it, clearly apart, so both readings stay visible. "duidelijk
+opsplitsen" also binds the work: one sub-issue per group of hypotheses, each standing on its own
+with its own `Check:`, paths and order, one pull request each. **Rejected:** the 2026-12-05 date
+as the only split. **Binds:** `docs/evaluations/verify-effect.md` (§2, §10), the sub-issues of
+#232. **Detail:** issue #232.
+
 ## One `Verified:` line per landing, in local-main mode the lander's, 2026-12-05
 
 **Decision (the maintainer),** on #226, to the overview's proposal "one `Verified:` line per

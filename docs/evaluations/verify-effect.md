@@ -1,8 +1,8 @@
 # Evaluation protocol: does verify pay off? (#232)
 
-Status: **draft, not approved.** Written before any outcome data was read. Once the maintainer
-approves it, it is frozen: a later change is listed in §10 with its date and reason, and the
-report names it.
+Status: **approved by the maintainer, 2026-12-06, and frozen** (`DESIGN_DECISIONS.md`,
+*Evaluation of verify: the protocol*). Written before any outcome data was read. A later change
+is listed in §10 with its date and reason, and the report names it.
 
 This file owns the definitions, periods, thresholds and the classification procedure of the
 evaluation. The measures it names are built in `plugins/core/scripts/verify_report.py` (H1, H2,
@@ -44,11 +44,14 @@ Notes the verdicts depend on:
   earlier use of the word `Verified` in comments (from 2026-09-29). Its comparison is therefore
   *the core method on top of an existing gate*, not *verify against no verification*. The report
   says so beside every game-repository verdict.
-- Its `## Verification` section landed only on 2026-12-05 00:47 UTC. Choice for the
-  maintainer: (a, recommended) the after-period starts at the first `Verified:` landing,
-  2026-11-28, and 2026-12-05 is reported as a second marker for `fast`/`full` seconds only; or
-  (b) the after-period starts 2026-12-05, which delays any game-repository verdict by about a
-  week.
+- **Two splits in the game repository.** Its `## Verification` section landed only on
+  2026-12-05 00:47 UTC. The **primary split** is the one in the table: the after-period starts at
+  the first `Verified:` landing, 2026-11-28 16:03 UTC, and its verdicts are the game
+  repository's verdicts. The **second split** ends the transition at 2026-12-05 00:47 UTC
+  instead, with every other rule unchanged (the same *L*, *W*, minimums and thresholds), and is
+  reported beside the primary one in its own clearly labelled column, so both readings stay
+  visible. Where the two disagree, the report says so; the second split never replaces the
+  primary verdict (`DESIGN_DECISIONS.md`, 2026-12-06).
 - **A landing belongs to the period in which its issue's work started**: the first commit of its
   branch (this repository), or its claim comment or first commit (game repository), whichever is
   earlier. Work started before the transition and landed after it belongs to the transition and
@@ -241,4 +244,5 @@ the earliest date on which the minimum could be met.
 
 ## 10. Changes after approval
 
-None yet.
+None yet. On approval (2026-12-06) the draft's open choice in §2 was settled: the game
+repository's primary split starts 2026-11-28, with the 2026-12-05 split reported beside it.

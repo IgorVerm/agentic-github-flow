@@ -207,6 +207,37 @@ the verdict is *no difference*.
 the placebo reaches the same verdict at a comparable size, the real verdict is *too little data*:
 the difference is not attributable to the method.
 
+### 6.7 Reporting: the numbers first, the verdict after
+
+The maintainer wants a result for every category of the thresholds, not only a pass or fail
+(2026-12-06, `DESIGN_DECISIONS.md`). So the report gives one row per measure below, per
+repository, and for the game repository per split (the primary split and the 2026-12-05 split in
+separate columns). The verdict comes after the rows, never instead of them.
+
+Each row gives:
+- the before value and the after value, side by side;
+- the difference or ratio and its 90% interval;
+- the threshold it is compared with, or *no threshold of its own* for a measure reported beside
+  a verdict;
+- *n* on each side (landings, defects, tests or issues, whichever the measure counts);
+- the command that produced it;
+- *too little data* in place of the interval when the minimum of §7 is not met. The counts are
+  still shown.
+
+| Hypothesis | Rows |
+|---|---|
+| H1 | Share caught before landing (the verdict measure); share caught per stage: author, review, gate-ci; misses per stage |
+| H2 | Escapes per landing and the ratio (the verdict measure); findings rounds per landing; median wall-clock per landing (the two guardrails, each with its +25% limit); `fast`/`full` seconds per landing (reported, not judged; *missing* where no record exists) |
+| H3 | Mutation kill rate (the verdict measure); share failing on base for the right reason (against 70%); share weak (against 20%); share failing by absence; survival at 30 days; later catches; flake rate; seconds per catch |
+| H4 | Each of the five measures with its ±20% band: lint warnings added, complexity added per function, churn at 14 and 30 days, defect-attributed lines, review findings per 100 lines; a measure that is *not informative* says so |
+| H5 | Full cost per landed issue (the verdict measure), then its parts: input, cache writes, cache reads, output and weighted tokens; active time and claim-to-landing time; tool calls and refused or failed calls; questions to the maintainer; time to the first green run; verification share; attributed fix cost (the gain) |
+
+After the rows of each hypothesis come:
+- the strata table (size and area cells);
+- the placebo split's result;
+- the classifiers' kappa where the hypothesis rests on classification;
+- the verdict, with the rule of §6 that produced it.
+
 ## 7. Minimum sample
 
 Per repository and per period, with *W* elapsed:
@@ -244,5 +275,9 @@ the earliest date on which the minimum could be met.
 
 ## 10. Changes after approval
 
-None yet. On approval (2026-12-06) the draft's open choice in §2 was settled: the game
-repository's primary split starts 2026-11-28, with the 2026-12-05 split reported beside it.
+On approval (2026-12-06):
+- The draft's open choice in §2 was settled: the game repository's primary split starts
+  2026-11-28, with the 2026-12-05 split reported beside it.
+- The same day the maintainer clarified what he wants reported. Every category of the
+  thresholds gets its measured result, not only a verdict: §6.7 was added. The definitions and
+  thresholds are unchanged.

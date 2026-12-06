@@ -13,9 +13,13 @@ for the game repository; the overview took the draft's recommendation: the prima
 at the first `Verified:` landing (2026-11-28), and the split at its `## Verification` section
 (2026-12-05) is reported beside it, clearly apart, so both readings stay visible. "duidelijk
 opsplitsen" also binds the work: one sub-issue per group of hypotheses, each standing on its own
-with its own `Check:`, paths and order, one pull request each. **Rejected:** the 2026-12-05 date
-as the only split. **Binds:** `docs/evaluations/verify-effect.md` (§2, §10), the sub-issues of
-#232. **Detail:** issue #232.
+with its own `Check:`, paths and order, one pull request each. He then clarified what he meant:
+"ik bedoel niet gewoon pass fail zeggen maar per categorie van dei drempels resultaat geven aan
+me". So the report gives, for every threshold category, per repository and per split: the
+measured before and after values, the 90% interval, the threshold and *n*. The verdict follows
+the numbers and never replaces them. **Rejected:** the 2026-12-05 date as the only split; a
+report of verdicts alone. **Binds:** `docs/evaluations/verify-effect.md` (§2, §6.7, §10), the
+sub-issues of #232. **Detail:** issue #232.
 
 ## One `Verified:` line per landing, in local-main mode the lander's, 2026-12-05
 

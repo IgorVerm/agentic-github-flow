@@ -301,3 +301,14 @@ On approval (2026-12-06):
 - The same day the maintainer clarified what he wants reported. Every category of the
   thresholds gets its measured result, not only a verdict: §6.7 was added. The definitions and
   thresholds are unchanged.
+- The same day, the independent review of the pull request found gaps that would have left a
+  verdict to be chosen after the data were read. These rules were added and no number changed;
+  they wait for the maintainer's word:
+  - the order in which the verdict rules are tried, where H2's band overlaps its thresholds;
+  - H3's *no difference* and *too little data* written out as H1's;
+  - the rule for a before value of zero (+0.5 on event counts, means when a before median is 0);
+  - the two reasons for *too little data*;
+  - the strata rule for cells that go the other way;
+  - the placebo as the before-period split in its middle, with no "comparable size";
+  - H4 with fewer than 3 informative measures;
+  - the definition of *seconds per catch*.

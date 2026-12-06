@@ -18,27 +18,34 @@ they would stay behind for good.
 ## 1. Small change: the author lands it
 
 After SKILL steps 1 to 3 and 5, write the landing comment (below) to a file outside the
-repository, then from your worktree:
-`python3 <plugin>/scripts/promote_main.py --body-file <file> <commit>` ([promote_main.py](../../scripts/promote_main.py)).
-It asks `landing.py` again and refuses unless the mode is local main, reads the row
-`verification gate` (as `push_branch.py` does: `enforce` refuses without a `Verified:` line in
-the file that parses, `observe` reports it and lands), then checks the primary checkout and
-fast-forwards its landing branch to exactly that commit (its header lists every check). It is
-the compare-and-swap of the landing: nobody claims or releases a slot, and of two landings at
-once git lets one through.
+repository, then from your worktree, as a call of its own:
+`python3 <plugin>/scripts/promote_main.py --body-file <file> --issue <n> <commit>`
+([promote_main.py](../../scripts/promote_main.py); `--issue` once per issue the landing
+closes, `--no-issue "<reason>"` for a change without one, `--dry-run` to check only).
+Before it changes anything it asks `landing.py` again and refuses unless the mode is local
+main, reads the row `verification gate` (as `push_branch.py` does: `enforce` refuses without a
+`Verified:` line in the file that parses, and without `--issue` or `--no-issue`; `observe`
+reports it and lands), checks the comment's first line and overlap result and reads each issue
+with `gh`. Then it checks the primary checkout, fast-forwards its landing branch to exactly
+that commit and posts the file on each issue that does not have it yet (its header lists every
+check). It is the compare-and-swap of the landing: nobody claims or releases a slot, and of
+two landings at once git lets one through.
 
 - Refused because `<landing>` or `origin/<landing>` is not in the candidate: merge it into your
   branch (SKILL step 2), re-check per §3, run it again.
-- Refused with `landing mode unknown` (GitHub could not be asked, as inside the sandbox): run
-  it again as a call of its own (SKILL step 1, **unknown**).
+- Refused with `landing mode unknown`, or because an issue could not be read (GitHub could not
+  be asked, as inside the sandbox): run it again as a call of its own (SKILL step 1,
+  **unknown**).
+- Exit 3, landed but a comment not posted: run the `--post-only` command it prints, which
+  posts only where the comment is missing. Never land again to post it.
 - Any other refusal, or git's: stop and report. Never retry with weaker flags, and never stash,
   move or delete another session's files in the primary checkout to make it pass. If your client
   may not reach the primary checkout, hand the landing to an agent that may.
 
-Once it landed, post the landing comment on the issue, on either route:
-`gh issue comment <n> --body-file <file>`, the file the gate read. In the same landing, when
-the repository keeps `archive_implementations.md`, add its line
-`YYYY-MM-DD — <item> (#n) — landed <commit>`. The landing comment:
+The script posts the landing comment, on either route; do not post it yourself. In the same
+landing, when the repository keeps `archive_implementations.md`, add its line
+`YYYY-MM-DD — <item> (#n) — landed <commit>`. The landing comment, its first line as shown
+(`<sha>` a prefix of the landed commit):
 
 ```text
 🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>; efficient design: <result>
@@ -61,7 +68,8 @@ The issue stays open, assigned to you, until the push.
    requirements goes back to the author; a new author commit needs a new review.
 3. **It lands S.** `git fetch origin` first. Before each `promote_main.py` call below it writes
    step 4's record, naming the commit that call lands, to a file outside the repository and
-   passes it as `--body-file <file>`, so the gate reads the `Verified:` line as checked. When the local `<landing>` and the fetched
+   passes it as `--body-file <file> --issue <n>`, so the gate reads the `Verified:` line as
+   checked and the script posts the record. When the local `<landing>` and the fetched
    `origin/<landing>` are both in S: the overlap check (SKILL step 5) on S's branch, then
    `promote_main.py <S>`. Otherwise it builds away from the landing branch:
    `python3 <plugin>/scripts/new_worktree.py -C <primary checkout> <n>-integrate --branch integrate/<n> --base <landing>`,
@@ -74,8 +82,8 @@ The issue stays open, assigned to you, until the push.
    paths by name, read the complete staged diff, then commit without paths. The full gate runs on
    that result M, then the overlap check, then `promote_main.py <M>`. Its refusals are handled
    as in §1: a moved landing branch is merged into the integration branch and checked per §3.
-4. **It records** on the issue with `gh issue comment <n> --body-file <file>`, the file the
-   gate read: §1's landing comment, signed by the reviewer, with the landing branch's commit
+4. **It records** on the issue through that call, which posts the file once it landed:
+   §1's landing comment, signed by the reviewer, with the landing branch's commit
    before, S, which commit each check covered, the efficient design result as checked, and
    the landing's one `Verified:` line, written by the reviewer from the author's evidence and
    what it ran itself. The author posts no second landing comment.

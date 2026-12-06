@@ -630,12 +630,10 @@ class Measures(unittest.TestCase):
         # them: both print <5
         self.assertIn('| after | >300 | <5 |', out)
         self.assertIn('| after | <=50 | <5 |', out)
-        second = out.split('## Second split', 1)[1]
-        # the second split's after-period holds 5, but 2 fewer than the primary one's 7: the
-        # primary table minus this one would give those 2 away
-        self.assertIn('| after | all | <5 |', second)
-        self.assertIn('| after | <5 | <5 | <5 | <5 |', second)
-        self.assertIn('| before | all | <5 |', second)
+        # the second split stays in the --out file: one table on stdout, none to subtract
+        self.assertEqual(out.count('| Period | Stratum |'), 1)
+        self.assertNotIn('Second split', out)
+        self.assertIn('is in the --out file only', out)
         self.assertIn('| after | 0 | 1 | 1 | 0 |', out)  # misses per stage
         self.assertNotIn('pr#', out)
         self.assertNotIn('#15', out)

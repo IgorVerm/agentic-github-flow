@@ -18,6 +18,23 @@ the bullet form. **Binds:** `ship-change` `local-main.md` §1 (the comment's for
 review routes, `issue-handover` step 2.
 **Detail:** issue #226.
 
+## A gh body with a backtick: refused by the sandbox-network guard, 2026-12-01
+
+**Decision (the maintainer),** on #208: a `gh` call whose body holds a backtick stays in the
+sandbox even inside single quotes and fails there, and agents then retry it with the sandbox
+off. Of the overview's three options, (a) a sentence in `rules/core.md`, (b) the skills only, or
+(c) the sandbox-network guard, he answered "akkoord" to (c) (2026-12-01), as the repository's
+`AGENTS.md` asks of a rule that must hold every time. **What:** the guard refuses a gh body or
+title with a backtick, with or without a `cd`, and names the form that runs outside: the body
+through `--body-file "<file>"`; a title, which has no file option (a backtick in `--title` was
+measured to break the same way, 2026-12-05), as a placeholder `'<title>'` the agent fills in
+itself without backticks. Review rounds 3 to 7 kept finding spellings where removing backticks
+changed what bash expands (`${V%.*}`, `{1.\`.3}`, a leading `#`); of the overview's options (a)
+another round or (b) no rewritten title, the maintainer chose "b, push 208 als het klaar is"
+(2026-12-06). **Rejected:** (a) and (b) of the first question; naming the title without its
+backticks. **Binds:** `plugins/guards/scripts/pre_tool_sandbox_network.py` (its header, kind
+4), `tests/sandbox_network_guard.py`. **Detail:** issue #208.
+
 ## A review's advice: fixed in the pull request, an issue only for a defect, 2026-12-01
 
 **Decision (the maintainer),** on #209, after the overview had turned each review's

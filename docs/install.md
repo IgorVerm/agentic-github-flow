@@ -235,7 +235,9 @@ a narrow entry instead, one fixed command at a path the sandbox cannot write.
   entry.
 - **A backtick anywhere in the call**, even inside single quotes (measured 2026-11-30, #195):
   `gh issue comment <n> --body '… `code` …'` stays inside and fails on gh's configuration. Body
-  text, which is Markdown, goes in through `--body-file <file>`, written outside the repository.
+  text, which is Markdown, goes in through `--body-file <file>`, written outside the repository;
+  the sandbox-network guard refuses a gh body or title with a backtick and names that form, with
+  a title, which has no file option, left as `'<title>'` to write without backticks (#208).
 - **Another path than the entry names.** A script run from a checkout of this repository
   (`<worktree>/plugins/core/scripts/push_branch.py`) never matches the installed path, and must
   not: a worktree is writable from inside the sandbox. Agents run the scripts at `<plugin>` as

@@ -174,26 +174,47 @@ limit.
 All intervals are 90% bootstrap intervals over landings (10,000 resamples, a fixed seed in the
 script). Each verdict is computed per repository.
 
-Rules that hold for every hypothesis below:
-- **Order.** The rules are tried in this order and the first that holds gives the verdict:
-  *helps*, *hurts*, *no difference*, *too little data*. So where a band of *no difference* and a
-  threshold of *helps* or *hurts* overlap, *helps* or *hurts* wins.
-- **Too little data has a reason.** The report says which: *below the minimum* of §7, or
-  *inconclusive*, meaning the minimum was met and no other rule held.
-- **A before value of zero.** A ratio of rates (H2's escapes per landing) adds 0.5 to the event
-  count on both sides before dividing. A relative change or ratio of medians (H2's guardrails,
-  H4, H5) uses the means instead of the medians when the before median is 0, and the report says
-  so. A bootstrap resample whose denominator is still 0 counts as an unbounded change in the
-  direction of its numerator. A measure that is 0 on both sides is *not informative*.
+**The verdict procedure.** Each hypothesis's verdict, per repository and split, is reached by
+these steps in this order. The first step that gives a verdict ends the procedure. A *too little
+data* verdict names its step as its reason.
+1. **Minimum.** Below the minimum of §7: *too little data* (*below the minimum*).
+2. **Agreement.** For H1 and H2, a classifiers' kappa below 0.4 (§5): *too little data* (*low
+   agreement*). A kappa from 0.4 to below 0.6 gives no verdict here; the final verdict carries
+   the label *low agreement*.
+3. **No signal.** H2 with no escape in either period: *too little data* (*no events*). H4 with
+   no informative measure: *too little data* (*no informative measure*).
+4. **Base rule.** The hypothesis's rule below, tried as *helps*, then *hurts*, then *no
+   difference*. The first that holds is the base verdict, so where a band of *no difference*
+   overlaps a threshold of *helps* or *hurts*, *helps* or *hurts* wins. If none holds: *too
+   little data* (*inconclusive*). Steps 5 to 7 apply only to a base verdict of *helps* or
+   *hurts*.
+5. **Placebo** (below). If it gives the same verdict as the base: *too little data*
+   (*placebo*).
+6. **Strata** (below). If the direction fails in a cell that counts: *no difference*, with the
+   cells named.
+7. **H2's guardrail.** If H2's base verdict is *helps* and the guardrail is breached: *no
+   difference*, with the trade-off stated.
+
+Otherwise the base verdict stands.
+
+**Values of zero.**
+- **H2's ratio of escape rates** adds 0.5 to the escape count of each period before dividing
+  by its landings. Every resample is then defined: a period's landings are never 0 above the
+  minimum.
+- **A ratio or relative change of medians** (H2's guardrails, H4, H5) uses the means in place of
+  the medians when the before median is 0, and the report says so. In a bootstrap resample:
+  - 0 before and 0 after counts as no change (ratio 1);
+  - 0 before and more than 0 after counts as an unbounded increase.
+- **An H4 measure that is 0 in both periods** is *not informative*.
+- **A guardrail that is 0 in both periods** has not risen.
 
 1. **H1:** difference *d* = share caught (after) − share caught (before). Helps: interval above
    0 and *d* ≥ +10 points. Hurts: interval below 0 and *d* ≤ −10 points. No difference: the
    whole interval within ±10 points. Otherwise too little data.
 2. **H2:** ratio *r* = escapes per landing (after ÷ before). Helps: interval below 1 and
    *r* ≤ 0.75. Hurts: interval above 1 and *r* ≥ 1.33. No difference: the whole interval within
-   [0.67, 1.5]. Otherwise too little data. Guardrail: if the median findings rounds per landing or
-   the median wall-clock per landing rises by more than 25%, H2 cannot be *helps*; it becomes *no
-   difference* with the trade-off stated.
+   [0.67, 1.5]. Otherwise too little data. Guardrail (step 7): the median findings rounds per
+   landing or the median wall-clock per landing rises by more than 25% (point estimate).
 3. **H3:** primary, the difference in mutation kill rate of a landing's own tests (after −
    before), with the rule of H1: helps at ≥ +10 points with the interval above 0, hurts at
    ≤ −10 points with the interval below 0, no difference when the whole interval lies within
@@ -203,9 +224,9 @@ Rules that hold for every hypothesis below:
 4. **H4:** each informative measure gets a relative change of the period medians with its
    interval and an equivalence band of ±20%. Helps: at least 3 measures better beyond the band
    (interval outside it) and none worse beyond it. Hurts: the mirror. No difference: every
-   measure's interval within the band. Otherwise too little data. With fewer than 3
-   informative measures H4 can be only *no difference* or *too little data*, and the report
-   says so.
+   measure's interval within the band. Otherwise too little data. With one or two informative
+   measures H4 can be only *no difference* or *too little data*, and the report says so; with
+   none, step 3 applies.
 5. **H5:** ratio of the median full cost per landed issue (after ÷ before). Helps: interval
    below 1 and ratio ≤ 0.85. Hurts: interval above 1 and ratio ≥ 1.15. No difference: the whole
    interval within [0.87, 1.15]. Otherwise too little data. Time gets the same rule, reported
@@ -216,16 +237,22 @@ Rules that hold for every hypothesis below:
 
 **Comparable work.** Every measure is broken down by size (changed lines ≤ 50, 51–300, > 300)
 and by area (this repository: the plugin or `tests`/`tools`; game repository: the crate or
-tool folder). A *helps* or *hurts* verdict also requires that the point estimate lies on the
-same side of no change in every cell with at least 10 landings per period. If it does not, the
-verdict is *no difference*, and the report names the cells that went the other way. With no such
-cell the rule is not applied, and the report says so.
+tool folder).
 
-**Placebo split.** The same analysis is run on the before-period alone, split in its middle:
-its first half against its second half, with the same rules. If the placebo gives *helps* or
-*hurts* in the same direction as the real verdict, the real verdict becomes *too little data*
-(*inconclusive*): the difference is not attributable to the method. If either half is below the
-minimum of §7, the placebo is *not possible*; the report says so beside the verdict, which stands.
+**The strata rule (step 6).**
+- **Which cells count.** A cell counts when both periods have at least 10 landings in it (for
+  H5, landed issues) and the measure can be computed in both. For H1 that means at least one
+  defect in each period.
+- **The test.** In every cell that counts, the point estimate must lie on the same side of no
+  change as the base verdict.
+- **H4.** The test is applied to each measure that counted towards the 3 of the base verdict. A
+  measure that fails it no longer counts. If fewer than 3 remain, the direction has failed.
+- **No cell counts:** the rule is not applied, and the report says so.
+
+**The placebo (step 5).** The before-period alone is split in its middle, and its first half is
+compared with its second half by steps 1 to 4 only. The real verdict's strata, guardrail and
+placebo are not applied to it. If either half is below the minimum of §7, the placebo is *not
+possible*: the report says so beside the verdict, and the procedure goes on to step 6.
 
 ### 6.7 Reporting: the numbers first, the verdict after
 
@@ -312,3 +339,13 @@ On approval (2026-12-06):
   - the placebo as the before-period split in its middle, with no "comparable size";
   - H4 with fewer than 3 informative measures;
   - the definition of *seconds per catch*.
+- The same day, round 2 of the review found that these rules could still decide a case in two
+  ways. §6 now gives one verdict procedure with fixed steps: minimum, agreement, no signal, base
+  rule, placebo, strata, H2's guardrail. Each *too little data* names its step. Also added:
+  - zero escapes in both periods is *no events*;
+  - 0/0 in a resample counts as no change;
+  - which strata cells count, including H1's cells without a defect;
+  - how H4's measures meet the strata rule;
+  - the placebo uses steps 1 to 4 only.
+
+  No number changed. This waits for the maintainer's word.

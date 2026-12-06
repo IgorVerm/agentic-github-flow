@@ -60,7 +60,7 @@ class Selection(unittest.TestCase):
         self.assertIsNone(why)
         self.assertEqual(set(names), set(ALWAYS) | {
             'verify.py', 'verify_report.py', 'worktree_tools.py', 'pre_push_checks.py',
-            'push_branch.py'})
+            'push_branch.py', 'promote_main.py'})
 
     def test_a_shared_script_runs_every_test_that_imports_it(self):
         names, _ = select('plugins/core/scripts/landing.py')

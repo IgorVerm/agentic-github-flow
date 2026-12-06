@@ -80,9 +80,10 @@ Checked on 2026-11-29.
   `local-main.md` §1, #226), `review-change` step 4 checks it against the diff and reruns a
   task check from its issue comment. The gate (#156): the row `verification gate` (`off` when missing) makes
   `push_branch.py` and `merge_pr.py` check that the body's line parses, and `promote_main.py`
-  the landing comment it is given with `--body-file` in local-main mode (#187); `observe` prints
+  the landing comment it is given with `--body-file` in local-main mode (#187), which it checks
+  before the landing and posts on each `--issue` after it (#231); `observe` prints
   `OBSERVED, not refused`, `enforce` refuses the unasked push, the automatic merge and the
-  landing on local main.
+  landing on local main (there also one without `--issue` or `--no-issue`).
   The report (#159, a small first version): `plugins/core/scripts/verify_report.py --since
   <date|commit>`, run on demand outside the sandbox, prints Markdown over the period asked:
   merged changes reverted, findings rounds per merged pull request and per landing on local main

@@ -15,8 +15,8 @@ and records the comments; the landing comment is posted once per issue (open or 
 rerun posts nothing; a wrong first line, another commit's sha or branch, no overlap result, an
 unreadable issue, a gh that cannot reach GitHub or run, and no repository each refuse before the
 landing branch moves; a post that fails after the landing exits 3 and --post-only posts it;
---no-issue, --dry-run and the gate's answer to a missing --issue. Offline: no network, no real
-gh.
+--no-issue, --dry-run, the gate's answer to a missing --issue, and output a cp1252 console
+cannot encode (#239 review). Offline: no network, no real gh.
 """
 import json
 import os
@@ -43,7 +43,7 @@ def git(cwd, *args, check=True):
 
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'w') as f:
+    with open(path, 'w', encoding='utf-8') as f:
         f.write(text)
 
 
@@ -282,11 +282,11 @@ class Promote(Repo):
 # signed-in account. `view_fails`/`comment_fails` make a call fail with the given error output.
 STUB = r'''import json, os, sys
 path = os.environ['STUB_GH']
-s = json.load(open(path))
+s = json.load(open(path, encoding='utf-8'))
 a = sys.argv[1:]
 s.setdefault('log', []).append(a)
 def done(code):
-    json.dump(s, open(path, 'w')); sys.exit(code)
+    json.dump(s, open(path, 'w', encoding='utf-8')); sys.exit(code)
 issues = s.setdefault('issues', {})
 if a[:2] == ['issue', 'view']:
     if s.get('view_fails'):
@@ -299,7 +299,8 @@ if a[:2] == ['issue', 'comment']:
     if s.get('comment_fails'):
         sys.stderr.write(s['comment_fails']); done(1)
     assert a[a.index('--body-file') + 1] == '-', a
-    issues[a[2]]['comments'].append({'body': sys.stdin.read(), 'viewerDidAuthor': True,
+    issues[a[2]]['comments'].append({'body': sys.stdin.buffer.read().decode('utf-8'),
+                                     'viewerDidAuthor': True,
                                      'author': {'login': 'me'}})
     print('https://github.com/acme/tool/issues/%s#issuecomment-1' % a[2]); done(0)
 done(4)
@@ -325,16 +326,16 @@ class LandingComment(Repo):
 
     def set_state(self, **values):
         try:
-            with open(self.state) as f:
+            with open(self.state, encoding='utf-8') as f:
                 s = json.load(f)
         except OSError:
             s = {}
         s.update(values)
-        with open(self.state, 'w') as f:
+        with open(self.state, 'w', encoding='utf-8') as f:
             json.dump(s, f)
 
     def get_state(self):
-        with open(self.state) as f:
+        with open(self.state, encoding='utf-8') as f:
             return json.load(f)
 
     def calls(self, *head):
@@ -394,6 +395,9 @@ class LandingComment(Repo):
             "another commit's sha": self.comment(self.before[:10]),
             'another branch': self.comment(sha[:10], branch='editor'),
             'no Overlap': self.comment(sha[:10], overlap=''),
+            'an empty overlap result': self.comment(sha[:10], overlap='overlap: ; '),
+            'the placeholder as overlap result': self.comment(sha[:10],
+                                                               overlap='overlap: <result>; '),
         }
         for why, text in wrong.items():
             with self.subTest(why):
@@ -438,6 +442,8 @@ class LandingComment(Repo):
         for args, why in (
                 (('--issue', '7', sha), '--issue needs --body-file'),
                 (('--body-file', body, '--issue', 'x7', sha), '--issue takes an issue number'),
+                (('--body-file', body, '--issue', '\N{SUPERSCRIPT TWO}', sha),
+                 '--issue takes an issue number'),
                 (('--body-file', body, '--issue', '7', '--no-issue', 'why', sha),
                  '--issue and --no-issue exclude each other'),
                 (('--body-file', body, '--no-issue', ' ', sha), '--no-issue needs a reason'),
@@ -447,6 +453,19 @@ class LandingComment(Repo):
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                 self.assertIn('promote: usage: ' + why, r.stderr)
                 self.assertUnmoved(r)
+
+    def test_output_a_console_cannot_encode_is_replaced(self):
+        # a Windows console or pipe without UTF-8 mode encodes stdout as cp1252, which has no
+        # robot face (in the header) and no check mark (in a --no-issue reason)
+        cp1252 = {'PYTHONIOENCODING': 'cp1252', 'PYTHONUTF8': '0'}
+        sha = self.task({'app.txt': 'two\n'})
+        r = self.promote('-h', env=cp1252)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('--post-only', r.stdout)
+        r = self.promote('--no-issue', 'fixtures \N{CHECK MARK}', sha, env=cp1252)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('no issue: fixtures ?', r.stdout)
+        self.assertEqual(git(self.primary, 'rev-parse', 'main'), sha)
 
     # (c) gh failing after the landing
     def test_a_failed_post_exits_3_and_post_only_posts_it(self):

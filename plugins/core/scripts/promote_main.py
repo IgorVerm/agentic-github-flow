@@ -80,8 +80,9 @@ from merge_pr import gate_reason  # noqa: E402  (the gate as push_branch.py and 
 from verify_report import LANDED, LANDED_AT  # noqa: E402  (the reader of the landing comment)
 
 # the landing comment's overlap result: `; overlap: <result>` in its first line (local-main.md
-# §1), or a line `Overlap check: <result>` as a pull request body has it
-OVERLAP_RESULT = re.compile(r"\boverlap(?: check)?\s*:", re.I)
+# §1), or a line `Overlap check: <result>` as a pull request body has it; a result,
+# not an empty label or the template's `<result>`
+OVERLAP_RESULT = re.compile(r"\boverlap(?: check)?[ \t]*:[ \t]*[^\s;<]", re.I)
 GH_TIMEOUT_S = 120
 
 
@@ -215,7 +216,8 @@ def post(command: list, repo: str, already: dict, body: str, rerun: list, cand: 
     if not failed:
         return 0
     print("promote: the landing stands. Post the comment with this command (a call of its own; "
-          "it skips an issue that already has it):\n  "
+          "it skips an issue that already has it; when it fails again, stop and report gh's "
+          "error above):\n  "
           + shlex.join(rerun + [a for n in failed for a in ("--issue", n)] + [cand]),
           file=sys.stderr)
     return 3
@@ -227,7 +229,10 @@ def ancestors(p: str) -> set[str]:
 
 
 def main(argv: list[str]) -> int:
-    sys.stdout.reconfigure(line_buffering=True)  # keep progress and refusals in order
+    # keep progress and refusals in order; a console that cannot encode a character (cp1252 on
+    # Windows without UTF-8 mode) gets `?`, not a traceback
+    sys.stdout.reconfigure(line_buffering=True, errors="replace")
+    sys.stderr.reconfigure(errors="replace")
     fetch, remote, where, body_file, rest = True, "origin", ".", None, []
     issues, no_issue, repo, dry_run, post_only = [], None, None, False, False
     i = 0
@@ -267,7 +272,7 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     wrong = next((f"--issue takes an issue number, not {n!r}" for n in issues
-                  if not n.isdigit()), None)
+                  if not re.fullmatch(r"[0-9]+", n)), None)
     if not wrong and issues and no_issue is not None:
         wrong = "--issue and --no-issue exclude each other"
     elif not wrong and no_issue is not None and not no_issue.strip():

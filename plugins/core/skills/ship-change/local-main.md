@@ -36,8 +36,11 @@ two landings at once git lets one through.
 - Refused with `landing mode unknown`, or because an issue could not be read (GitHub could not
   be asked, as inside the sandbox): run it again as a call of its own (SKILL step 1,
   **unknown**).
-- Exit 3, landed but a comment not posted: run the `--post-only` command it prints, which
-  posts only where the comment is missing. Never land again to post it.
+- Exit 3, landed but a comment not posted: run the `--post-only` command it prints, once,
+  which posts only where the comment is missing. When that fails again (a locked issue, no
+  right to comment), stop and report gh's error. Never land again to post it.
+- `PROMOTED BUT VERIFY FAILED`: the landing branch moved and no comment was posted; stop and
+  report, as it says.
 - Any other refusal, or git's: stop and report. Never retry with weaker flags, and never stash,
   move or delete another session's files in the primary checkout to make it pass. If your client
   may not reach the primary checkout, hand the landing to an agent that may.

@@ -202,7 +202,9 @@ Otherwise the base verdict stands.
   by its landings. Every resample is then defined: a period's landings are never 0 above the
   minimum.
 - **A ratio or relative change of medians** (H2's guardrails, H4, H5) uses the means in place of
-  the medians when the before median is 0, and the report says so. In a bootstrap resample:
+  the medians when the before median is 0, and the report says so. The choice is made once,
+  on the observed values, and every resample uses the same statistic. In every resample, as in
+  the observed values:
   - 0 before and 0 after counts as no change (ratio 1);
   - 0 before and more than 0 after counts as an unbounded increase.
 - **An H4 measure that is 0 in both periods** is *not informative*.
@@ -277,7 +279,7 @@ Each row gives:
 | H2 | Escapes per landing and the ratio (the verdict measure); findings rounds per landing; median wall-clock per landing (the two guardrails, each with its +25% limit); `fast`/`full` seconds per landing (reported, not judged; *missing* where no record exists) |
 | H3 | Mutation kill rate (the verdict measure); share failing on base for the right reason (against 70%); share weak (against 20%); share failing by absence; survival at 30 days; later catches; flake rate; seconds per catch |
 | H4 | Each of the five measures with its ±20% band: lint warnings added, complexity added per function, churn at 14 and 30 days, defect-attributed lines, review findings per 100 lines; a measure that is *not informative* says so |
-| H5 | Full cost per landed issue (the verdict measure), then its parts: input, cache writes, cache reads, output and weighted tokens; active time and claim-to-landing time; tool calls and refused or failed calls; questions to the maintainer; time to the first green run; verification share; attributed fix cost (the gain) |
+| H5 | Full cost per landed issue (the verdict measure), then its parts: input, cache writes, cache reads, output and weighted tokens; active time and wall-clock from the start of work (§2) to landing, as H2's guardrail measures it; tool calls and refused or failed calls; questions to the maintainer; time to the first green run; verification share; attributed fix cost (the gain) |
 
 After the rows of each hypothesis come:
 - the strata table (size and area cells);
@@ -348,4 +350,10 @@ On approval (2026-12-06):
   - how H4's measures meet the strata rule;
   - the placebo uses steps 1 to 4 only.
 
-  No number changed. This waits for the maintainer's word.
+  No number changed. The maintainer approved it on 2026-12-06 ("akkoord met 232"), with the
+  placebo (step 5) before the strata (step 6). After that approval, round 2's advice added two
+  things:
+  - the means-or-medians choice is made once, on the observed values;
+  - the zero rule holds in every resample.
+
+  H5's claim-to-landing time is now the wall-clock from the start of work.

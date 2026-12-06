@@ -21,8 +21,11 @@ the numbers and never replaces them. The independent review of the pull request 
 that would have left a verdict to be chosen after the data were read. The overview put the added
 rules to him (the order in which the verdict rules are tried, a before value of zero, the strata
 and placebo rules, listed in the protocol's §10), with no number changed. He answered "akkoord".
-**Rejected:** the 2026-12-05 date as the only split; a report of verdicts alone. **Binds:** `docs/evaluations/verify-effect.md` (§2, §6.7, §10), the
-sub-issues of #232. **Detail:** issue #232.
+Round 2 of the review then found that the rules could still decide a case in two ways. §6 now
+has one verdict procedure of seven fixed steps, with the placebo before the strata. He answered
+"akkoord met 232". **Rejected:** the 2026-12-05 date as the only split; a report of verdicts
+alone. **Binds:** `docs/evaluations/verify-effect.md` §2, §6, §10; the sub-issues of #232.
+**Detail:** issue #232.
 
 ## One `Verified:` line per landing, in local-main mode the lander's, 2026-12-05
 

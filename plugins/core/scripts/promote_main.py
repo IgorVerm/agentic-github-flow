@@ -200,15 +200,16 @@ def post(command: list, repo: str, already: dict, body: str, rerun: list, cand: 
         if done:
             print(f"promote: #{n} already has this landing comment; not posted again")
             continue
-        try:
+        try:  # the body as bytes: a text pipe would turn its line ends into CRLF on Windows
             r = subprocess.run(command + ["issue", "comment", n, "-R", repo, "--body-file", "-"],
-                               input=body, capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", timeout=GH_TIMEOUT_S)
-            ok, said = r.returncode == 0, (r.stderr.strip() or r.stdout.strip())[:200]
+                               input=body.encode("utf-8"), capture_output=True,
+                               timeout=GH_TIMEOUT_S)
+            out = r.stdout.decode("utf-8", "replace").strip()
+            ok, said = r.returncode == 0, (r.stderr.decode("utf-8", "replace").strip() or out)[:200]
         except (OSError, subprocess.TimeoutExpired) as e:
-            ok, said = False, str(e)
+            ok, said, out = False, str(e), ""
         if ok:
-            print(f"promote: posted the landing comment on #{n}: {r.stdout.strip()}")
+            print(f"promote: posted the landing comment on #{n}: {out}")
         else:
             failed.append(n)
             print(f"promote: landed, comment not posted on #{n}: {said or 'gh failed'}",

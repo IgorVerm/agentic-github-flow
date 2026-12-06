@@ -219,10 +219,12 @@ Your own pull request, in pull-request mode, until it is merged or the user take
      every condition in its header holds. A refusal for a path that merges only on the user's
      word (rules, guards, hooks, permission settings, the installer, CI or deployment
      configuration, the merge and push gates, the switch itself), for removed checks or for the
-     third findings round waits for the user: ask.
+     third findings round waits for the user: ask, and on their word merge as below.
    - **Not switched on:** tell the user that the pull request is ready to merge (green checks,
-     the approving review and its commit) and wait for their word on it; then `gh pr ready <n>`
-     and `gh pr merge <n> -R <owner/repo> --<method> --match-head-commit <sha> --delete-branch`,
-     as `merge_pr.py` does: the word covers deleting the branch on GitHub. Never without `-R`:
-     gh then also removes the worktree holding the branch, under a live chat.
+     the approving review and its commit) and wait for their word on it.
+   - **On the user's word,** on either route: `gh pr ready <n> -R <owner/repo>`, then
+     `gh pr merge <n> -R <owner/repo> --<method> --match-head-commit <sha> --delete-branch`,
+     as `merge_pr.py` does, with the method the repository uses and `<sha>` the head the user
+     approved. The word covers deleting the branch on GitHub. Never without `-R`: gh then also
+     removes the worktree holding the branch, under a live chat.
 6. **After the merge:** the `cleanup-merged` skill.

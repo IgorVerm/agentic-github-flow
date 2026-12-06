@@ -84,7 +84,8 @@ nothing. Four kinds of call are refused:
    `--search` and `--jq`, escaped or quoted alike): `-b`/`--body` of
    `issue create|edit|comment` and `pr create|edit|comment|review|merge` becomes
    `--body-file "<file>"`, and `-t`/`--title` of `issue|pr|release create|edit` loses its
-   backticks, since gh has no title file. Short flags are read as gh's pflag reads them: grouped
+   backticks, since gh has no title file, and nothing else: what a backtick kept literal (a
+   `$` before a name, a `~`, a glob) stays literal. Short flags are read as gh's pflag reads them: grouped
    behind the subcommand's switches (`-rb x`, `-rbx`), with each subcommand's switches and
    value flags taken from its `--help`. A backtick left elsewhere in the call (`--jq`,
    `--search`) leaves no form that runs outside: then it passes.
@@ -919,21 +920,50 @@ GH_BODY_VALUE_FLAGS = {"--attach", "--type", "--parent", "--blocked-by", "--bloc
 
 def drop_backticks(raw: str) -> str:
     """The word as written, without its backticks: each one goes with a backslash that escapes it
-    (outside single quotes), the rest of the quoting stays, so a `$VERSION` still expands."""
-    out, i, state = [], 0, ""
+    (outside single quotes), the rest of the quoting stays, so a `$VERSION` still expands. What a
+    backtick kept literal stays literal: a `$` it separated from the text after it becomes `\\$`
+    (`\\`$\\`HOME` is `$HOME` as text, not the home folder), and an unquoted `*`, `?` or `[` is
+    escaped, so the shell matches no files with it."""
+    out, i, state, dropped = [], 0, "", False
     while i < len(raw):
         c = raw[i]
+        if c == "`" or (c == "\\" and state != "'" and raw[i + 1:i + 2] == "`"):
+            dropped = True
+            i += 1 if c == "`" else 2
+            continue
+        if dropped and state != "'" and out and out[-1] == "$":
+            out[-1] = "\\$"
+        dropped = False
         if c == "\\" and state != "'":
-            if raw[i + 1:i + 2] != "`":
-                out.append(raw[i:i + 2])
+            out.append(raw[i:i + 2])
             i += 2
             continue
         if c in "'\"" and state in ("", c):
             state = "" if state else c
-        if c != "`":
-            out.append(c)
+        elif c in "*?[" and not state:
+            c = "\\" + c
+        out.append(c)
         i += 1
     return "".join(out)
+
+
+def gh_title(value: Word, at: int, flag: str, lead: str) -> list[Word]:
+    """The title of `value` (from `at` on) without its backticks, as words for `flag` after the
+    switches `lead` grouped before it: the value
+    keeps its own quoting; a whole word when the flag part is quoted (`"--title=a \\`x\\`"`, which
+    pflag reads the same), `""` when nothing is left, and a `~` that would now start a word, where
+    the shell puts the home folder, escaped."""
+    if value.raw[:at] != value.value[:at]:  # the flag part is quoted: keep the word whole
+        new = drop_backticks(value.raw)
+        if dequote(new)[at:]:
+            return [Word(new, dequote(new))]
+        return [Word(w, w) for w in (lead, flag) if w] + [quote("")]
+    raw = value.raw[at:]
+    new = drop_backticks(raw)
+    if new.startswith("~") and not (at == 0 and re.match(r"~[\w.+-]*(/|$)", raw)):
+        new = "\\" + new
+    return ([Word(w, w) for w in (lead, flag) if w]
+            + [Word(new, dequote(new)) if new else quote("")])
 
 
 def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
@@ -987,14 +1017,10 @@ def gh_backticks(cmd: list[Word]) -> tuple[list[Word], set[str]]:
         if flag and "`" in value.raw:
             kind = names[flag]
             changed.add(kind)
-            out += [Word(lead, lead)] if lead else []
             if kind == "body":
-                out += [Word("--body-file", "--body-file"), quote("<file>")]
+                out += [Word(w, w) for w in (lead, "--body-file") if w] + [quote("<file>")]
             else:
-                raw = value.raw[at:] if value.raw[:at] == value.value[:at] else None
-                title = (Word(drop_backticks(raw), dequote(drop_backticks(raw))) if raw
-                         else quote(value.value[at:].replace("`", "")))
-                out += [Word(flag, flag), title]
+                out += gh_title(value, at, flag, lead)
         else:
             out += cmd[i:i + step]
         i += step
@@ -1755,7 +1781,7 @@ def reason(found: list, had_cd: bool, directory: str) -> str:
         lines.append(line)
         filtered = filtered or filters
         needs_value = needs_value or any(
-            re.search(r"\$\{?(?!(HOME|USER|PATH|PWD)\b)[A-Za-z_]",
+            re.search(r"(?<!\\)\$\{?(?!(HOME|USER|PATH|PWD)\b)[A-Za-z_]",
                       re.sub(r"'[^']*'", "", w.raw)) for w in new)
     lines.append("Put nothing else in that call: no `&&`, `cd`, pipe, file redirection, "
                  "here-document or `$(...)`; `2>&1` is fine. Run the other parts as separate "

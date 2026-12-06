@@ -510,6 +510,22 @@ def run_all(tmp):
         (r'gh issue edit 5 -t "Release $VERSION: fix \`x\`"',
          '    gh issue edit 5 -t "Release $VERSION: fix x"\n'),
         (r'gh release create v1 -pt"a \`b\` $c"', '    gh release create v1 -p -t "a b $c"\n'),
+        # review round 5: a quoted flag part keeps the word whole, an empty title stays a word,
+        # and what a backtick kept literal stays literal: a `$` it separated from a name, a `~`
+        # that would start the word, an unquoted glob
+        (r'gh issue edit 5 "--title=Fix \`x\` now"', '    gh issue edit 5 "--title=Fix x now"\n'),
+        (r'gh release create v1 "-pta \`b\`"', '    gh release create v1 "-pta b"\n'),
+        (r'gh issue edit 5 "--title=Release $VERSION \`x\`"', 'A variable in it has no value'),
+        (r'gh issue edit 5 -t \` -l bug', '    gh issue edit 5 -t "" -l bug\n'),
+        (r'gh issue edit 5 "-t\`" -l bug', '    gh issue edit 5 -t "" -l bug\n'),
+        (r'gh issue edit 5 -t "\`$\`HOME"', r'    gh issue edit 5 -t "\$HOME"' + '\n'),
+        (r'gh issue edit 5 -t "price $\`5\`"', r'    gh issue edit 5 -t "price \$5"' + '\n'),
+        (r"gh issue edit 5 -t $\`'a'", r"    gh issue edit 5 -t \$'a'" + '\n'),
+        (r'gh issue edit 5 -t~\`x\`', r'    gh issue edit 5 -t \~x' + '\n'),
+        (r'gh issue edit 5 -t f\`*', r'    gh issue edit 5 -t f\*' + '\n'),
+        # unescaped backticks are a substitution in bash; the title is named as written without
+        # them, as the reason says (unchanged since 0fca72f)
+        ('gh issue edit 5 --title "Fix `x` now"', '    gh issue edit 5 --title "Fix x now"\n'),
         # too long to parse, and holding the start of an entry with a middle `*` (re-review)
         ('bash "%s/proj/../evil/tools/remote/run.sh" ' % root + 'a' * 32000,
          'longer than 32000 characters'),

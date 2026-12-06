@@ -26,6 +26,10 @@ has one verdict procedure of seven fixed steps, with the placebo before the stra
 "akkoord met 232". **Rejected:** the 2026-12-05 date as the only split; a report of verdicts
 alone. **Binds:** `docs/evaluations/verify-effect.md` §2, §6, §10; the sub-issues of #232.
 **Detail:** issue #232.
+- 2026-12-06, after review round 3 found more statistical edge cases: "het is een informele test,
+  we moeten dit niet veranderen in een wetenschappelijk onderzoek". Where a statistic is undefined
+  on the data, the script takes a simple default and the report names it. These defaults need no
+  separate approval.
 
 ## One `Verified:` line per landing, in local-main mode the lander's, 2026-12-05
 

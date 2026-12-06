@@ -16,10 +16,10 @@ of the first landing with a `Verified:` line. No defect, revert, finding, test o
 ## 1. The question
 
 Each hypothesis ends as **helps**, **no difference**, **hurts** or **too little data**, by the
-thresholds of §6, per repository. A pooled verdict is secondary (§6.6).
+thresholds of §6, per repository. A pooled verdict is secondary (§6, Pooling).
 
 - **H1, sooner.** Of the defects found, a larger share is caught before landing.
-- **H2, better.** Fewer defects escape per landing, without rework or time rising beyond §6.2.
+- **H2, better.** Fewer defects escape per landing, without rework or time rising beyond H2's guardrail (§6, H2).
 - **H3, useful tests.** The tests written first from the issue's `Check:` catch what they
   should.
 - **H4, code quality.** The changed lines are of better quality.
@@ -173,6 +173,11 @@ limit.
 
 All intervals are 90% bootstrap intervals over landings (10,000 resamples, a fixed seed in the
 script). Each verdict is computed per repository.
+
+**An informal test.** Where a statistic is undefined on the data (an empty cell, an empty
+resample, a zero count, a negative value, a tie), the script takes a simple default and the
+report names it. These defaults need no separate approval and no property-test gate (the
+maintainer, 2026-12-06).
 
 **The verdict procedure.** Each hypothesis's verdict, per repository and split, is reached by
 these steps in this order. The first step that gives a verdict ends the procedure. A *too little
@@ -357,3 +362,7 @@ On approval (2026-12-06):
   - the zero rule holds in every resample.
 
   H5's claim-to-landing time is now the wall-clock from the start of work.
+- The same day, round 3 of the review found more cases where a statistic is undefined on the
+  data. The maintainer ruled: "het is een informele test, we moeten dit niet veranderen in een
+  wetenschappelijk onderzoek". §6 now says that the script takes a simple default in such cases
+  and the report names it. Round 3's broken cross-references (§6.2, §6.6) were fixed.

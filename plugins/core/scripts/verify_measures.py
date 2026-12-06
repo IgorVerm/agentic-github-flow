@@ -72,7 +72,8 @@ Output. --out names the per-landing candidates file (JSON), the input of #234; f
 repository it stays on this machine. stdout gets aggregates only, per period and stratum: a cell
 with fewer than 5 landings prints `<5` in every column, and so does the smallest other cell of
 its dimension (sizes, or areas) while the hidden ones hold 1 to 4 landings together, so that the
-`all` row minus the shown cells does not give them away.
+`all` row minus the shown cells does not give them away. A cell of the second split is `<5` too
+where its landings differ from the primary split's cell by 1 to 4 (one table minus the other).
 
 Read only the periods asked: gh is asked for the pull requests merged and the issues updated
 since the day before the before-period starts, for each counted issue's events, and for the
@@ -600,11 +601,12 @@ def masked(n: int, value) -> str:
     return "<5" if n < MIN_CELL else str(value)
 
 
-def suppressed(cells: list) -> set:
+def suppressed(cells: list, forced: set = frozenset()) -> set:
     """The names of the cells of one dimension (the sizes, or the areas) to print as `<5`: those
-    under 5 landings, and, while the hidden ones hold 1 to 4 landings together, the smallest
-    shown one too, so that the `all` row minus the shown cells does not give them away."""
-    hidden = {name for name, cell in cells if len(cell) < MIN_CELL}
+    under 5 landings and those <forced>, and, while the hidden ones hold 1 to 4 landings
+    together, the smallest shown one too, so that the `all` row minus the shown cells does not
+    give them away."""
+    hidden = {name for name, cell in cells if len(cell) < MIN_CELL or name in forced}
     while 0 < sum(len(c) for n, c in cells if n in hidden) < MIN_CELL:
         shown = [(len(c), n) for n, c in cells if n not in hidden]
         if not shown:
@@ -613,21 +615,37 @@ def suppressed(cells: list) -> set:
     return hidden
 
 
+def cells_of(counted: list, key: str, period: str) -> list:
+    """[(name, landings)] of one period: `all`, the sizes, then the areas (none without a map)."""
+    mine = [x for x in counted if x[key] == period]
+    cells = [("all", mine)] + [(s, [x for x in mine if x["size"] == s]) for s in SIZES]
+    for area in sorted({x["area"] for x in counted} - {"all"}):
+        cells.append((f"area: {area}", [x for x in mine if x["area"] == area]))
+    return cells
+
+
 def aggregates(data: dict, key: str, title: str) -> list:
+    """The table of one split. The second split's cell is also `<5` where its landings differ
+    from the primary cell's by 1 to 4, so that one table minus the other gives none away."""
     counted = [x for x in data["landings"] if x["status"] == "counted"
-               and x[key] in ("before", "after")]
+               and (x[key] in ("before", "after") or x["period"] in ("before", "after"))]
     head = ["| Period | Stratum | Landings | Escape candidates | of which only `Missed by:` | "
             "Landings with an escape candidate | Fix-up commits | Findings items | Failed CI runs "
             "| Control set | Rework commits | Findings rounds | Reverts inside |",
             "|---" * 13 + "|"]
-    rows = []
+    rows, whole = [], {}
     for period in ("before", "after"):
-        mine = [x for x in counted if x[key] == period]
-        cells = [("all", mine)] + [(s, [x for x in mine if x["size"] == s]) for s in SIZES]
-        for area in sorted({x["area"] for x in counted} - {"all"}):
-            cells.append((f"area: {area}", [x for x in mine if x["area"] == area]))
-        hidden = suppressed(cells[1:1 + len(SIZES)]) | suppressed(cells[1 + len(SIZES):])
-        if len(mine) < MIN_CELL:
+        cells = cells_of(counted, key, period)
+        forced = set()
+        if key != "period":
+            primary = dict(cells_of(counted, "period", period))
+            forced = {name for name, cell in cells
+                      if 0 < len({x["id"] for x in cell} ^ {x["id"] for x in primary[name]})
+                      < MIN_CELL}
+        hidden = suppressed(cells[1:1 + len(SIZES)], forced) | \
+            suppressed(cells[1 + len(SIZES):], forced)
+        whole[period] = len(cells[0][1]) < MIN_CELL or "all" in forced
+        if whole[period]:
             hidden |= {name for name, _ in cells}
         for name, cell in cells:
             n = len(cell)
@@ -648,14 +666,13 @@ def aggregates(data: dict, key: str, title: str) -> list:
     misses = ["", "Misses per stage, from the `Missed by:` lines of the escape candidates:", "",
               "| Period | " + " | ".join(STAGES) + " | other |", "|---" * 5 + "|"]
     for period in ("before", "after"):
-        mine = [x for x in counted if x[key] == period]
         tally = {s: 0 for s in STAGES + ("other",)}
-        for x in mine:
-            for e in x["escape_candidates"]:
+        for x in counted:
+            for e in x["escape_candidates"] if x[key] == period else []:
                 for s in e["missed_by"]:
                     tally[s] += 1
-        misses.append(f"| {period} | " + " | ".join(masked(len(mine), tally[s]) for s in tally)
-                      + " |")
+        misses.append(f"| {period} | " + " | ".join("<5" if whole[period] else str(tally[s])
+                                                    for s in tally) + " |")
     return ["", f"## {title}", ""] + head + rows + misses
 
 

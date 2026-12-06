@@ -95,7 +95,7 @@ Checked on 2026-11-29.
   items, failed CI runs), the control set, misses per stage, rework and size and area strata;
   one JSON file with a record per landing, to a path the caller names; aggregates on stdout,
   with `<5` for a cell under 5 landings (and for a cell that would give one away by
-  subtraction). Tested on stubs only.
+  subtraction, within a table or between the two splits). Tested on stubs only.
   `merge_pr.py` guards `## Verification` in two halves: the list of critical systems merges
   alone as an audit change, every other line on the maintainer's word. It holds removed checks
   by the row `removed checks` (`maintainer`, or `reviewer` with a critical or unknown trigger

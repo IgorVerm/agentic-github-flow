@@ -122,8 +122,11 @@ def run(tmp: str, name: str, records: list[dict], target, extra: dict | None = N
              "hook_event_name": "PreToolUse", "tool_input": {"session_id": target, "reason": "t"}}
     event.update(extra or {})
     stdin = raw if raw is not None else json.dumps(event)
+    # the hook runs in the session's project folder: here the repository (#220: from another
+    # repository chat_archivable.py would refuse its local-folder origin)
     return subprocess.run([sys.executable, HOOK], input=stdin, capture_output=True,
-                          text=True, encoding="utf-8", env=ENV).returncode
+                          text=True, encoding="utf-8", env=ENV,
+                          cwd=os.path.join(tmp, "repo")).returncode
 
 
 def wiring() -> list[str]:

@@ -88,8 +88,15 @@ Checked on 2026-11-29.
   <date|commit>`, run on demand outside the sandbox, prints Markdown over the period asked:
   merged changes reverted, findings rounds per merged pull request and per landing on local main
   (an issue closed in the period with a landing comment), the `Verified:` kinds and disputes of
-  both, and `fast` and `full` seconds from this machine's record. The control set,
-  `Missed by:` lines and misses per stage come when #162 needs them.
+  both, and `fast` and `full` seconds from this machine's record. The candidates of H1 and H2
+  of the verify evaluation (#232, protocol `docs/evaluations/verify-effect.md` §2–§4):
+  `plugins/core/scripts/verify_measures.py` (#233), over a before-period, a transition and an
+  after-period (and a second split) with *W* = 14 days: escape candidates (reverts across
+  landings, references and `Missed by:`, reopens, bug issues), caught ones (fix-ups, findings
+  items, failed CI runs), the control set, misses per stage, rework and size and area strata;
+  one JSON file with a record per landing, to a path the caller names; aggregates on stdout,
+  with `<5` for a cell under 5 landings (and for a cell that would give one away by
+  subtraction); the second split only in the file. Tested on stubs only.
   `merge_pr.py` guards `## Verification` in two halves: the list of critical systems merges
   alone as an audit change, every other line on the maintainer's word. It holds removed checks
   by the row `removed checks` (`maintainer`, or `reviewer` with a critical or unknown trigger

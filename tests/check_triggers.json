@@ -92,6 +92,7 @@
     "plugins/*/skills/*", "plugins/*/hooks/*"],
   "tests/verify.py": ["plugins/core/scripts/verify.py", "plugins/core/scripts/landing.py"],
   "tests/verify_report.py": ["plugins/core/scripts/verify_report.py",
+    "plugins/core/scripts/verify_measures.py",
     "plugins/core/scripts/verify.py", "plugins/core/scripts/landing.py",
     "plugins/core/scripts/merge_pr.py", "plugins/core/scripts/review_verdict.py",
     "plugins/core/scripts/verified_line.py"],

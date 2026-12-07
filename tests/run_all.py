@@ -37,7 +37,7 @@ TESTS = ['skills_format.py', 'repo_checks.py', 'claude_permissions.py', 'git_gua
          'audit_dependencies.py', 'worktree_tools.py', 'new_worktree.py', 'installer.py',
          'codex_policy.py', 'overview_state.py', 'start_issue_chat.py', 'chat_archivable.py',
          'merge_landing.py', 'merge_guard.py', 'archive_guard.py', 'landing.py', 'promote_main.py',
-         'merge_pr.py', 'review_verdict.py', 'pre_push_checks.py', 'push_branch.py',
+         'merge_pr.py', 'review_verdict.py', 'repo_trust.py', 'pre_push_checks.py', 'push_branch.py',
          'codex_worker.py', 'codex_tools.py', 'maint_tools.py', 'remove_reaching_rules.py',
          'plugin_validate.py', 'verify.py', 'verify_report.py', 'run_all_changed.py']
 MAP = 'tests/check_triggers.json'

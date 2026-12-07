@@ -419,6 +419,9 @@ def main(argv: list[str]) -> int:
     if effort is not None and effort not in EFFORTS and not a.effort:
         effort = None
     wt = real(a.worktree)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import repo_trust  # beside this file: may git run in another repository (#220)
+    repo_trust.apply(wt)
     try:
         keep, labels = preflight(wt, a.title, a.model, effort, a.prefix, a.handover)
         issue = title_issue(a.title, a.prefix)[1]

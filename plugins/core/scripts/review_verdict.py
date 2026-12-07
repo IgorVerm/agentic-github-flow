@@ -214,6 +214,9 @@ def main(argv: list) -> int:
 
     command = gh_command()
     path, repo = opts["-C"], opts["-R"]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import repo_trust  # beside this file: may git run in another repository (#220)
+    repo_trust.apply(path)
     m = GITHUB_URL.match(git(path, "remote", "get-url", "origin").stdout.strip())
     origin_repo = f"{m.group(1)}/{m.group(2)}" if m else None
     if repo and origin_repo and repo.lower() != origin_repo.lower():

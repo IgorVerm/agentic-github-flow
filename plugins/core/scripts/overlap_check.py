@@ -276,6 +276,9 @@ def check(argv):
         print("usage: see the header of overlap_check.py")
         return 2
     cwd = os.path.abspath(os.path.expanduser(a.cwd))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import repo_trust  # beside this file: may git run in another repository (#220)
+    repo_trust.apply(cwd)
     try:
         base = a.base or default_base(cwd)
         if not verified(cwd, base):

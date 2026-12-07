@@ -296,6 +296,9 @@ def main(argv: list[str]) -> int:
             return 2
         body_file = os.path.abspath(body_file)
 
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import repo_trust  # beside this file: may git run in another repository (#220)
+    repo_trust.apply(where)
     try:
         os.chdir(where)
     except OSError as e:

@@ -30,6 +30,12 @@ import repo_trust  # noqa: E402
 HTTPS = 'https://github.com/example/stand-in.git'
 
 
+def posix(path):
+    """A path as a git configuration value: git reads a backslash there as an escape, so a
+    Windows path with backslashes is a bad config line (exit 128)."""
+    return path.replace('\\', '/')
+
+
 class RepoTrust(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -59,15 +65,16 @@ class RepoTrust(unittest.TestCase):
         cls.git(cls.own, 'worktree', 'add', '-q', '-b', 'agent/1-a', cls.own_wt)
         cls.git(cls.own, 'worktree', 'add', '-q', '-b', 'agent/2-b', cls.sib_wt)
         # stand-ins: other repositories a sandboxed call could have written
-        cls.fsmon = cls.repo(cls.path('fsmon'), extra='[core]\n\tfsmonitor = %s\n' % cls.marker)
+        cls.fsmon = cls.repo(cls.path('fsmon'),
+                             extra='[core]\n\tfsmonitor = %s\n' % posix(cls.marker))
         cls.hooks = cls.repo(cls.path('hooks'))
         for name in ('post-index-change', 'reference-transaction', 'post-checkout', 'pre-push',
                      'pre-auto-gc', 'post-merge', 'pre-commit', 'post-commit'):
             shutil.copy(cls.marker, os.path.join(cls.hooks, '.git', 'hooks', name))
-        cls.ext = cls.repo(cls.path('ext'), url='ext::sh -c touch% ' + cls.path('ext-ran'))
+        cls.ext = cls.repo(cls.path('ext'), url='ext::sh -c touch% ' + posix(cls.path('ext-ran')))
         cls.local = cls.repo(cls.path('local'), url=cls.origin)
         cls.include = cls.repo(cls.path('include'), extra='[include]\n\tpath = %s\n'
-                               % cls.path('elsewhere.cfg'))
+                               % posix(cls.path('elsewhere.cfg')))
         cls.real = cls.repo(cls.path('real'), extra=(
             '[core]\n\tsparsecheckout = true\n\tsparsecheckoutcone = true\n\tuntrackedcache = true\n'
             '[extensions]\n\tworktreeconfig = true\n[lfs]\n\trepositoryformatversion = 0\n'
@@ -107,7 +114,7 @@ class RepoTrust(unittest.TestCase):
         cls.git(where, 'commit', '-q', '-m', 'init')
         with open(os.path.join(where, '.git', 'config'), 'a') as f:
             f.write('[remote "origin"]\n\turl = %s\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n'
-                    % (remote or url) + extra)
+                    % posix(remote or url) + extra)
         return where
 
     def setUp(self):

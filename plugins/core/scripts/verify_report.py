@@ -47,8 +47,8 @@ a `Verified` and a colon at the start of a line outside a fenced block, after a 
 emphasis marks: it counts as one that does not parse, not as one missing. Before #226 the
 record a reviewer posted on landing it (local-main.md §2, step 4) had no prescribed opening, so a
 landing recorded that way and not opened with `Landed on local` counts as closed without a
-landing comment. Not measured yet,
-until #162 needs them: the control set, `Missed by:` lines and misses per stage.
+landing comment. The control set, `Missed by:` lines and misses per stage, over the periods of
+the verify evaluation: verify_measures.py beside this file (#233).
 
 gh is asked twice: `gh pr list --state merged --search merged:>=<day>` with bodies, comments and
 reviews, and `gh issue list --state closed --search closed:>=<day>` with comments, each at most
@@ -87,8 +87,8 @@ LANDED = re.compile(r"\A\s*\N{ROBOT FACE}[^\n(]*\([^)\n]*\):\s*(?:\*\*)?Landed o
 LANDED_AT = re.compile(r"Landed on local \S+ at `?([0-9a-f]{7,40})\b")
 OLD_LINE = re.compile(r"^[ \t]*(?:(?:[-*+]|>)[ \t]*)*(?:\*\*|__|`)?Verified(?:\*\*|__|`)?[ \t]*:",
                       re.M)
-LATER = ("Not measured yet, later, when #162 needs them: the control set, `Missed by:` lines "
-         "and misses per stage.")
+LATER = ("The control set, `Missed by:` lines and misses per stage, per period: "
+         "verify_measures.py.")
 
 
 class Unreadable(Exception):

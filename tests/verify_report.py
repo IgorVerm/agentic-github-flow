@@ -15,6 +15,15 @@ landing comment no findings round, with a commit only landings at commits of the
 the same counts without a pull request; with --since as a date or as a commit (a commit a
 merge brought in stands for that merge); it asks gh only for the period, and refuses what it
 cannot read. No network.
+
+Measures checks verify_measures.py, the candidates of H1 and H2 of the verify evaluation, on one
+stub repository of pull requests merged with merge commits and a stub gh (pull requests, issues,
+issue events, Actions runs), built once for the class: the periods (work started before the
+transition, claimed in it, a W not elapsed, a bot, an excluded issue are left out; the second
+split), a revert across landings as an escape candidate and one inside its issue as rework, a
+reference with `Missed by:`, a candidate only `Missed by:` names, a reopen and a bug issue, fix-up
+commits, findings items, a failed CI run, the control set, rework, strata, a landing on local
+main, and aggregates only on stdout with `<5` for a cell under 5 landings. No outcome data.
 """
 import json
 import os
@@ -36,7 +45,15 @@ fail = os.environ.get('STUB_FAIL_' + sys.argv[1].upper()) or os.environ.get('STU
 if fail:
     sys.stderr.write(fail + '\n')
     sys.exit(1)
-answer = os.environ.get('STUB_' + {'pr': 'PRS', 'issue': 'ISSUES'}[sys.argv[1]])
+if sys.argv[1] == 'api':
+    # the path after the flags, '/' and '?' as '_': a file in STUB_API, else an empty list
+    path = [a for a in sys.argv[2:] if not a.startswith('-')][0].split('?')[0]
+    answer = os.path.join(os.environ.get('STUB_API', ''), path.replace('/', '_') + '.json')
+    if not os.path.exists(answer):
+        sys.stdout.write('[]')
+        sys.exit(0)
+else:
+    answer = os.environ.get('STUB_' + {'pr': 'PRS', 'issue': 'ISSUES'}[sys.argv[1]])
 if answer:
     with open(answer, 'rb') as f:
         sys.stdout.buffer.write(f.read())
@@ -177,7 +194,7 @@ class Report(unittest.TestCase):
         self.assertIn('| `fast` | 2 | 1 | 15.0 | 20.0 | 30.0 |', out)
         self.assertIn('| `full` | 1 | 0 | 100.0 | 100.0 | 100.0 |', out)
         self.assertIn('Lines of the record that could not be read: 1.', out)
-        self.assertIn('later, when #162 needs them', out)
+        self.assertIn('misses per stage, per period: verify_measures.py', out)
 
     def test_since_a_date(self):
         r = self.run_report('--since', '2026-01-15')
@@ -371,6 +388,302 @@ class Report(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertEqual(r.stdout, '')
         self.assertIn('cannot list closed issues: gh: HTTP 502', r.stderr)
+
+
+MEASURES = os.path.join(ROOT, 'plugins', 'core', 'scripts', 'verify_measures.py')
+
+
+def at(day, hour=10):
+    return f'2026-{day}T{hour:02d}:00:00Z'
+
+
+class Measures(unittest.TestCase):
+    """verify_measures.py: the candidates of H1 and H2 (docs/evaluations/verify-effect.md §2-§4)
+    on a stub repository and a stub gh. The transition runs 03-01 to 03-05, L is 20 days (the
+    before-period 02-09 to 03-01, the after-period 03-05 to 03-25), the report's day 04-20."""
+
+    ARGS = ('--transition', '2026-03-01', '2026-03-05', '--length', '20',
+            '--as-of', '2026-04-20')
+    SHARED = ('tmp', 'env', 'repo', 'pulls', 'c2', 'c3', 'c34', 'issues', 'api', 'areas')
+
+    @classmethod
+    def setUpClass(cls):
+        # one stub repository for every case: none of them changes it
+        fixture = cls('test_strata')
+        fixture.tmp = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, fixture.tmp, ignore_errors=True)
+        fixture.build()
+        for name in cls.SHARED:
+            setattr(cls, name, getattr(fixture, name))
+
+    def build(self):
+        self.env = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@example.com',
+                        GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@example.com',
+                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        origin = os.path.join(self.tmp, 'origin.git')
+        self.repo = os.path.join(self.tmp, 'repo')
+        self.git(self.tmp, 'init', '-q', '--bare', '-b', 'main', origin)
+        self.git(self.tmp, 'clone', '-q', origin, self.repo)
+        self.git(self.repo, 'checkout', '-q', '-b', 'main')
+        self.commit('start', 'a.txt', '2026-01-01T10:00:00Z')
+        self.pulls, self.oids = [], {}
+
+        one = self.land(1, 11, [('one (#11)', at('02-10'))], at('02-12'), lines=10,
+                        path='plugins/core/x.py')
+        c1, c2, c3 = self.land(2, 12, [('two (#12)', at('02-13')),
+                                       ('debug logging (#12)', at('02-13', 14)),
+                                       ('revert', at('02-13', 15))], at('02-14'), lines=100,
+                               path='tests/t.py', created=at('02-13', 12))
+        self.pulls[-1]['comments'] = [comment('reviewer', f'{ROBOT} Claude (review): Findings at '
+                                              f'{c1}\n\n1. one\n2. two\n')]
+        self.c2, self.c3 = c2, c3  # c3 reverts c2 on the same branch
+        self.land(3, 13, [('revert', at('02-15'), one[0])], at('02-15', 12), lines=10)
+        self.land(4, 14, [('four (#14)', at('02-26'))], at('03-02'))
+        self.land(5, 15, [('five (#15)', at('03-06'))], at('03-07'), lines=400,
+                  path='plugins/core/y.py')
+        six = self.land(6, 16, [('six (#16)', at('03-09'))], at('03-10'),
+                        body='Fixes what #15 broke.\n\nMissed by: review\n')
+        self.land(7, 17, [('seven (#17)', at('03-10', 12))], at('03-11'),
+                  body='Missed by: gate-ci (#5)\n')
+        self.land(8, 18, [('eight (#18)', at('03-12')), ('fixup! eight (#18)', at('03-12', 11))],
+                  at('03-13'))
+        self.land(9, 19, [('nine (#19)', at('03-14'))], at('04-15'))
+        self.land(10, 20, [('ten (#20)', at('03-16'))], at('03-17'))
+        self.land(31, 21, [('bump (#21)', at('03-18'))], at('03-18', 12))
+        self.pulls[-1]['author'] = {'login': 'dependabot', 'is_bot': True}
+        self.land(32, 23, [('thirty-two (#23)', at('03-06'))], at('03-07', 12))
+        # two landings of one issue, the second reverting the first: rework, not an escape
+        self.c34 = self.land(34, 24, [('thirty-four (#24)', at('03-19'))], at('03-19', 12))[0]
+        self.land(35, 24, [('revert', at('03-20'), self.c34)], at('03-20', 12))
+        self.git(self.repo, 'push', '-q', 'origin', 'main')
+        self.git(self.repo, 'fetch', '-q', 'origin')
+
+        self.issues = [
+            {'number': 18, 'title': 'eight', 'body': '', 'labels': [], 'createdAt': at('03-11'),
+             'closedAt': at('03-13'), 'comments': []},
+            {'number': 30, 'title': 'eight breaks', 'body': 'Caused by #8.',
+             'labels': [{'name': 'type: bug'}], 'createdAt': at('03-15'), 'closedAt': None,
+             'comments': []},
+            {'number': 31, 'title': 'not a bug', 'body': 'About #10.', 'labels': [],
+             'createdAt': at('03-18'), 'closedAt': None, 'comments': []},
+            {'number': 23, 'title': 'claimed early', 'body': '', 'labels': [],
+             'createdAt': at('03-01'), 'closedAt': at('03-07', 12), 'comments': [
+                 {'author': {'login': 'o'}, 'createdAt': at('03-04'),
+                  'body': f'{ROBOT} Claude Opus 5.5 (overview): claimed for chat "#23 · x"'}]},
+        ]
+        self.api = os.path.join(self.tmp, 'api')
+        os.mkdir(self.api)
+        self.write(os.path.join(self.api, 'repos_o_r_issues_18_events.json'),
+                   [[{'event': 'closed', 'created_at': at('03-13')},
+                     {'event': 'reopened', 'created_at': at('03-20')}]])
+        self.write(os.path.join(self.api, 'repos_o_r_actions_runs.json'), [{'workflow_runs': [
+            {'id': 1, 'head_sha': six[0], 'conclusion': 'failure', 'created_at': at('03-09', 11)},
+            {'id': 2, 'head_sha': six[0], 'conclusion': 'success', 'created_at': at('03-09', 12)},
+            {'id': 3, 'head_sha': 'f' * 40, 'conclusion': 'failure',
+             'created_at': at('03-09', 12)}]}])
+        self.areas = os.path.join(self.tmp, 'areas.json')
+        self.write(self.areas, {'plugins/core/': 'core', 'tests/': 'tests and tools'})
+
+    def write(self, path, data):
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False)
+
+    def git(self, cwd, *args, env=None):
+        e = dict(self.env)
+        if env:
+            e.update(GIT_AUTHOR_DATE=env, GIT_COMMITTER_DATE=env)
+        r = subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True, env=e)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def commit(self, message, name, when):
+        with open(os.path.join(self.repo, name), 'a', encoding='utf-8') as f:
+            f.write(message + '\n')
+        self.git(self.repo, 'add', name)
+        self.git(self.repo, 'commit', '-q', '-m', message, env=when)
+        return self.git(self.repo, 'rev-parse', 'HEAD')
+
+    def land(self, number, issue, commits, merged, lines=10, path='docs/d.md', body='',
+             created=None):
+        """A pull request from agent/<issue>-x, merged with a merge commit; returns its oids.
+        A commit given as ('revert', when[, sha]) reverts sha, or the branch's previous one."""
+        branch = f'agent/{issue}-pr{number}'
+        self.git(self.repo, 'checkout', '-q', '-b', branch, 'main')
+        oids, listed = [], []
+        for c in commits:
+            if c[0] == 'revert':
+                self.git(self.repo, 'revert', '--no-edit', c[2] if len(c) > 2 else oids[-1],
+                         env=c[1])
+                oid = self.git(self.repo, 'rev-parse', 'HEAD')
+            else:
+                oid = self.commit(c[0], f'f{number}.txt', c[1])
+            oids.append(oid)
+            message = self.git(self.repo, 'show', '-s', '--format=%B', oid)
+            head, _, rest = message.partition('\n')
+            listed.append({'oid': oid, 'authoredDate': c[1], 'committedDate': c[1],
+                           'messageHeadline': head, 'messageBody': rest.strip()})
+        self.git(self.repo, 'checkout', '-q', 'main')
+        self.git(self.repo, 'merge', '-q', '--no-ff', '-m',
+                 f'Merge pull request #{number} from x/{branch}', branch, env=merged)
+        merge = self.git(self.repo, 'rev-parse', 'HEAD')
+        self.pulls.append({
+            'number': number, 'title': f'pull {number}', 'body': body,
+            'author': {'login': 'author', 'is_bot': False},
+            'createdAt': created or commits[0][1], 'mergedAt': merged,
+            'mergeCommit': {'oid': merge}, 'headRefName': branch, 'commits': listed,
+            'comments': [], 'reviews': [], 'additions': lines, 'deletions': 0,
+            'files': [{'path': path, 'additions': lines, 'deletions': 0}]})
+        return oids
+
+    def run_measures(self, *extra, issues=None, prs=None):
+        prs_path = os.path.join(self.tmp, 'prs.json')
+        issues_path = os.path.join(self.tmp, 'issues.json')
+        self.write(prs_path, self.pulls if prs is None else prs)
+        self.write(issues_path, self.issues if issues is None else issues)
+        self.out = os.path.join(self.tmp, 'out', 'candidates.json')
+        env = dict(self.env, AGENTIC_GITHUB_FLOW_GH=json.dumps([sys.executable, self.stub()]),
+                   STUB_LOG=os.path.join(self.tmp, 'gh.log'), STUB_PRS=prs_path,
+                   STUB_ISSUES=issues_path, STUB_API=self.api)
+        r = subprocess.run([sys.executable, MEASURES, '-C', self.repo, '-R', 'o/r', *self.ARGS,
+                            '--out', self.out, *extra],
+                           capture_output=True, text=True, encoding='utf-8', env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.out, encoding='utf-8') as f:
+            data = json.load(f)
+        return r.stdout, {x['id']: x for x in data['landings']}, data
+
+    def stub(self):
+        path = os.path.join(self.tmp, 'gh_stub.py')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(STUB)
+        return path
+
+    def test_periods_and_what_is_left_out(self):
+        _, found, data = self.run_measures()
+        self.assertEqual((data['before']['start'], data['after']['end']),
+                         ('2026-02-09T00:00:00Z', '2026-03-25T00:00:00Z'))
+        period = {k: (v['period'], v['status']) for k, v in found.items()}
+        for n in (1, 2, 3):
+            self.assertEqual(period[f'pr#{n}'], ('before', 'counted'), n)
+        for n in (5, 6, 7, 8, 10, 34, 35):
+            self.assertEqual(period[f'pr#{n}'], ('after', 'counted'), n)
+        # work started before the transition, landed after its start
+        self.assertEqual(period['pr#4'], ('transition', 'transition'))
+        # its claim comment (03-04) is earlier than its first commit (03-06)
+        self.assertEqual(found['pr#32']['work_started'], '2026-03-04T10:00:00Z')
+        self.assertEqual(period['pr#32'], ('transition', 'transition'))
+        # landed 04-15: W has not elapsed on 04-20
+        self.assertEqual(period['pr#9'], ('after', 'W not elapsed'))
+        self.assertEqual(period['pr#31'], ('after', 'excluded: bot'))
+
+    def test_a_revert_across_landings_is_an_escape_candidate(self):
+        _, found, _ = self.run_measures()
+        escapes = found['pr#1']['escape_candidates']
+        self.assertEqual([e['source'] for e in escapes], ['pr#3'])
+        self.assertIn('revert', escapes[0]['signals'])
+
+    def test_a_revert_inside_the_same_issue_is_rework(self):
+        _, found, _ = self.run_measures()
+        # across two landings of one issue: rework of the reverted one, and no reference
+        self.assertEqual(found['pr#34']['escape_candidates'], [])
+        self.assertEqual(found['pr#34']['rework']['reverts_inside'], 1)
+        two = found['pr#2']
+        self.assertEqual(two['escape_candidates'], [])
+        self.assertEqual(two['rework'], {'commits_after_first_review': 2, 'findings_rounds': 1,
+                                         'reverts_inside': 1})
+        self.assertEqual(two['caught_candidates']['findings_items'], 2)
+
+    def test_missed_by_a_reopen_and_a_bug_issue_are_found(self):
+        _, found, data = self.run_measures()
+        five = {e['source']: e for e in found['pr#5']['escape_candidates']}
+        self.assertEqual(sorted(five), ['pr#6', 'pr#7'])
+        self.assertEqual(five['pr#6']['signals'], ['reference'])
+        self.assertEqual(five['pr#6']['missed_by'], ['review'])
+        self.assertEqual(five['pr#7']['signals'], ['missed-by'])
+        self.assertEqual(five['pr#7']['missed_by'], ['gate-ci'])
+        eight = {e['source']: e['signals'] for e in found['pr#8']['escape_candidates']}
+        self.assertEqual(eight, {'issue#18 reopened': ['reopen'], 'issue#30': ['bug issue']})
+        # issue 31 names #10 but is no bug
+        self.assertEqual(found['pr#10']['escape_candidates'], [])
+
+    def test_caught_candidates_and_the_control_set(self):
+        _, found, _ = self.run_measures()
+        self.assertEqual(found['pr#8']['caught_candidates']['fixups'],
+                         [found['pr#8']['commits'][1]])
+        self.assertEqual(found['pr#6']['caught_candidates']['ci_failures'], [1])
+        control = sorted(k for k, v in found.items() if v['control'])
+        self.assertEqual(control, ['pr#10', 'pr#3', 'pr#34', 'pr#35', 'pr#6', 'pr#7'])
+
+    def test_strata(self):
+        _, found, _ = self.run_measures('--areas', self.areas)
+        self.assertEqual((found['pr#1']['size'], found['pr#1']['area']), ('<=50', 'core'))
+        self.assertEqual((found['pr#2']['size'], found['pr#2']['area']),
+                         ('51-300', 'tests and tools'))
+        self.assertEqual((found['pr#5']['size'], found['pr#5']['area']), ('>300', 'core'))
+        self.assertEqual(found['pr#6']['area'], 'other')
+
+    def test_aggregates_only_and_a_cell_under_5(self):
+        out, _, _ = self.run_measures('--second-split', '2026-03-10')
+        self.assertIn('| before | all | <5 |', out)
+        self.assertIn('| after | all | 7 | 4 | 1 | 2 | 1 | 0 | 1 | 5 | 1 | 0 | 1 |', out)
+        # 6 landings of at most 50 lines, but the one over 300 would be the `all` row minus
+        # them: both print <5
+        self.assertIn('| after | >300 | <5 |', out)
+        self.assertIn('| after | <=50 | <5 |', out)
+        # the second split stays in the --out file: one table on stdout, none to subtract
+        self.assertEqual(out.count('| Period | Stratum |'), 1)
+        self.assertNotIn('Second split', out)
+        self.assertIn('is in the --out file only', out)
+        self.assertIn('| after | 0 | 1 | 1 | 0 |', out)  # misses per stage
+        self.assertNotIn('pr#', out)
+        self.assertNotIn('#15', out)
+        self.assertIn('Defaults where the data leave a count open: no claim comment', out)
+
+    def test_the_second_split(self):
+        _, found, _ = self.run_measures('--second-split', '2026-03-10',
+                                        '--exclude-issues', '#20,99')
+        self.assertEqual(found['pr#10']['status'], 'excluded: issue')
+        self.assertEqual(found['pr#6']['period_second'], 'transition')
+        self.assertEqual(found['pr#7']['period_second'], 'after')
+        self.assertEqual(found['pr#6']['period'], 'after')
+
+    def test_a_revert_names_its_own_issues_outside_the_quoted_subject(self):
+        # git quotes the reverted subject, a squash commit repeats it as a bullet: neither is
+        # the reverting change's own issue
+        sys.path.insert(0, os.path.join(ROOT, 'plugins', 'core', 'scripts'))
+        from verify_measures import own_issues
+        self.assertEqual(own_issues('Revert "one (#11)"\n\nThis reverts commit abc1234.'), set())
+        self.assertEqual(own_issues('squashed (#13)\n\n* Revert "one (#11)"\n\n'
+                                    'This reverts commit abc1234.'), {13})
+        # the core rules end a subject with its own issue
+        self.assertEqual(own_issues('Revert "one (#11)" (#13)\n\nThis reverts commit '
+                                    'abc1234.'), {13})
+
+    def test_findings_items_are_the_outermost_items(self):
+        sys.path.insert(0, os.path.join(ROOT, 'plugins', 'core', 'scripts'))
+        from verify_measures import findings_items
+        body = (f'{ROBOT} Claude (review): Findings at {"a" * 40}\n\n1. one\n   - scenario\n'
+                '   - fix\n2. two\n   - fix\n')
+        self.assertEqual(findings_items({'comments': [comment('r', body)]}), 2)
+        self.assertEqual(findings_items({'comments': [comment(
+            'r', f'{ROBOT} Claude (review): Findings at {"a" * 40}\n\nno list\n')]}), 1)
+
+    def test_a_landing_on_local_main(self):
+        # issue 12 landed on local main: its commits are those naming (#12) up to the
+        # landing's commit
+        landed = f'{ROBOT} Claude (reviewer): Landed on local main at {self.c3[:9]}: x'
+        issues = [{'number': 12, 'title': 'two', 'body': '', 'labels': [],
+                   'createdAt': at('02-12'), 'closedAt': at('02-14'), 'comments': [
+                       comment('reviewer', f'{ROBOT} Claude (review): Findings at {self.c2}\n\n'
+                                           '1. one\n') | {'createdAt': at('02-13', 16)},
+                       comment('reviewer', landed) | {'createdAt': at('02-14')}]}]
+        _, found, _ = self.run_measures(prs=[], issues=issues)
+        twelve = found['issue#12']
+        self.assertEqual((twelve['kind'], twelve['period'], twelve['status']),
+                         ('local-main', 'before', 'counted'))
+        self.assertEqual(len(twelve['commits']), 3)
+        self.assertEqual(twelve['rework'], {'commits_after_first_review': 1,
+                                            'findings_rounds': 1, 'reverts_inside': 1})
 
 
 if __name__ == '__main__':

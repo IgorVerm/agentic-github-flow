@@ -31,6 +31,8 @@ COPIES = [
     ('plugins/core/scripts/landing.py', 'plugins/issue-chats/scripts/landing.py', None),
     # what proves a chat's work is on GitHub (#50), for the issue-chats scripts
     ('plugins/core/scripts/work_proof.py', 'plugins/issue-chats/scripts/work_proof.py', None),
+    # may an excluded script run git in another repository (#220), for the issue-chats scripts
+    ('plugins/core/scripts/repo_trust.py', 'plugins/issue-chats/scripts/repo_trust.py', None),
     # the binary classifier of the push checks (#55): the security and guards plugins
     ('plugins/security/scripts/scan_secrets.py', 'plugins/guards/scripts/pre_tool_personal_data.py',
      ('FIRST_FEW_BYTES', 'binary_blobs')),

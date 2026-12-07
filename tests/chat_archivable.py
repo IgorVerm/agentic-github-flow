@@ -71,8 +71,12 @@ class ChatArchivable(unittest.TestCase):
         self.git(wt, 'commit', '-q', '-am', 'work')
 
     def check(self, path, *extra, env=None):
+        # from inside the repository (the worktree, else the primary checkout), as an excluded
+        # call from a session there (#220: from another repository the local-folder origin
+        # would be refused)
         r = subprocess.run([sys.executable, TOOL, path, *extra], capture_output=True, text=True,
-                           env=dict(self.env, **(env or {})))
+                           env=dict(self.env, **(env or {})),
+                           cwd=path if os.path.isdir(path) else self.repo)
         return r.returncode, r.stdout.strip()
 
     def assertOk(self, path, *extra, env=None):

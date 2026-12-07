@@ -257,9 +257,13 @@ class Promote(Repo):
     def test_gate_body_file_is_read_from_the_calling_directory(self):
         self.gate('enforce')
         sha = self.task({'app.txt': 'two\n'})
-        self.body(VERIFIED)
+        # the calling directory: another worktree of the repository (#220: from outside it the
+        # local-folder origin would be refused)
+        caller = os.path.join(self.tmp.name, 'caller')
+        git(self.primary, 'worktree', 'add', '-q', '--detach', caller)
+        write(os.path.join(caller, 'body.md'), VERIFIED)
         r = self.promote('-C', self.wt, '--body-file', 'body.md', '--no-issue', 'a test', sha,
-                         cwd=self.tmp.name)
+                         cwd=caller)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(git(self.primary, 'rev-parse', 'main'), sha)
 

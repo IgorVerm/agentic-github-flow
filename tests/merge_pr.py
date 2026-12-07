@@ -164,7 +164,9 @@ class MergePr(unittest.TestCase):
             cmd[1:1] = [unknown_mode.wrapper(self.tmp.name)]
         if grant:
             cmd += ['--grant', grant]
-        r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+        # from the checkout itself, as a session there runs it (#220: from another repository
+        # the local-folder origin would be refused)
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=self.repo)
         with open(self.state) as f:
             self.log = json.load(f).get('log', [])
         return r
@@ -288,7 +290,7 @@ class MergePr(unittest.TestCase):
                    AGENTIC_GITHUB_FLOW_GH=json.dumps([sys.executable, self.stub]))
         r = subprocess.run([sys.executable, VERDICT, *args, '--dry-run', '-C', self.repo,
                             '-R', 'acme/tool'], capture_output=True, text=True, env=env,
-                           encoding='utf-8')
+                           encoding='utf-8', cwd=self.repo)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return {'createdAt': '2026-11-09T10:00:00Z', 'author': {'login': 'me'}, 'body': r.stdout,
                 'includesCreatedEdit': False}

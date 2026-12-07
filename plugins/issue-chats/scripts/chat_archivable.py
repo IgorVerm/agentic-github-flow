@@ -61,6 +61,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import landing  # noqa: E402  (beside this file: the landing mode and branch)
+import repo_trust  # noqa: E402  (beside this file: may git run in another repository, #220)
 import work_proof  # noqa: E402  (beside this file: the reflog proof, merged pull requests)
 
 OPERATIONS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply",
@@ -322,6 +323,7 @@ def main(argv: list[str]) -> int:
         print("usage: chat_archivable.py <worktree path> [--landed] [--no-fetch]",
               file=sys.stderr)
         return 2
+    repo_trust.apply(args[0])
     try:
         code, line = verdict(args[0], fetch="--no-fetch" not in argv, landed="--landed" in argv)
     except (OSError, subprocess.SubprocessError) as e:

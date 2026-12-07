@@ -2,8 +2,7 @@
 """Checks plugins/core/scripts/repo_trust.py and the excluded scripts that use it, in scratch
 repositories: python3 tests/repo_trust.py.
 
-Protects: plugins/core/scripts/repo_trust.py (escape),
-  plugins/issue-chats/scripts/repo_trust.py (escape), and the scripts that call it (escape)
+Protects: plugins/core/scripts/repo_trust.py (loss), plugins/issue-chats/scripts/repo_trust.py (loss)
 
 The check of #220: a sandboxed call cannot make an excluded script run a command from a
 repository configuration it wrote. Stand-ins in a temporary folder (which a sandboxed call can

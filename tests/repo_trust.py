@@ -49,8 +49,8 @@ class RepoTrust(unittest.TestCase):
             cls.env.pop(key, None)
         cls.log = os.path.join(cls.tmp, 'marker.log')
         cls.marker = os.path.join(cls.tmp, 'marker.sh')
-        with open(cls.marker, 'w') as f:
-            f.write('#!/bin/sh\necho "$(basename "$0") $*" >> "%s"\nexit 0\n' % cls.log)
+        with open(cls.marker, 'w', newline='\n') as f:  # sh reads no CRLF script
+            f.write('#!/bin/sh\necho "$(basename "$0") $*" >> "%s"\nexit 0\n' % posix(cls.log))
         os.chmod(cls.marker, 0o755)
         # the own repository: a primary checkout, a bare origin, two linked worktrees
         cls.origin = cls.path('origin.git')
@@ -87,7 +87,9 @@ class RepoTrust(unittest.TestCase):
         # an own worktree whose .git file a sandboxed call pointed at the fsmonitor stand-in
         cls.redirected = cls.path('own-redirected')
         cls.git(cls.own, 'worktree', 'add', '-q', '-b', 'agent/3-c', cls.redirected)
-        with open(os.path.join(cls.redirected, '.git'), 'w') as f:
+        link = os.path.join(cls.redirected, '.git')
+        os.remove(link)  # git for Windows hides it, and Windows refuses to truncate a hidden file
+        with open(link, 'w') as f:
             f.write('gitdir: %s\n' % os.path.join(cls.fsmon, '.git'))
         cls.nowhere = cls.path('no-repo')
         os.mkdir(cls.nowhere)

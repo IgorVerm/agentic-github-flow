@@ -40,11 +40,15 @@ A row of the repository's `## Issue chats settings` (the method's §1), owned he
    submodule, hook or hook manager's file (the import refuses them). The worker adds a note of
    its own on Codex's git setup, never pushing and that Codex cannot ask. The file is read
    inside Codex's sandbox, under its read deny list; its text goes to OpenAI.
-   Codex cannot open the `verify` skill in a turn, so the prompt of every task gives its order:
-   make a testable check fail first, for the right reason, then build until it passes, and report
-   in the last message what it ran and saw, before and after. A script made only for this check
-   is not committed; its text goes in that message. For a matter of judgment the prompt says who
-   judges, and Codex reports where the evidence is and writes no test for it.
+   An issue without a usable `Check:` first gets one in a signed comment, marked as the chat's
+   assumption. Where the check is already a command, the chat runs it now and sees it fail. A
+   turn loads no plugins, so not the `verify` skill: the prompt of every task gives its order.
+   Codex makes a testable check fail first, for the right reason, then builds until it passes,
+   and reports in the last message what it ran and saw, before and after. A check made only for
+   this issue, script or test, is not committed: its text closes that message, after the
+   hand-over, since a next round gets only the message's start (the worker's `HANDOVER_MAX`).
+   For a matter of judgment the prompt says who judges, and Codex reports where the evidence is
+   and writes no test for it.
 3. **Run a turn:** `<worker> <worktree> --model <model> --prompt-file <file> [--time-limit
    <minutes>] [--effort <effort>]`, in the background, since a turn may run long; wait for it in
    this turn (the method's §4). One turn is
@@ -62,9 +66,9 @@ A row of the repository's `## Issue chats settings` (the method's §1), owned he
    the effort of the turn before it, measured 2026-11-22); without it a turn runs at the model's
    default effort, since the person's Codex configuration is ignored. At the limit, or when
    Codex ends, the worker kills what is left of the turn. Of the report the chat reads `status`
-   and Codex's `last_message`, nothing else: a few hundred tokens per turn. A project may list
-   tools that Codex's own sandbox cannot run in `.agents/codex-tools.json`; the worker serves
-   them for the turn (`codex_tools.py`'s header owns the format and the anchors in Claude Code's
+   and Codex's `last_message`, nothing else: a few hundred tokens per turn, plus the text
+   of a check when it closes with one (step 2). A project may list tools that Codex's own
+   sandbox cannot run in `.agents/codex-tools.json`; the worker serves them for the turn (`codex_tools.py`'s header owns the format and the anchors in Claude Code's
    settings).
 4. **Record it:** a signed comment on the issue whose text after the signature opens with
    `codex thread: <thread id>`, with the model. The thread outlives the chat, so a successor
@@ -81,10 +85,11 @@ A row of the repository's `## Issue chats settings` (the method's §1), owned he
    old context is not re-sent with every request; the prompt adds only what the chat knows
    beyond that. Or done. `--fresh` starts a new job from the chat's HEAD, dropping what the old
    one held.
-6. **Export and import, once, when Codex is done:** `<worker> <worktree> --export` has a git
-   bundle of Codex's commits cut inside Codex's sandbox and reports its path as `bundle`; then,
-   inside the chat's own sandbox, `python3 <plugin>/scripts/codex_import.py <worktree> <bundle>`
-   fast-forwards the branch. The import refuses (and changes nothing) when the bundle holds a
+6. **Export and import, once, when Codex is done.** First, in the chat's own sandbox, read a
+   check Codex made and see it fail on the branch as it still is. Then
+   `<worker> <worktree> --export` has a git bundle of Codex's commits cut inside Codex's sandbox
+   and reports its path as `bundle`; then, inside the chat's own sandbox,
+   `python3 <plugin>/scripts/codex_import.py <worktree> <bundle>` fast-forwards the branch. The import refuses (and changes nothing) when the bundle holds a
    merge, a submodule, `.gitmodules`, a `.claude`, `.codex` or `.agents` file, a `.mcp.json`, a
    `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `AGENTS.override.md`, a hook manager's file
    (`.husky`, `.pre-commit-config.yaml`, `lefthook.yml`), or a change on a hooks path in the
@@ -100,11 +105,12 @@ A row of the repository's `## Issue chats settings` (the method's §1), owned he
    these call. The cost of this review grows with the size of the diff, not with the number of
    turns, so a large task (a whole building) is split into issues per part, as for Claude work.
 8. **Then on as usual:** the checks, `ship-change` steps 1 to 5, the hand-over. The rest of the
-   `verify` skill is the chat's: it runs the issue's check itself on the imported commits, since
-   Codex's report is a claim, posts on the issue (a check script from that report too), runs
-   `verify.py` and writes the `Verified:` line; on the independent local-main route it hands over
-   the evidence and the reviewer writes the line. The review route of `ship-change` does not
-   change: the chat that ran Codex is not the independent reviewer of the branch.
+   `verify` skill is the chat's: it sees the check pass on the imported commits itself, since
+   Codex's report is a claim; posts the check Codex made on the issue, on this route only now,
+   because Codex cannot post before its fix; runs `verify.py`; and writes the `Verified:` line,
+   or on the independent local-main route hands over the evidence for the reviewer's line.
+   The review route of `ship-change` does not change: the chat that ran Codex is not the
+   independent reviewer of the branch.
 
 ## At the hand-over and after the merge
 

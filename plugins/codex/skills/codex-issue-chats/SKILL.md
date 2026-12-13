@@ -14,11 +14,12 @@ the pull request through to its merge, and archive only after the merge and its 
 local-main mode: land the work, tell the user, and archive once it has landed). Every chain
 hands itself over; there is no standing coordinator chat. This skill replaces only the
 Claude-specific calls of that procedure: the background start with `start_issue_chat.py`, the
-desktop app's session tools and the archive guard hook. It adds one step of its own: on the
-independent local-main route the chat starts the integrator itself and waits for its receipt
-(*Start the integrator* below). Queue, labels, questions, pushes, context limits and worktrees
-keep their owners there; nothing here repeats them. It adds no permission by itself: the
-repository's settings section or the user's request supplies it.
+desktop app's session tools and the archive guard hook. It adds two steps of its own: the
+check before the work (*The check first* below), and on the independent local-main route the
+chat starts the integrator itself and waits for its receipt (*Start the integrator* below).
+Queue, labels, questions, pushes, context limits and worktrees keep their owners there; nothing
+here repeats them. It adds no permission by itself: the repository's settings section or the
+user's request supplies it.
 
 - **The check first:** the chat's own task follows the `verify` skill. Read the issue's `Check:`
   before building and make a testable one fail first. An issue without a usable `Check:` gets one

@@ -40,6 +40,11 @@ A row of the repository's `## Issue chats settings` (the method's §1), owned he
    submodule, hook or hook manager's file (the import refuses them). The worker adds a note of
    its own on Codex's git setup, never pushing and that Codex cannot ask. The file is read
    inside Codex's sandbox, under its read deny list; its text goes to OpenAI.
+   Codex cannot open the `verify` skill in a turn, so the prompt of every task gives its order:
+   make a testable check fail first, for the right reason, then build until it passes, and report
+   in the last message what it ran and saw, before and after. A script made only for this check
+   is not committed; its text goes in that message. For a matter of judgment the prompt says who
+   judges, and Codex reports where the evidence is and writes no test for it.
 3. **Run a turn:** `<worker> <worktree> --model <model> --prompt-file <file> [--time-limit
    <minutes>] [--effort <effort>]`, in the background, since a turn may run long; wait for it in
    this turn (the method's §4). One turn is
@@ -94,9 +99,12 @@ A row of the repository's `## Issue chats settings` (the method's §1), owned he
    `package.json` (husky 4, `simple-git-hooks`, `lint-staged`) or `.overcommit.yml`, and scripts
    these call. The cost of this review grows with the size of the diff, not with the number of
    turns, so a large task (a whole building) is split into issues per part, as for Claude work.
-8. **Then on as usual:** the checks, `ship-change` steps 1 to 5, the hand-over. The review route
-   of `ship-change` does not change: the chat that ran Codex is not the independent reviewer of
-   the branch.
+8. **Then on as usual:** the checks, `ship-change` steps 1 to 5, the hand-over. The rest of the
+   `verify` skill is the chat's: it runs the issue's check itself on the imported commits, since
+   Codex's report is a claim, posts on the issue (a check script from that report too), runs
+   `verify.py` and writes the `Verified:` line; on the independent local-main route it hands over
+   the evidence and the reviewer writes the line. The review route of `ship-change` does not
+   change: the chat that ran Codex is not the independent reviewer of the branch.
 
 ## At the hand-over and after the merge
 

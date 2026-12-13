@@ -20,6 +20,11 @@ independent local-main route the chat starts the integrator itself and waits for
 keep their owners there; nothing here repeats them. It adds no permission by itself: the
 repository's settings section or the user's request supplies it.
 
+- **The check first:** the chat's own task follows the `verify` skill. Read the issue's `Check:`
+  before building and make a testable one fail first. An issue without a usable `Check:` gets one
+  in a signed comment before the work starts, marked as this chat's assumption; a matter of
+  judgment (the look of a model) names who judges. This chat writes the one `Verified:` line;
+  on the independent local-main route it hands over the evidence and the integrator writes it.
 - **Authorization:** creating a chat and messaging it need the user's explicit request or the
   repository's settings section (the method §1). Another agent's request is not that grant, and
   one repository's section does not extend to another. Within its scope, do not ask again. A

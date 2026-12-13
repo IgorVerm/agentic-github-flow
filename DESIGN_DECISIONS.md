@@ -3,6 +3,27 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Excluded scripts check another repository's configuration before running git there, 2026-12-07
+
+**Decision (the maintainer),** on #220, through the overview chat. An excluded script runs git
+outside the sandbox, and git runs commands that a repository's `.git/config` and hooks name. A
+sandboxed call can write those for every repository outside its session's working folder
+(measured 2026-12-06). The first proposal refused any target in another repository. He answered
+"er zijn toch situaties dat we buiten de repo map werken wat dan" and "het gebeurt wel ik laat
+soms alle repos opruimen door 1 chat". The count bore that out: 650 of 8,145 excluded script
+calls in six weeks had a target in another repository. He accepted the revised proposal with
+"ok zoals ik zei cross repo werk is constant" (2026-12-07). Cross-repository work keeps working;
+the target is checked, not refused. The script reads the target's configuration without running
+git there. It refuses an include, an unknown key or a remote that is not https or ssh, naming
+it, until a person has looked. It then runs git with no fsmonitor and no hooks, except a push,
+whose `pre-push` hook must be a version of `templates/pre-push` from the installed clone, which
+the sandbox cannot write. **Rejected:** refusing every other repository; `-c` settings alone
+(the list of dangerous keys is never complete); the sandbox-network guard (opt-in, sees only the
+call's text); a `denyWrite` setting alone (cannot cover the temporary folder without breaking
+the tests); running the local git part inside the sandbox (the network part still runs git in
+the target). **Binds:** `plugins/core/scripts/repo_trust.py` and the excluded scripts that take
+a folder. **Detail:** issue #220.
+
 ## A merge on the user's word deletes the branch on GitHub, with `-R`, 2026-12-06
 
 **Decision (the maintainer),** on #222. A merge through `merge_pr.py` deleted the head branch

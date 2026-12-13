@@ -110,6 +110,9 @@ def main(argv: list[str]) -> int:
         a = ap.parse_args(argv)
     except SystemExit as e:
         return 0 if e.code == 0 else 2
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import repo_trust  # beside this file: may git run in another repository (#220)
+    repo_trust.apply(a.path)
     try:
         top, text = settings_text(a.path)
         label = label_value(text, "overview label", "overview")

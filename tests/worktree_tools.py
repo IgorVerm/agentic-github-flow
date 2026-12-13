@@ -316,9 +316,14 @@ class RemoveMergedTests(Repos):
         code, out = self.run_tool(REMOVE, '-C', self.repo, merged, cwd=overview)
         self.assertEqual(code, 0, out)
         self.assertIn('REMOVED ' + merged, out)
-        # from outside every checkout: -C alone picks the repository (a sweep from inside a
-        # worktree also finds its own lsof there, which `ps` then describes)
+        # from outside every checkout the local-folder origin is refused (#220: git in another
+        # repository could run its configuration's command outside the sandbox)
         code, out = self.run_tool(REMOVE, '-C', self.repo, '--sweep', cwd=self.dir)
+        self.assertEqual(code, 2, out)
+        self.assertIn('refused (#220)', out)
+        # from the primary checkout -C alone picks the repository (a sweep from inside a
+        # worktree also finds its own lsof there, which `ps` then describes)
+        code, out = self.run_tool(REMOVE, '-C', self.repo, '--sweep', cwd=self.repo)
         self.assertEqual(code, 0, out)
         self.assertIn('REMOVED ' + swept, out)
         self.assertIn('KEPT %s: no commits of its own' % overview, out)

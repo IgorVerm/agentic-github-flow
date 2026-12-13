@@ -246,7 +246,7 @@ class FrozenMerge(unittest.TestCase):
         code, out = self.tool('origin/main')
         self.assertEqual(code, 0, out)
         self.git(self.wt, 'push', '-q', 'origin', 'agent/task')
-        r = subprocess.run([sys.executable, ARCHIVABLE, self.wt], env=self.env,
+        r = subprocess.run([sys.executable, ARCHIVABLE, self.wt], env=self.env, cwd=self.repo,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(r.stdout.startswith('ok'), r.stdout)
@@ -261,7 +261,7 @@ class FrozenMerge(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn('settings.json (hidden by skip-worktree)', r.stdout)
-        r = subprocess.run([sys.executable, ARCHIVABLE, self.wt], env=self.env,
+        r = subprocess.run([sys.executable, ARCHIVABLE, self.wt], env=self.env, cwd=self.repo,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 1, r.stdout)
         self.write(self.wt, '.claude/settings.json', 's1\n')
@@ -362,7 +362,7 @@ class FrozenMerge(unittest.TestCase):
         self.protect(False)
         self.write(self.wt, '.claude/notes.md', 'mine\n')
         self.git(self.wt, 'push', '-q', 'origin', 'agent/task')
-        r = subprocess.run([sys.executable, ARCHIVABLE, self.wt], env=self.env,
+        r = subprocess.run([sys.executable, ARCHIVABLE, self.wt], env=self.env, cwd=self.repo,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn('.claude/notes.md', r.stdout)

@@ -133,7 +133,9 @@ class PushBranch(unittest.TestCase):
             cmd += ['--grant', grant]
         if pr:
             cmd += ['--title', 'A change (#7)', '--body-file', self.body, '--draft']
-        r = subprocess.run(cmd, capture_output=True, text=True,
+        # from the checkout itself, as a session there runs it (#220: from another repository
+        # the local-folder origin would be refused)
+        r = subprocess.run(cmd, capture_output=True, text=True, cwd=self.repo,
                            env=dict(self.env, UNKNOWN_MODE_CAUSE=unknown_mode.CAUSE))
         with open(self.state) as f:
             self.log = json.load(f).get('log', [])

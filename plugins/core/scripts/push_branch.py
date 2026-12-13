@@ -210,6 +210,9 @@ def main(argv: list) -> int:
             print(__doc__, file=sys.stderr)
             return 2
         i += 1
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import repo_trust  # beside this file: may git run in another repository (#220)
+    repo_trust.apply(path, push=True)
     if not grant.strip() or bool(title) != bool(body_file):
         print("push_branch: usage: push_branch.py --grant HANDOFF.md|<overlay file> "
               "[--title \"<title>\" --body-file <file> [--draft]] [--dry-run]", file=sys.stderr)

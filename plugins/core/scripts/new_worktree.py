@@ -341,6 +341,9 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     task = rest[0]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import repo_trust  # beside this file: may git run in another repository (#220)
+    repo_trust.apply(start or os.getcwd())
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,80}', task):
         print(f"new_worktree: task '{task}' must be a plain name (letters, digits, . _ -)",
               file=sys.stderr)

@@ -204,6 +204,9 @@ def main(argv: list) -> int:
             ("--body-file" in opts and ({"-C", "-R"} & set(opts))):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import repo_trust  # beside this file: may git run in another repository (#220)
+    repo_trust.apply(opts.get("-C", "."))
     if "--pr" in opts:
         body = pr_body(opts["--pr"], opts.get("-C", "."), opts.get("-R"))
     else:

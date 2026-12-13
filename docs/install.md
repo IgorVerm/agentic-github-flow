@@ -293,7 +293,14 @@ person can reach. So the clone stays outside every folder `sandbox.filesystem.al
 and none of these scripts runs a repository's code, except that the session
 `start_issue_chat.py` starts loads the new worktree's project settings and hooks, as any session
 opened there does. Git, which they run, reads the repository's
-`.git/config` and hooks; the sandbox keeps those unwritable (measured 2026-12-01). A repository
+`.git/config` and hooks. The sandbox keeps those unwritable only in and below the session's
+working folder; a sandboxed call can write another repository's, or make a new one (#220,
+measured 2026-12-06). So a script given a folder of another repository (`-C`, a worktree path)
+first reads its configuration without running git there (`plugins/core/scripts/repo_trust.py`
+owns the rule): it refuses an include, a key it does not know to be harmless, or a remote that
+is not https or ssh, naming what it found, and then runs git there with no fsmonitor and no hooks,
+except the push of `push_branch.py`, which needs a `pre-push` hook that is a version of
+`templates/pre-push`. A repository
 whose `core.hooksPath` names a tracked folder gives that up for every excluded git call,
 `git push *` included. An entry decides only where a call runs, not whether it asks first:
 allow rules are separate (below).

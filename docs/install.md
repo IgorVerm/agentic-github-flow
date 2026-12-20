@@ -285,7 +285,8 @@ subprocess of a sandboxed call stays sandboxed: `landing.py` when the landing mo
 also write `.git/worktrees`; `start_issue_chat.py` also starts `claude --bg`. Leave out the
 plugins the person did not install; with Codex add `codex_worker.py` (§8). Together that is
 every routine command of the method. Left out on purpose, so they run inside:
-`merge_landing.py` (`DESIGN_DECISIONS.md`, 2026-11-11, option D), `verify.py`, the tests and
+`merge_landing.py` (`DESIGN_DECISIONS.md`, 2026-11-11, option D), `waiting_prompt.py` (it reads
+only local files), `verify.py`, the tests and
 every other script of a repository.
 
 An entry is safe only as long as its file is: it runs outside the sandbox with everything the

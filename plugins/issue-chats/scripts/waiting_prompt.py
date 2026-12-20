@@ -20,10 +20,11 @@ of the notice:
       `next: --after <time>` for the next call. With --wait it prints nothing until there is
       such a chat, then prints and ends, so a background run wakes the overview once and costs
       no tokens while nothing happens. It ends with no chat after 24 hours or when the process
-      that started it is gone.
+      that started it is gone; on Windows, where a process cannot see that through getppid(),
+      after one hour.
 
 A record says that a chat began to wait, not that it still does: no hook event marks every
-answer (a refusal has none). `list_sessions` has the present: `state` `needs_input`. The answer
+answer (a refusal has none). `get_session` has the present: `state` `needs_input`. The answer
 stays with the user, in the chat that asks; nothing here carries it.
 
 The records lie in ~/.cache/agentic-github-flow/waiting-prompts (question_label.state_dir: the
@@ -47,7 +48,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # -I leaves it 
 from question_label import chat_issue, git, marker, state_dir  # noqa: E402
 
 KEEP = timedelta(days=7)
-LOOK_BACK = timedelta(hours=24)  # without --after; also the longest --wait
+LOOK_BACK = timedelta(hours=24)  # without --after
+LONGEST_WAIT = timedelta(hours=1) if os.name == "nt" else LOOK_BACK
 POLL_S = 2
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z")
 SESSION = re.compile(r"[A-Za-z0-9-]{8,64}")
@@ -65,12 +67,13 @@ def folder() -> str | None:
 
 def repository(path: str) -> str | None:
     """The git directory all worktrees of a repository share."""
-    p = git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return os.path.realpath(p.stdout.strip()) if p.returncode == 0 and p.stdout.strip() else None
+    p = git(path, "rev-parse", "--git-common-dir")  # relative to <path>, or absolute
+    out = p.stdout.strip()
+    return os.path.realpath(os.path.join(path, out)) if p.returncode == 0 and out else None
 
 
-def records(base: str) -> list[tuple[str, dict]]:
-    """(file, record) of every readable record."""
+def records(base: str) -> list[dict]:
+    """Every readable record."""
     out = []
     for name in os.listdir(base):
         if not name.endswith(".json"):
@@ -83,8 +86,40 @@ def records(base: str) -> list[tuple[str, dict]]:
         except (OSError, ValueError):
             continue
         if isinstance(record, dict) and TIME.fullmatch(str(record.get("time"))):
-            out.append((path, record))
+            out.append(record)
     return out
+
+
+def publish(path: str, record: dict) -> None:
+    """Write <record> to <path> in one step, so a reader never sees half of it. Windows refuses
+    the rename while a reader has <path> open, which it has only for an instant."""
+    part = f"{path}.{os.getpid()}"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        with os.fdopen(os.open(part, flags, 0o600), "w", encoding="utf-8") as f:
+            json.dump(record, f)
+        for left in range(19, -1, -1):
+            try:
+                os.replace(part, path)
+                return
+            except PermissionError:
+                if not left:
+                    raise
+                time.sleep(0.05)
+    finally:
+        if os.path.lexists(part):
+            os.remove(part)
+
+
+def clean(base: str) -> None:
+    """Remove what is older than KEEP, the part file of a killed hook too."""
+    for name in os.listdir(base):
+        old = os.path.join(base, name)
+        try:
+            if time.time() - os.lstat(old).st_mtime > KEEP.total_seconds():
+                os.remove(old)
+        except OSError:
+            continue
 
 
 def hook(data) -> None:
@@ -93,28 +128,22 @@ def hook(data) -> None:
     session, cwd = str(data.get("session_id") or ""), data.get("cwd")
     if not SESSION.fullmatch(session) or not isinstance(cwd, str):
         return
-    now = datetime.now(timezone.utc)
     found = chat_issue(cwd)
     repo = repository(cwd) if found else None
     base = folder() if repo else None
     if not base:
         return
-    path = marker(base, session)
-    part = f"{path}.{os.getpid()}"  # renamed into place, so a reader never sees half a record
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    with os.fdopen(os.open(part, flags, 0o600), "w", encoding="utf-8") as f:
-        json.dump({"repository": repo, "issue": found[2], "chat": "local_" + session,
-                   "time": stamp(now)}, f)
-    os.replace(part, path)
-    for old, record in records(base):
-        if record["time"] < stamp(now - KEEP):
-            os.remove(old)
+    # the time last, after the git calls: a reader that already printed a later one skips this
+    publish(marker(base, session), {"repository": repo, "issue": found[2],
+                                    "chat": "local_" + session,
+                                    "time": stamp(datetime.now(timezone.utc))})
+    clean(base)
 
 
 def waiting(repo: str, after: str) -> list[dict]:
     base = folder()
     own = "local_" + os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    found = [r for _, r in records(base)] if base else []
+    found = records(base) if base else []
     return sorted((r for r in found if r.get("repository") == repo and r["time"] > after
                    and r.get("chat") != own), key=lambda r: r["time"])
 
@@ -132,7 +161,7 @@ def main(argv: list[str]) -> int:
         print(f"{a.checkout} is in no git repository", file=sys.stderr)
         return 2
     after = a.after or stamp(datetime.now(timezone.utc) - LOOK_BACK)
-    parent, end = os.getppid(), time.time() + LOOK_BACK.total_seconds()
+    parent, end = os.getppid(), time.time() + LONGEST_WAIT.total_seconds()
     found = waiting(repo, after)
     while a.wait and not found and time.time() < end and os.getppid() == parent:
         time.sleep(POLL_S)

@@ -909,6 +909,10 @@ def main(argv=None):
         print(f'-C {start} is a linked worktree; name the primary checkout ({primary})',
               file=sys.stderr)
         return 2
+    untrusted = repo_trust.worktree_problem(primary, start)  # reached from a linked worktree
+    if untrusted:
+        print(f'the primary checkout {primary}: {untrusted}', file=sys.stderr)
+        return 2
     ref, error = default_ref(primary, fetch=not args.no_fetch)
     listed = git(primary, 'show', f'{ref}:.worktree-disposable') if ref else None
     patterns, refused = declared_patterns(listed.stdout if listed and not listed.returncode else '')

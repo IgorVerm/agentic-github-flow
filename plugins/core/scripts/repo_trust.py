@@ -14,8 +14,11 @@ are routine (about 600 in six weeks, issue #220), so they are checked, not refus
 
 - **Own repository:** the folder belongs to the repository of the script's working folder (the
   same git common dir) and its git dir is that common dir or one under `<common>/worktrees/`.
-  git runs as before. In another worktree than the caller's, a populated submodule must keep its
-  git dir inside that common dir: a sandboxed call can write the `.git` in a sibling worktree.
+  git runs as before, with one setting: no fetch goes on into submodules. Every populated
+  submodule is judged by its own files, wherever its git dir lies, because a sandboxed call can
+  write the index, a `.git` file in a submodule's folder and new folders in the common dir
+  (measured): its config holds only ALLOWED and SUBMODULE keys, it has no hook of
+  SUBMODULE_HOOKS (what `git status` and a fetch there run), and it is checked out in its folder.
 - **Another repository** (also when the working folder is no repository): the script reads the
   target's `.git`, `commondir`, `config` and every `config.worktree` git may read (the common
   dir's and the git dir's, whatever `extensions.worktreeConfig` says), without running git in
@@ -26,19 +29,25 @@ are routine (about 600 in six weeks, issue #220), so they are checked, not refus
   takes the name for a path, so files there are refused too), and a populated submodule, whose
   own configuration `git status` follows. Then every git it starts runs with OFF
   (`GIT_CONFIG_*`, the command-line scope, which beats every file): no fsmonitor, no submodule
-  recursion, no hooks. Only the push itself runs with hooks (`push_env()`): PUSH_HOOKS must be
-  absent or byte for byte a version of `templates/pre-push` in the clone this script was
-  installed from (the installed clone, which a sandboxed call cannot write: measured).
+  recursion, no hooks. git before 2.31 ignores those settings, so the script reads one back and
+  refuses where it does not hold. Only the push itself runs a hook (`push_env()`): the
+  `templates/pre-push` of the clone this script was installed from, which a sandboxed call
+  cannot write (measured). The repository's own pre-push must be a version of that file, and a
+  `reference-transaction` hook is refused, so no check of its owner is skipped unseen.
 - **Both:** after reading the files, the script asks git which repository it finds from the
   folder (`git rev-parse` under OFF, which runs no command) and refuses a different answer, so
   a `.git` that git reads otherwise than this script does not pass.
 
 `apply()` sees the folders a script was given. A script that goes on to other worktrees of the
-repository (the sweep of remove_merged_worktree.py) asks `worktree_problem()` for each.
+repository (the sweep of remove_merged_worktree.py, the primary checkout promote_main.py lands
+in) asks `worktree_problem()` for each.
 
-Not covered: a sandboxed call that rewrites the files in the instant between the check and
-git's start; and the working folder itself, which is taken to be the session's (the client
-resets a `cd` out of it, measured; for a folder added to the session that is not measured).
+Not covered: the check runs once, so a sandboxed call that rewrites a file after it, while the
+script still runs (a fetch and several GitHub calls can lie between), is not seen: a command it
+writes into another repository's config then runs with the script's next git there. Hooks are
+not exposed to that: none runs but the installed clone's. Nor is the working folder itself
+covered, which is taken to be the session's (the client resets a `cd` out of it, measured; for a
+folder added to the session that is not measured).
 `apply()` refuses with exit 2 and a message that names the file or key and what to do; a folder
 that is no repository at all passes (git refuses it).
 """
@@ -47,9 +56,10 @@ import subprocess
 import sys
 
 # (section, name) pairs a repository's own config may hold, for any subsection: what `git init`,
-# `git clone`, `git worktree`, sparse checkout, gh and git-lfs write, measured on the 11
-# repositories of one user (20 config files, #220). None of them runs a command or names
-# another configuration file.
+# `git clone`, `git worktree`, sparse checkout, gh and git-lfs write. Most were measured on the 11
+# repositories of one user (20 config files, #220); `pushurl`, `push`, `tagopt`, `prune` and a few
+# others come from git's documentation. None of them runs a command or names another
+# configuration file.
 ALLOWED = {
     ('core', k) for k in ('repositoryformatversion', 'filemode', 'bare', 'logallrefupdates',
                           'ignorecase', 'precomposeunicode', 'symlinks', 'sparsecheckout',
@@ -61,12 +71,16 @@ ALLOWED = {
                             'vscode-merge-base')
 } | {('extensions', 'worktreeconfig'), ('extensions', 'objectformat'),
      ('lfs', 'repositoryformatversion'), ('user', 'name'), ('user', 'email')}
-URL_KEYS = {('remote', 'url'), ('remote', 'pushurl')}
+# what `git submodule` adds to a submodule's own config (core.worktree: judged by where it leads)
+SUBMODULE = {('core', 'worktree'), ('submodule', 'url'), ('submodule', 'active')}
+SUBMODULE_HOOKS = ('post-index-change', 'reference-transaction', 'pre-auto-gc')
+URL_KEYS = {('remote', 'url'), ('remote', 'pushurl'), ('submodule', 'url')}
 REMOTE_NAMES = {('branch', 'remote'), ('branch', 'pushremote')}
 PUSH_HOOKS = ('pre-push', 'reference-transaction')
 LEGACY_REMOTES = ('remotes', 'branches')  # folders git reads a remote without a URL from
+ALWAYS = (('fetch.recurseSubmodules', 'false'),)  # a fetch also enters .git/modules/<name>
 OFF = (('core.fsmonitor', 'false'), ('submodule.recurse', 'false'),
-       ('core.hooksPath', os.devnull))
+       ('fetch.recurseSubmodules', 'false'), ('core.hooksPath', os.devnull))
 TEMPLATE = 'templates/pre-push'
 CLONE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 
@@ -164,27 +178,30 @@ def entries(path):
 
 
 def safe_url(url):
-    """https, ssh, or the scp form user@host:path; never a local path or a transport helper."""
+    """https, ssh, or the scp form [user@]host:path (a host of one letter is a Windows drive);
+    never a local path or a transport helper."""
     u = url.strip()
     if u.startswith('-') or '::' in u:
         return False
     low = u.lower()
     if low.startswith(('https://', 'ssh://', 'git+ssh://', 'ssh+git://')):
         return True
+    if '://' in u:
+        return False
     head, sep, _ = u.partition(':')
-    return bool(sep) and '/' not in head and '@' in head and len(head.split('@')[-1]) > 1
+    return bool(sep) and not set('/\\') & set(head) and len(head.split('@')[-1]) > 1
 
 
-def config_problem(gitdir, common, push=False):
+def config_problem(gitdir, common, push=False, allowed=ALLOWED):
     files = [os.path.join(common, 'config')]
     for d in dict.fromkeys((common, gitdir)):  # read whatever extensions.worktreeConfig says
         files.append(os.path.join(d, 'config.worktree'))
     keys = [(f, k, v) for f in files if os.path.lexists(f) for k, v in entries(f)]
-    remotes, with_url = {}, set()
+    remotes, with_url, targets = {}, set(), set()
     for f, key, value in keys:
         parts = key.split('.')
         pair = (parts[0].lower(), parts[-1].lower())
-        if pair not in ALLOWED:
+        if pair not in allowed:
             return '%s sets %s, which this check does not know to be harmless' % (f, key)
         if pair in URL_KEYS and not safe_url(value):
             return ('%s sets %s to a URL that is not https or ssh (a local path or a transport '
@@ -194,6 +211,8 @@ def config_problem(gitdir, common, push=False):
             remotes.setdefault(name, f)
             if pair[1] == 'url':
                 with_url.add(name)
+            if name == 'origin' and pair in URL_KEYS:
+                targets.add(value)
     for name, f in remotes.items():
         if name not in with_url:
             return '%s names the remote %s without a url, so git looks for it elsewhere' % (f, name)
@@ -208,15 +227,24 @@ def config_problem(gitdir, common, push=False):
             return '%s holds files, an old form of remotes this check does not read' % folder
     if push and 'origin' not in with_url:
         return '%s has no remote.origin.url to push to' % files[0]
+    if push and len(targets) > 1:
+        return '%s gives origin more than one place to push to (url, pushurl)' % files[0]
     return None
 
 
-def submodule_problem(folder, common, mine):
-    """Why git in <folder> would follow a submodule's configuration that nobody checked."""
+def toplevel(folder):
+    """The top of the checkout git works on from <folder>; None in a bare repository."""
     r = _git(folder, 'rev-parse', '--show-toplevel')
-    if r.returncode:
-        return None  # a bare repository has no submodules checked out
-    top = os.fsdecode(r.stdout).rstrip('\r\n')
+    return None if r.returncode else os.fsdecode(r.stdout).rstrip('\r\n')
+
+
+def submodule_problem(folder, mine, start=None, seen=None):
+    """Why git in <folder> would follow a submodule's configuration that may run a command."""
+    top = toplevel(folder)
+    seen = set() if seen is None else seen
+    if top is None or os.path.realpath(top) in seen:
+        return None
+    seen.add(os.path.realpath(top))
     r = _git(top, 'ls-files', '-s', '-z')
     if r.returncode:
         return 'git cannot list the files of %s' % top
@@ -229,12 +257,23 @@ def submodule_problem(folder, common, mine):
         if not mine:
             return '%s is a submodule with a configuration of its own' % sub
         found = locate(sub)
-        if found and agrees(sub, found) and not same(found[1], common):
-            if not found[0].startswith(os.path.realpath(common) + os.sep):
-                return '%s is a submodule whose git dir lies outside %s' % (sub, common)
-            deeper = submodule_problem(sub, common, mine)
-            if deeper:
-                return deeper
+        if not found:
+            continue
+        gitdir, common = found
+        if not own(gitdir, common, start):  # the own config is the session's, no other is
+            problem = config_problem(gitdir, common, allowed=ALLOWED | SUBMODULE)
+            hooks = [h for h in SUBMODULE_HOOKS if os.path.lexists(os.path.join(common, 'hooks', h))]
+            if hooks and not problem:
+                problem = 'its hook %s would run' % os.path.join(common, 'hooks', hooks[0])
+            if problem:
+                return 'the submodule %s: %s' % (sub, problem)
+        if not agrees(sub, found):
+            continue
+        if not same(toplevel(sub) or '', sub):
+            return 'the submodule %s has its files checked out elsewhere' % sub
+        deeper = submodule_problem(sub, mine, start, seen)
+        if deeper:
+            return deeper
     return None
 
 
@@ -264,6 +303,9 @@ def template_versions():
 
 
 def hook_problem(common):
+    template = os.path.join(CLONE, TEMPLATE)  # the hook push_env() runs
+    if not os.path.isfile(template) or (os.name != 'nt' and not os.access(template, os.X_OK)):
+        return '%s is missing or not executable, so the push would run no hook' % template
     hooks = os.path.join(common, 'hooks')
     for name in PUSH_HOOKS:
         path = os.path.join(hooks, name)
@@ -276,9 +318,11 @@ def hook_problem(common):
                         continue
             except OSError:
                 pass
-            return ('%s is not a version of %s from %s: copy that file over it'
+            return ('%s is not a version of %s from %s; someone may have added to it, so leave it '
+                    'as it is, show it to the user, and push from a session in that repository'
                     % (path, TEMPLATE, CLONE))
-        return '%s would run on the push: remove it, or push from a session in that repository' % path
+        return ('%s would not run on a push from here; leave it as it is and push from a session in '
+                'that repository' % path)
 
 
 def check(folder, push=False, start=None):
@@ -293,8 +337,8 @@ def check(folder, push=False, start=None):
         return None
     gitdir, common = found
     if own(gitdir, common, start):
-        if agrees(folder, found) and not same(gitdir, locate(start or os.getcwd())[0]):
-            problem = submodule_problem(folder, common, True)
+        if agrees(folder, found):
+            problem = submodule_problem(folder, True, start)
             if problem:
                 raise Refused(problem)
         return None
@@ -303,7 +347,7 @@ def check(folder, push=False, start=None):
         raise Refused(problem)
     if not agrees(folder, found):
         raise Refused('git does not open the repository at %s' % gitdir)
-    problem = submodule_problem(folder, common, False)
+    problem = submodule_problem(folder, False)
     if problem:
         raise Refused(problem)
     return 'foreign'
@@ -340,7 +384,8 @@ def set_env(pairs, env=None):
     return env
 
 
-_before = None  # the GIT_CONFIG_COUNT/KEY/VALUE settings from before apply() added OFF
+_before = None  # the GIT_CONFIG_COUNT/KEY/VALUE settings from before guard() added any
+_off = False  # did guard() add OFF?
 
 
 def _settings(env):
@@ -350,7 +395,7 @@ def _settings(env):
 
 def hooks_off():
     """Does every git of this process run without the repository's hooks?"""
-    return _before is not None
+    return _off
 
 
 def plain_env():
@@ -364,18 +409,22 @@ def plain_env():
     return env
 
 
-def push_env(folder):
-    """The environment for the push itself: with the hooks folder apply(push=True) checked."""
+def push_env():
+    """The environment for the push itself: in another repository the installed clone's pre-push
+    runs, which nothing can rewrite between the check and the push."""
     env = dict(os.environ)
-    if _before is not None:
-        set_env([('core.hooksPath', os.path.join(locate(folder)[1], 'hooks'))], env)
+    if _off:
+        set_env([('core.hooksPath', os.path.join(CLONE, os.path.dirname(TEMPLATE)))], env)
     return env
 
 
 def guard(*folders, push=False, start=None):
-    """Check every folder a script will run git in; on another repository, set OFF for every git
-    this process starts. Raises Refused with the reason and what to do."""
-    global _before
+    """Check every folder a script will run git in; set ALWAYS, and on another repository OFF,
+    for every git this process starts. Raises Refused with the reason and what to do."""
+    global _before, _off
+    if _before is None:
+        _before = _settings(os.environ)
+        set_env(ALWAYS)
     for folder in folders:
         if folder is None:
             continue
@@ -385,9 +434,16 @@ def guard(*folders, push=False, start=None):
             raise Refused('refused (#220): %s. git in %s could run a command outside the sandbox: '
                           'put that right in the repository, or run this from a session whose '
                           'working folder is in it' % (e, folder)) from None
-        if foreign and _before is None:
-            _before = _settings(os.environ)
+        if foreign and not _off:
             set_env(OFF)
+            _off = True
+            r = subprocess.run(['git', '-C', folder, 'config', 'core.hooksPath'],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            if r.stdout.strip() != os.devnull:
+                raise Refused('refused (#220): this git takes no settings from the environment (git '
+                              '2.31 and later do), so hooks of %s would run outside the sandbox: '
+                              'update git, or run this from a session whose working folder is in it'
+                              % folder)
 
 
 def apply(*folders, push=False, start=None):

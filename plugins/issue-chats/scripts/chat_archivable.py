@@ -51,7 +51,8 @@ a fetch or a push can write, and says so. --no-fetch skips the fetch. A HEAD tha
 merge brought into the default branch counts once its own branch was pushed; a probe branch that
 was never pushed keeps its chat. Called by the skills issue-handover and archive-finished-chats
 and by archive_guard.py. It changes nothing but origin's remote-tracking refs. Exit 0 for ok,
-1 for keep, 2 for usage. AGENTIC_GITHUB_FLOW_GH, a JSON list, replaces the `gh` command.
+1 for keep, 2 for usage or a refused folder (#220; the reason on stderr).
+AGENTIC_GITHUB_FLOW_GH, a JSON list, replaces the `gh` command.
 """
 from __future__ import annotations
 

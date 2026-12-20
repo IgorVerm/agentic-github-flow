@@ -299,6 +299,7 @@ def main(argv: list[str]) -> int:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import repo_trust  # beside this file: may git run in another repository (#220)
     repo_trust.apply(where)
+    caller = os.getcwd()  # whose repository is the own one, after the chdir below too
     try:
         os.chdir(where)
     except OSError as e:
@@ -317,6 +318,9 @@ def main(argv: list[str]) -> int:
         primary = os.path.dirname(common)
         if os.path.basename(common) != ".git" or not os.path.isdir(primary):
             refuse(f"cannot locate the primary checkout from the common git directory {common}")
+    untrusted = repo_trust.worktree_problem(primary, os.curdir, start=caller)
+    if untrusted:
+        refuse(f"{primary}: {untrusted}")
     os.chdir(primary)
     if (os.path.realpath(git("rev-parse", "--show-toplevel").strip()) != os.path.realpath(primary)
             or os.path.realpath(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
@@ -457,6 +461,8 @@ def main(argv: list[str]) -> int:
     hooks_dir = git("rev-parse", "--git-path", "hooks").strip()
     hooks = [h for h in ("reference-transaction", "post-index-change", "post-merge")
              if os.access(os.path.join(hooks_dir, h), os.X_OK)]
+    if repo_trust.hooks_off():
+        print("promote: the hooks of this other repository are not run (#220)")
     if hooks:
         print(f"promote: hooks that run on this merge: {', '.join(hooks)} (in {hooks_dir}); "
               "they are not disabled, step 6 checks their effect on preserved paths")

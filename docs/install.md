@@ -298,16 +298,19 @@ working folder; a sandboxed call can write another repository's, or make a new o
 measured 2026-12-06). So a script given a folder of another repository (`-C`, a worktree path)
 first reads its configuration without running git there (`plugins/core/scripts/repo_trust.py`
 owns the rule): it refuses an include, a key it does not know to be harmless, a remote that is
-not https or ssh, a checked-out submodule, or a `.git` in which git finds another repository than
+not https or ssh, or a `.git` in which git finds another repository than
 the script read, naming what it found. Then it runs git there with no fsmonitor and no hooks (so
 `new_worktree.py` does not run that repository's `post-checkout` hook), except the push of
 `push_branch.py`, which runs the installed clone's `templates/pre-push` and needs the
 repository's own `pre-push` hook to be a version of it. This needs git 2.31 or later. A sweep
 checks each worktree it visits the same way and keeps one that fails. In the session's own
-repository git runs as before, but a checked-out submodule with such a configuration is refused
-there too. The own repository is the one of the call's working folder, unless another repository
-encloses that folder: a submodule, or a clone inside another checkout (a home folder that is a
-repository counts), is checked as another repository, also for a session that works in it. Where
+repository git runs as before. In every repository, the own one too, the scripts refuse a
+checked-out submodule, `core.worktree`, and a path that ends in white space or holds a line end:
+**they do not work in a repository with a checked-out submodule, nor in a submodule**
+(`DESIGN_DECISIONS.md`, 2026-12-20). There the person does those steps in a terminal. The own
+repository is the one of the call's working folder, unless another repository encloses that folder:
+a clone inside another checkout (a home folder that is a repository counts) is checked as another
+repository, also for a session that works in it. Where
 the session's folder lies in no repository, a `cd` into a repository below it is not caught, so
 start a session in the repository it works on. A repository
 whose `core.hooksPath` names a tracked folder gives that up for every excluded git call,

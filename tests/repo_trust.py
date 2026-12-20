@@ -9,8 +9,8 @@ repository configuration it wrote. Stand-ins in a temporary folder (which a sand
 write) set `core.fsmonitor` to a marker, carry only marker hooks, point a worktree's `.git` file
 at such a repository, or name an `ext::` or a local-path remote; a pushed repository carries a
 pre-push hook that is no version of templates/pre-push. Each is refused, or its marker never
-runs; so is a written submodule in the own repository, and in the primary checkout a script goes
-on to from a linked worktree; so is a written repository in a subfolder of the session's folder
+runs; so is a checked-out submodule, also in the own repository and in the primary checkout a
+script goes on to from a linked worktree; a path that the scripts would strip; so is a written repository in a subfolder of the session's folder
 that became the working folder. Accepted, with git as before: the own primary checkout, an own
 linked worktree, a sibling
 worktree, and a copy of the configuration keys measured in real repositories (#220). The
@@ -223,12 +223,12 @@ class RepoTrust(unittest.TestCase):
 
     @unittest.skipIf(os.name == 'nt', 'Windows has no folder name that ends in a space')
     def test_a_git_link_keeps_its_trailing_space(self):
-        os.rename(self.stand_in('spaced-src', extra='[core]\n\tfsmonitor = %s\n'
-                                % posix(self.marker)), self.path('spaced '))
-        os.rename(os.path.join(self.path('spaced '), '.git'), self.path('link '))
+        # git reads `link `, a written git dir; stripped, it would be `link`, a harmless one
+        where = self.stand_in('spaced')
+        os.rename(os.path.join(where, '.git'), self.path('link '))
         os.symlink(os.path.join(self.real, '.git'), self.path('link'))
-        self.put(os.path.join(self.path('spaced '), '.git'), 'gitdir: %s \n' % self.path('link'))
-        self.assertIn('core.fsmonitor', self.check(self.path('spaced ')))
+        self.put(os.path.join(where, '.git'), 'gitdir: %s \n' % self.path('link'))
+        self.assertIn('ends in white space', self.check(where))
 
     def test_every_worktree_configuration_is_read(self):
         bad = '[filter "x"]\n\tclean = %s\n' % posix(self.marker)
@@ -251,47 +251,26 @@ class RepoTrust(unittest.TestCase):
         where = self.stand_in('super')
         sub = self.repo(os.path.join(where, 'sub'))
         self.gitlink(where, sub)
-        self.assertIn('is a submodule', self.check(where))
-        # in the own repository it is judged by its own files, wherever its git dir lies, in
-        # the caller's own worktree (start=wt) as in a sibling
+        self.assertIn('is a checked-out submodule', self.check(where))
+        # in the own repository too, wherever its git dir lies, in the caller's own worktree
+        # (start=wt) as in a sibling; not checked out, it is no reason
         wt = self.path('own-super')
         self.git(self.own, 'worktree', 'add', '-q', '--detach', wt)
         sub = self.repo(os.path.join(wt, 'sub'))
         self.gitlink(wt, sub)
-        inside = os.path.join(self.own, '.git', 'modules', 'sub')
-        os.makedirs(os.path.dirname(inside))
-        shutil.move(os.path.join(sub, '.git'), inside)
         link = os.path.join(sub, '.git')
-        self.put(link, 'gitdir: %s\n' % posix(inside))
-        self.git(sub, 'config', 'core.worktree', posix(sub))
+        mine = self.git(wt, 'rev-parse', '--absolute-git-dir').stdout.strip()
 
-        def refused(why):
+        def refused():
             for start in (wt, self.own_wt):
-                self.assertIn(why, self.check(wt, start=start) or '', start)
+                self.assertIn('is a checked-out submodule', self.check(wt, start=start) or '', start)
+        refused()
+        shutil.move(link, self.path('sub-git'))
         for start in (wt, self.own_wt):
             self.assertIsNone(self.check(wt, start=start))
-        self.git(sub, 'config', 'core.fsmonitor', posix(self.marker))
-        refused('core.fsmonitor')
-        self.git(sub, 'config', '--unset', 'core.fsmonitor')
-        hook = os.path.join(inside, 'hooks', 'post-index-change')
-        shutil.copy(self.marker, hook)
-        refused('its hook')
-        os.remove(hook)
-        self.git(sub, 'config', 'core.worktree', posix(self.real))
-        refused('checked out elsewhere')
-        self.git(sub, 'config', 'core.worktree', posix(sub))
-        # a git dir in the own .git that leads on to another repository's config
-        via = os.path.join(self.own, '.git', 'info', 'via')
-        self.put(os.path.join(via, 'HEAD'), 'ref: refs/heads/main\n')
-        self.put(os.path.join(via, 'commondir'), posix(os.path.join(self.fsmon, '.git')) + '\n')
-        self.put(link, 'gitdir: %s\n' % posix(via))
-        refused('core.fsmonitor')
-        # a submodule of a submodule, the outer one with the own repository's git dir
-        mine = self.git(wt, 'rev-parse', '--absolute-git-dir').stdout.strip()
-        self.put(link, 'gitdir: %s\n' % mine)
-        self.put(os.path.join(sub, 'sub', '.git'),
-                 'gitdir: %s\n' % posix(os.path.join(self.fsmon, '.git')))
-        refused('core.fsmonitor')
+        for gitdir in (self.path('sub-git'), os.path.join(self.fsmon, '.git'), mine):
+            self.put(link, 'gitdir: %s\n' % posix(gitdir))
+            refused()
         # a folder elsewhere that names the own git dir, with a written submodule in it
         away = self.path('away')
         self.put(os.path.join(away, '.git'), 'gitdir: %s\n' % mine)
@@ -299,7 +278,41 @@ class RepoTrust(unittest.TestCase):
                  'gitdir: %s\n' % posix(os.path.join(self.fsmon, '.git')))
         r = self.script(os.path.join(CHATS, 'chat_archivable.py'), away, '--no-fetch', cwd=wt)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn('core.fsmonitor', r.stderr)
+        self.assertIn('is a checked-out submodule', r.stderr)
+        self.assertEqual(self.ran(), '')
+
+    def test_core_worktree_is_refused(self):
+        where = self.stand_in('elsewhere')
+        self.git(where, 'config', 'core.worktree', posix(where))
+        self.assertIn('sets core.worktree', self.check(where))
+        self.assertIn('sets core.worktree', self.check(where, start=where))  # the own repository
+        linked = self.path('elsewhere-linked')
+        self.git(where, 'config', '--unset', 'core.worktree')
+        self.git(where, 'worktree', 'add', '-q', '--detach', linked)
+        self.git(where, 'config', 'extensions.worktreeConfig', 'true')
+        self.git(linked, 'config', '--worktree', 'core.worktree', posix(self.real))
+        self.assertIn('sets core.worktree', self.check(linked))
+        self.assertIn('sets core.worktree', self.check(linked, start=where))
+
+    @unittest.skipIf(os.name == 'nt', 'Windows has no folder name that ends in a space or a line end')
+    def test_a_path_that_a_script_would_strip(self):
+        for n, tail in enumerate((' ', '\n', '\t', '\u2028x')):
+            where = self.stand_in('odd-%d%s' % (n, tail))
+            for start in (None, where):  # another repository, and the own one
+                self.assertIn('ends in white space', self.check(where, start=start), repr(tail))
+            link = self.path('odd-link-%d' % n)  # a git dir with such a name
+            self.put(os.path.join(link, '.git'), 'gitdir: %s\n' % self.path('odd-git-%d ' % n))
+            shutil.copytree(os.path.join(self.real, '.git'), self.path('odd-git-%d ' % n))
+            self.assertIn('ends in white space', self.check(link))
+        # the folder beside it, without the space, holds the written configuration
+        beside = self.stand_in('beside', url='ssh://h.invalid/x',
+                               extra='[core]\n\tsshCommand = %s\n' % posix(self.marker))
+        os.rename(os.path.join(self.stand_in('beside-src'), '.git'), os.path.join(beside, '.git '))
+        self.put(os.path.join(beside + ' ', '.git'), 'gitdir: %s\n' % os.path.join(beside, '.git '))
+        for tool, args in self.calls(beside + ' '):
+            r = self.script(tool, *args)
+            self.assertEqual(r.returncode, 2, (tool, r.stdout, r.stderr))
+            self.assertIn('ends in white space', r.stderr, tool)
         self.assertEqual(self.ran(), '')
 
     def test_the_primary_checkout_is_checked_too(self):
@@ -310,7 +323,7 @@ class RepoTrust(unittest.TestCase):
         sub = self.repo(os.path.join(where, 'sub'),
                         extra='[core]\n\tfsmonitor = %s\n' % posix(self.marker))
         self.gitlink(where, sub)
-        for cwd, why in ((self.own_wt, 'is a submodule'), (linked, 'core.fsmonitor')):
+        for cwd in (self.own_wt, linked):
             for tool, args in ((os.path.join(CORE, 'promote_main.py'),
                                 ('-C', linked, 'HEAD', '--dry-run')),
                                (os.path.join(CORE, 'remove_merged_worktree.py'),
@@ -320,7 +333,7 @@ class RepoTrust(unittest.TestCase):
                 r = self.script(tool, *args, cwd=cwd)
                 self.assertNotEqual(r.returncode, 0, r.stdout)
                 self.assertIn('refused (#220)', r.stderr + r.stdout, (tool, cwd))
-                self.assertIn(why, r.stderr + r.stdout, (tool, cwd))
+                self.assertIn('is a checked-out submodule', r.stderr + r.stdout, (tool, cwd))
                 self.assertEqual(self.ran(), '', (tool, cwd))
 
     def test_a_primary_checkout_that_holds_another_repository(self):
@@ -359,12 +372,9 @@ class RepoTrust(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, (tool, target, r.stdout, r.stderr))
                 self.assertIn('core.fsmonitor', r.stderr, (tool, target))
         self.assertEqual(self.ran(), '')
-        # an ordinary clone or submodule there still works, as another repository
+        # an ordinary clone there still works, as another repository
         clone = self.repo(os.path.join(wt, 'clone'))
-        self.git(clone, 'config', 'core.worktree', posix(clone))
         self.assertEqual(self.check(clone, start=clone), 'foreign')
-        self.git(clone, 'config', 'core.worktree', posix(self.real))
-        self.assertIn('checked out elsewhere', self.check(clone, start=clone))
         # a folder above whose .git cannot be read makes it no own repository, and no refusal
         self.put(os.path.join(self.path('broken'), '.git'), 'nonsense\n')
         below = self.repo(os.path.join(self.path('broken'), 'below'))
@@ -396,6 +406,9 @@ class RepoTrust(unittest.TestCase):
             bare = self.stand_in('said-no-origin')
             self.git(bare, 'config', '--remove-section', 'remote.origin')
             self.assertNotIn(hint, said(bare, push=True))
+            moved = self.stand_in('said-moved')
+            self.git(moved, 'config', 'core.worktree', posix(moved))
+            self.assertNotIn(hint, said(moved))
         finally:
             os.environ.clear()
             os.environ.update(before)
@@ -410,6 +423,13 @@ class RepoTrust(unittest.TestCase):
         if 'rmdir' in r.stderr:
             self.skipTest('this system keeps a folder that is in use')
         self.assertEqual(r.stdout.strip(), 'foreign', r.stderr)
+        os.mkdir(gone)
+        r = subprocess.run([sys.executable, '-c', 'import os, runpy, sys\nos.rmdir(%r)\n'
+                            'sys.argv = sys.argv[1:]\nrunpy.run_path(sys.argv[0], run_name="__main__")'
+                            % gone, os.path.join(CORE, 'promote_main.py'), '-C', self.real, 'HEAD',
+                            '--dry-run'], cwd=gone, env=self.env, capture_output=True, text=True)
+        self.assertNotIn('Traceback', r.stderr)
+        self.assertIn('promote:', r.stdout + r.stderr)
 
     def test_a_fetch_does_not_go_on_into_submodules(self):
         # .git/modules/<name> of a submodule that is not checked out: no check reads it

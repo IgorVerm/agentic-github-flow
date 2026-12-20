@@ -16,12 +16,9 @@ are routine (about 600 in six weeks, issue #220), so they are checked, not refus
   same git common dir), its git dir is that common dir or one under `<common>/worktrees/`, and no
   other repository encloses the working folder: a `cd` into a subfolder of the session's folder
   stays for the next call, and a sandboxed call can write a `.git` there (both measured,
-  2026-12-20). So a session that works in a submodule, or in a clone inside another checkout, is
-  judged as in another repository. In the own one git runs as before, with one setting: no fetch
-  goes on into submodules. Every populated submodule is judged by its own files, wherever its git
-  dir lies, because a sandboxed call can write the index, a `.git` file in a submodule's folder
-  and new folders in the common dir (measured): its config holds only ALLOWED keys, it has no hook
-  of SUBMODULE_HOOKS (what `git status` and a fetch there run), and it is checked out in its folder.
+  2026-12-20). So a session that works in a clone inside another checkout is judged as in another
+  repository. In the own one git runs as before, with one setting: no fetch goes on into
+  submodules.
 - **Another repository** (also when the working folder is no repository): the script reads the
   target's `.git`, `commondir`, `config` and every `config.worktree` git may read (the common
   dir's and the git dir's, whatever `extensions.worktreeConfig` says), without running git in
@@ -29,17 +26,22 @@ are routine (about 600 in six weeks, issue #220), so they are checked, not refus
   key outside ALLOWED, a remote without a URL or with one that is not https or ssh (an `ext::`
   URL runs a command, a local path runs upload-pack or receive-pack under another repository's
   configuration and hooks; without a URL git looks in `.git/remotes` and `.git/branches`, then
-  takes the name for a path, so files there are refused too), files checked out elsewhere
-  (`core.worktree`), and a populated submodule, whose own config `git status` follows. Then
-  every git it starts runs with OFF (`GIT_CONFIG_*`, the command-line scope, which beats every
+  takes the name for a path, so files there are refused too). Then every git it starts runs with OFF (`GIT_CONFIG_*`, the command-line scope, which beats every
   file): no fsmonitor, no submodule recursion, no hooks. git before 2.31 ignores those settings, so the script reads one back and
   refuses where it does not hold. Only the push itself runs a hook (`push_env()`): the
   `templates/pre-push` of the clone this script was installed from, which a sandboxed call
   cannot write (measured). The repository's own pre-push must be a version of that file, and a
   `reference-transaction` hook is refused, so no check of its owner is skipped unseen.
-- **Both:** after reading the files, the script asks git which repository it finds from the
-  folder (`git rev-parse` under OFF, which runs no command) and refuses a different answer, so
-  a `.git` that git reads otherwise than this script does not pass.
+- **Both** (the maintainer's ruling of 2026-12-20: refuse these, judge none of them):
+  - a checked-out submodule: `git status` follows its configuration, and a sandboxed call can
+    write the index, a `.git` file in its folder and the git dir that file names (measured);
+  - `core.worktree`: git then works on files in another folder than the one checked;
+  - a path that ends in white space or holds a line end: the scripts strip what git prints, so
+    they would go on in another folder than git named.
+  So these scripts do not work in a repository with a checked-out submodule, nor in a submodule.
+  After reading the files, the script asks git which repository it finds from the folder
+  (`git rev-parse` under OFF, which runs no command) and refuses a different answer, so a `.git`
+  that git reads otherwise than this script does not pass.
 
 `apply()` sees the folders a script was given. A script that goes on to other worktrees of the
 repository (the sweep of remove_merged_worktree.py, the primary checkout that script,
@@ -65,7 +67,7 @@ import sys
 # `git clone`, `git worktree`, sparse checkout, gh and git-lfs write. Most were measured on the 11
 # repositories of one user (20 config files, #220); `pushurl`, `push`, `tagopt`, `prune` and a few
 # others come from the documentation of git, gh and git-lfs. None of them runs a command or names
-# another configuration file. `core.worktree` is judged by where it leads (check()).
+# another configuration file.
 ALLOWED = {
     ('core', k) for k in ('repositoryformatversion', 'filemode', 'bare', 'logallrefupdates',
                           'ignorecase', 'precomposeunicode', 'symlinks', 'sparsecheckout',
@@ -77,15 +79,15 @@ ALLOWED = {
                             'vscode-merge-base', 'gh-merge-base', 'github-pr-owner-number')
 } | {('extensions', 'worktreeconfig'), ('extensions', 'objectformat'), ('pull', 'rebase'),
      ('lfs', 'repositoryformatversion'), ('lfs', 'access'), ('user', 'name'), ('user', 'email'),
-     ('core', 'worktree'), ('submodule', 'url'), ('submodule', 'active')}
-SUBMODULE_HOOKS = ('post-index-change', 'reference-transaction', 'pre-auto-gc')
-URL_KEYS = {('remote', 'url'), ('remote', 'pushurl'), ('submodule', 'url')}
+     ('core', 'worktree')}  # checkout_problem() refuses this one, in the own repository too
+URL_KEYS = {('remote', 'url'), ('remote', 'pushurl')}
 REMOTE_NAMES = {('branch', 'remote'), ('branch', 'pushremote')}
 PUSH_HOOKS = ('pre-push', 'reference-transaction')
 LEGACY_REMOTES = ('remotes', 'branches')  # folders git reads a remote without a URL from
 ALWAYS = (('fetch.recurseSubmodules', 'false'),)  # a fetch also enters .git/modules/<name>
 OFF = (('core.fsmonitor', 'false'), ('submodule.recurse', 'false'),
        ('fetch.recurseSubmodules', 'false'), ('core.hooksPath', os.devnull))
+ELSEWHERE = '%s sets core.worktree, so git works on files in another folder'
 ASK = 'show this to the user and change nothing there yourself'
 TEMPLATE = 'templates/pre-push'
 CLONE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
@@ -153,6 +155,11 @@ def locate(folder):
     """(git dir, common dir) as find() reads them; None when there is no repository."""
     found = find(folder)
     return found and found[1:]
+
+
+def odd(path):
+    """Would a script that strips or splits the lines git prints take <path> for another one?"""
+    return path != path.strip() or len(path.splitlines()) != 1
 
 
 def enclosed(found):
@@ -268,48 +275,22 @@ def config_problem(gitdir, common, push=False):
     return None
 
 
-def toplevel(folder):
-    """The top of the checkout git works on from <folder>; None in a bare repository."""
-    r = _git(folder, 'rev-parse', '--show-toplevel')
-    return None if r.returncode else os.fsdecode(r.stdout).rstrip('\r\n')
-
-
-def submodule_problem(folder, mine, start=None, seen=None):
-    """Why git in <folder> would follow a submodule's configuration that may run a command."""
-    top = toplevel(folder)
-    seen = set() if seen is None else seen
-    if top is None or os.path.realpath(top) in seen:
-        return None
-    seen.add(os.path.realpath(top))
+def checkout_problem(folder, top):
+    """Why git in <folder>, in the checkout with its `.git` in <top>, would work on files or follow
+    a configuration that this check does not read: core.worktree or a checked-out submodule."""
+    r = _git(folder, 'config', 'core.worktree')
+    if r.returncode != 1:  # 1: not set
+        return ELSEWHERE % top if r.returncode == 0 else 'git cannot read the config of %s' % top
+    if not os.path.lexists(os.path.join(top, '.git')):
+        return None  # a bare repository or a git dir: git has no checkout there
     r = _git(top, 'ls-files', '-s', '-z')
     if r.returncode:
         return 'git cannot list the files of %s' % top
     for item in r.stdout.split(b'\0'):
-        if not item.startswith(b'160000 '):
-            continue
-        sub = os.path.join(top, os.fsdecode(item.split(b'\t', 1)[1]))
-        if not os.path.lexists(os.path.join(sub, '.git')):
-            continue
-        if not mine:
-            return '%s is a submodule with a configuration of its own' % sub
-        found = locate(sub)
-        if not found:
-            continue
-        gitdir, common = found
-        if not own(gitdir, common, start):  # the own config is the session's, no other is
-            problem = config_problem(gitdir, common)
-            hooks = [h for h in SUBMODULE_HOOKS if os.path.lexists(os.path.join(common, 'hooks', h))]
-            if hooks and not problem:
-                problem = 'its hook %s would run' % os.path.join(common, 'hooks', hooks[0])
-            if problem:
-                return 'the submodule %s: %s' % (sub, problem)
-        if not agrees(sub, found):
-            continue
-        if not same(toplevel(sub) or '', sub):
-            return 'the submodule %s has its files checked out elsewhere' % sub
-        deeper = submodule_problem(sub, mine, start, seen)
-        if deeper:
-            return deeper
+        if item.startswith(b'160000 '):
+            sub = os.path.join(top, os.fsdecode(item.split(b'\t', 1)[1]))
+            if os.path.lexists(os.path.join(sub, '.git')):
+                return '%s is a checked-out submodule, whose configuration git follows' % sub
     return None
 
 
@@ -371,25 +352,23 @@ def check(folder, push=False, start=None):
         agrees(folder, None)
         return None
     found = gitdir, common = place[1:]
-    if own(gitdir, common, start):
-        if agrees(folder, found):
-            problem = submodule_problem(folder, True, start)
-            if problem:
-                raise Refused(problem)
-        return None
-    there = not enclosed(place)  # a session there would take it for its own repository
-    problem = config_problem(gitdir, common, push) or (hook_problem(common) if push else None)
-    if problem:
-        raise Refused(problem, there)
+    for path in (os.path.abspath(folder), *place):
+        if odd(path):
+            raise Refused('the path %r ends in white space or holds a line end' % path)
+    mine = own(gitdir, common, start)
+    if not mine:
+        there = not enclosed(place)  # a session there would take it for its own repository
+        problem = config_problem(gitdir, common, push) or (hook_problem(common) if push else None)
+        if problem:
+            raise Refused(problem, there)
     if not agrees(folder, found):
+        if mine:
+            return None
         raise Refused('git does not open the repository at %s' % gitdir)
-    top = toplevel(folder)
-    if top is not None and not same(top, place[0]):
-        raise Refused('%s has its files checked out elsewhere (%s)' % (place[0], top))
-    problem = submodule_problem(folder, False)
+    problem = checkout_problem(folder, place[0])
     if problem:
-        raise Refused(problem, there)
-    return 'foreign'
+        raise Refused(problem)
+    return None if mine else 'foreign'
 
 
 def worktree_problem(path, primary, start=None):

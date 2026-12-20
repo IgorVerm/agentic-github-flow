@@ -299,7 +299,10 @@ def main(argv: list[str]) -> int:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import repo_trust  # beside this file: may git run in another repository (#220)
     repo_trust.apply(where)
-    caller = os.getcwd()  # whose repository is the own one, after the chdir below too
+    try:
+        caller = os.getcwd()  # whose repository is the own one, after the chdir below too
+    except OSError:  # a deleted folder: no repository is the own one
+        caller = os.path.abspath(os.sep)
     try:
         os.chdir(where)
     except OSError as e:

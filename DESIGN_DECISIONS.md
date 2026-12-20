@@ -3,6 +3,20 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Excluded scripts refuse a repository with a checked-out submodule, 2026-12-20
+
+**Decision (the maintainer),** on #220, through the overview chat, after four reviews of the check
+below. Each round found a narrower way past it (11, 6, 4 and 2 blocking findings); the last ones
+hid a written submodule behind a `core.worktree` or a folder name that the scripts strip. Asked
+whether to land with those two open or to simplify first, he chose "A: eerst vereenvoudigen". The
+excluded scripts refuse every checked-out submodule and every `core.worktree`, in the session's own
+repository too, and every path that ends in white space or holds a line end. They judge none of
+them. **Cost:** these scripts do not work in a repository with a checked-out submodule, nor in a
+submodule. None of the eight repositories beside this one had one (2026-12-20). **Rejected:**
+landing with the two findings open; judging a submodule by its own files; git that never reads
+the target's configuration (git has no such switch; a private git dir would not serve the scripts
+that fetch, push or change worktrees there). **Binds:** as the entry below.
+
 ## Excluded scripts check another repository's configuration before running git there, 2026-12-07
 
 **Decision (the maintainer),** on #220, through the overview chat. An excluded script runs git

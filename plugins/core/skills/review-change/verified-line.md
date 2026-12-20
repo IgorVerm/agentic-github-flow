@@ -20,7 +20,9 @@ line's format belongs to `verified_line.py`, the kinds of evidence and the admis
    from outside that copy against it. Apply a patch inside the copy and run it. Afterwards,
    discard the folder.
 3. **It fits the change.** Check that the evidence is in proportion to what changed, and that
-   the check it meets is the issue's own `Check:`, not another.
+   the check it meets is the issue's own `Check:`, not another. Where `full` is CI's (the
+   `verify` skill's step 2), `fast` is in proportion; a line claiming a `full` run that did not
+   happen is a finding.
 4. **A `standing-check`** must protect a path under `critical paths` in the base's
    `## Verification` section, and it must pass the admission test. For one new standing check
    of your choice per pull request, repeat that test in the throwaway copy: make the named

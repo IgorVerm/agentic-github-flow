@@ -3,7 +3,7 @@
 Read when a repository's `## Verification` section is first written, and at every audit of its
 `critical paths` (§The list of critical paths). Its rows and their defaults:
 the `repo-docs` skill's `skeleton.md`. Every repository that installs the method gets the
-section; one without CI runs `full` before every landing.
+section; when `full` runs: `SKILL.md` step 2.
 
 ## Test kinds per project type
 

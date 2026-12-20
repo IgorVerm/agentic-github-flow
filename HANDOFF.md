@@ -47,6 +47,9 @@ Checked on 2026-11-29.
     #82, e.g. 600k for `work: model` and `work: animation`): past it a note to hand over, past
     twice it (at most 900k) only asking the user and the hand-over run until the user answers. Measured
     offline; not yet in a live chat.
+    A third hook (`waiting_prompt.py`, #248) records an issue chat that waits on a permission
+    prompt, and the overview chat waits for such a record in the background. That the event fires
+    in a desktop chat, also for a subagent's prompt, was measured live (#248).
   - codex (#98, installed only with issue-chats and Codex in the plan, in both clients): nothing
     of Codex reaches a Claude-only install; Codex counts only when its command is found or
     `--codex` asks; Codex's side of the shared skills is `rules/codex.md`, in the Codex block

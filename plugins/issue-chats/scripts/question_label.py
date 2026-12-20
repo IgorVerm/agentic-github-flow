@@ -174,9 +174,10 @@ def state_dir(name: str = "question-markers",
 
     Not the shared temp folder: on a multi-user host another user could make it first and read
     or redirect the markers. The plugin's data folder, else one under the user's home; made 0700,
-    and refused when it is a symlink or another user's. context_limit.py uses it too, and with
-    plugin_data=False (always under the home) for what a script outside the plugin's hooks writes
-    for them, since only the hooks get CLAUDE_PLUGIN_DATA."""
+    and refused when it is a symlink or another user's. context_limit.py and
+    waiting_prompt.py use it too, with plugin_data=False (always under the home) for what a
+    script outside the plugin's hooks writes or reads, since only the hooks get
+    CLAUDE_PLUGIN_DATA."""
     path = (os.environ.get(env)
             or (os.path.join(os.environ["CLAUDE_PLUGIN_DATA"], name)
                 if plugin_data and os.environ.get("CLAUDE_PLUGIN_DATA") else None)

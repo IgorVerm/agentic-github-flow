@@ -15,7 +15,12 @@ occasion confirms what its author already believed.
 1. **Read the issue's check and the section from the default branch**
    (`git show origin/<base>:HANDOFF.md`), so the change cannot rewrite what judges it.
 2. **Choose the evidence in proportion:** the issue's own check first; then none for
-   documentation, `fast` for most changes, `full` for a change under `critical paths`.
+   documentation, `fast` for most changes, `full` for a change under `critical paths`. A
+   repository whose own documents say when `full` runs follows those. Any other without CI runs
+   `full` before every landing. Any other in pull-request mode, where a CI check the merge
+   waits for runs the `full` command on every pull request, has its `full` evidence in that
+   run: run `fast` locally, and `full` only for a stated reason, such as a CI failure to
+   reproduce or a change to that CI run itself.
 3. **Run `fast` while working and before every push** with
    `python3 <plugin>/scripts/verify.py fast` ([verify.py](../../scripts/verify.py); `<plugin>`
    is the folder two levels above this skill's folder). In a staged tree without a remote, pass
@@ -30,7 +35,8 @@ occasion confirms what its author already believed.
 5. **Write the one `Verified:` line** in the pull request body, or the landing comment in
    local-main mode, where whoever lands writes it: `Verified: <kind>: <evidence>`, the kind
    `goal`, `tests`, `standing-check`, `run`, `seen`, or `none` with its reason; several joined
-   by `;`. A check from step 4 is named by its comment's URL. The format's owner, which checks
+   by `;`. A check from step 4 is named by its comment's URL. Claim only what ran: where `full`
+   is CI's, `tests: fast passed; full left to CI`. The format's owner, which checks
    a body: [verified_line.py](../../scripts/verified_line.py).
 
 ## Which checks are kept, in every repository

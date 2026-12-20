@@ -113,9 +113,9 @@ and tracked files a fast-forward already rewrote) when it equals the merge's ver
 
 - Read the whole diff: `git diff origin/<landing>...HEAD`.
 - Run the checks the repository requires for this kind of change (`HANDOFF.md`, `AGENTS.md`,
-  the CI workflow); a failing check is fixed, never weakened or skipped. In local-main mode no
-  server runs them after you: every check the repository requires for this change type runs
-  here.
+  the CI workflow; whether `full` runs here or in CI: the `verify` skill's step 2); a failing
+  check is fixed, never weakened or skipped. In local-main mode no server runs them after you:
+  every check the repository requires for this change type runs here.
 - `git status` shows nothing you meant to commit and did not.
 - With the security plugin installed, its `scan_secrets.py` on the repository is clean, or every
   hit is explained.

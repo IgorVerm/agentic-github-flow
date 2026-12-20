@@ -50,7 +50,8 @@ None. The core rules apply here too, through the maintainer's own install.
 
 `python3 tests/run_all.py` runs every offline test (`full` in `HANDOFF.md` §Verification); CI
 runs it on Linux, macOS and Windows with `--require-all`, where a test that would skip for a
-missing `claude` or `codex` command fails instead. `python3 tests/run_all.py --changed` (`fast`)
+missing `claude` or `codex` command fails instead. Whether it also runs locally: the `verify`
+skill, step 2. `python3 tests/run_all.py --changed` (`fast`)
 runs only the files a change triggers, by `tests/check_triggers.json`; a path the map does not
 know runs everything (the runner's header owns the selection). A new test file gets its entry
 there in the same change, naming the paths it must see change: `tests/run_all_changed.py` fails

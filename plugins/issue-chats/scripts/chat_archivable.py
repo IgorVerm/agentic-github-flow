@@ -35,8 +35,8 @@ mode, on the local landing branch:
             cleanup-merged uses before it removes a worktree
   keep: ... the reason, one line (not a worktree of its own, for example a folder whose .git
             link is missing inside another checkout; changes, untracked or hidden files, a git
-            operation in progress, no remote origin, commits that are not on GitHub); the chat
-            stays
+            operation in progress, no remote origin, commits that are not on GitHub, a primary
+            checkout repo_trust.py refuses, #220); the chat stays
 
 --landed (a side chat, #18: started by another chat with start_session and not detached) asks
 more: the work has landed, not only been pushed. Ok only when clean and HEAD is in origin's
@@ -142,6 +142,9 @@ def strays(wt: str, merged_head: str | None = None) -> str | None:
     me = next((t for t in trees[1:] if t["path"] == here), None)
     if me is None:
         return f"{wt} is not in `git worktree list`, so its reflogs cannot be read"
+    untrusted = repo_trust.worktree_problem(trees[0]["path"], wt)  # git runs there next (#220)
+    if untrusted:
+        return f"its primary checkout {trees[0]['path']}: {untrusted}"
     return work_proof.stranded_commits(trees[0]["path"], me, branch_goes=True,
                                        merged_head=merged_head)
 

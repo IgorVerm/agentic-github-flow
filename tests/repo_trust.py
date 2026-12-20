@@ -10,12 +10,14 @@ write) set `core.fsmonitor` to a marker, carry only marker hooks, point a worktr
 at such a repository, or name an `ext::` or a local-path remote; a pushed repository carries a
 pre-push hook that is no version of templates/pre-push. Each is refused, or its marker never
 runs; so is a written submodule in the own repository, and in the primary checkout a script goes
-on to from a linked worktree. Accepted, with git as before: the own primary checkout, an own
+on to from a linked worktree; so is a written repository in a subfolder of the session's folder
+that became the working folder. Accepted, with git as before: the own primary checkout, an own
 linked worktree, a sibling
 worktree, and a copy of the configuration keys measured in real repositories (#220). The
 scripts run with the own repository as their working folder, as an excluded call from a session
 does. Offline: every remote is a local folder or an unreachable https URL that nothing fetches.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -44,7 +46,9 @@ class RepoTrust(unittest.TestCase):
         cls.tmp = os.path.realpath(tempfile.mkdtemp(prefix='repo-trust-'))
         cls.env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
                        GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t.invalid',
-                       GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t.invalid')
+                       GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t.invalid',
+                       AGENTIC_GITHUB_FLOW_GH=json.dumps(  # no test asks GitHub
+                           [sys.executable, '-c', 'raise SystemExit(1)']))
         for key in [k for k in cls.env if k.startswith('GIT_CONFIG_') and k not in
                     ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM')] + \
                 ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
@@ -178,7 +182,6 @@ class RepoTrust(unittest.TestCase):
         with open(hook, 'a') as f:
             f.write('\n# changed\n')
         self.assertIn('not a version of templates/pre-push', self.check(clean, push=True))
-        self.assertIn('leave it as it is', self.check(clean, push=True))  # never: overwrite it
         os.remove(hook)
         shutil.copy(self.marker, os.path.join(clean, '.git', 'hooks', 'reference-transaction'))
         self.assertIn('reference-transaction', self.check(clean, push=True))
@@ -320,6 +323,94 @@ class RepoTrust(unittest.TestCase):
                 self.assertIn(why, r.stderr + r.stdout, (tool, cwd))
                 self.assertEqual(self.ran(), '', (tool, cwd))
 
+    def test_a_primary_checkout_that_holds_another_repository(self):
+        # a common dir not called .git: git lists it as the primary checkout, and git -C there
+        # finds the .git inside it first
+        where, linked = self.stand_in('odd-base'), self.path('odd-linked')
+        self.git(where, 'update-ref', 'refs/remotes/origin/main', 'main')
+        self.git(where, 'worktree', 'add', '-q', '-b', 'agent/5-e', linked)
+        common = self.path('odd-common')
+        shutil.move(os.path.join(where, '.git'), common)
+        link = os.path.join(linked, '.git')
+        os.remove(link)
+        self.put(link, 'gitdir: %s\n' % posix(os.path.join(common, 'worktrees', 'odd-linked')))
+        tool = os.path.join(CHATS, 'chat_archivable.py')
+        r = self.script(tool, linked, '--no-fetch')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)  # without the inner one: ok
+        inner = self.repo(self.path('odd-inner'), url='ssh://h.invalid/x', extra=(
+            '\tpromisor = true\n[core]\n\trepositoryformatversion = 1\n\tsshCommand = %s\n'
+            '[extensions]\n\tpartialClone = origin\n' % posix(self.marker)))
+        shutil.move(os.path.join(inner, '.git'), os.path.join(common, '.git'))
+        r = self.script(tool, linked, '--no-fetch')
+        self.assertEqual(self.ran(), '')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('does not lead to this repository', r.stdout)
+
+    def test_a_repository_in_a_subfolder_is_not_the_own_one(self):
+        # a cd into a subfolder of the session's folder stays for the next call
+        wt = self.path('own-outer')
+        self.git(self.own, 'worktree', 'add', '-q', '--detach', wt)
+        nested = os.path.join(wt, 'nested')
+        self.put(os.path.join(nested, '.git'),
+                 'gitdir: %s\n' % posix(os.path.join(self.fsmon, '.git')))
+        for target in ('.', self.fsmon):
+            for tool, args in self.calls(target):
+                r = self.script(tool, *args, cwd=nested)
+                self.assertEqual(r.returncode, 2, (tool, target, r.stdout, r.stderr))
+                self.assertIn('core.fsmonitor', r.stderr, (tool, target))
+        self.assertEqual(self.ran(), '')
+        # an ordinary clone or submodule there still works, as another repository
+        clone = self.repo(os.path.join(wt, 'clone'))
+        self.git(clone, 'config', 'core.worktree', posix(clone))
+        self.assertEqual(self.check(clone, start=clone), 'foreign')
+        self.git(clone, 'config', 'core.worktree', posix(self.real))
+        self.assertIn('checked out elsewhere', self.check(clone, start=clone))
+        # a folder above whose .git cannot be read makes it no own repository, and no refusal
+        self.put(os.path.join(self.path('broken'), '.git'), 'nonsense\n')
+        below = self.repo(os.path.join(self.path('broken'), 'below'))
+        self.assertEqual(self.check(below, start=below), 'foreign')
+        # an own worktree inside the own primary checkout is the own repository
+        inside = os.path.join(self.own, 'trees', 'x')
+        self.git(self.own, 'worktree', 'add', '-q', '--detach', inside)
+        self.assertIsNone(self.check(inside, start=inside))
+        self.assertIsNone(self.check(self.own, start=inside))
+
+    def test_a_refusal_leaves_the_repository_to_the_user(self):
+        def said(folder, push=False, start=None):
+            with self.assertRaises(repo_trust.Refused) as caught:
+                repo_trust.guard(folder, push=push, start=start or self.own_wt)
+            self.assertIn('show this to the user and change nothing there', str(caught.exception))
+            return str(caught.exception)
+        hint = 'a session whose working folder is in that repository'
+        before = dict(os.environ)
+        try:
+            self.assertIn(hint, said(self.fsmon))
+            self.assertIn(hint, said(self.hooks, push=True))  # its pre-push is not the template
+            wt = self.path('own-said')
+            self.git(self.own, 'worktree', 'add', '-q', '--detach', wt)
+            sub = self.repo(os.path.join(wt, 'sub'),
+                            extra='[core]\n\tfsmonitor = %s\n' % posix(self.marker))
+            self.gitlink(wt, sub)
+            self.assertNotIn(hint, said(wt))  # the caller is in that repository already
+            self.assertNotIn(hint, said(sub))  # a session there would be refused too
+            bare = self.stand_in('said-no-origin')
+            self.git(bare, 'config', '--remove-section', 'remote.origin')
+            self.assertNotIn(hint, said(bare, push=True))
+        finally:
+            os.environ.clear()
+            os.environ.update(before)
+
+    def test_a_deleted_working_folder(self):
+        gone = self.path('gone')
+        os.mkdir(gone)
+        code = ('import os, sys\nsys.path.insert(0, %r)\nimport repo_trust\nos.rmdir(%r)\n'
+                'print(repo_trust.check(%r))\n' % (CORE, gone, self.real))
+        r = subprocess.run([sys.executable, '-c', code], cwd=gone, env=self.env,
+                           capture_output=True, text=True)
+        if 'rmdir' in r.stderr:
+            self.skipTest('this system keeps a folder that is in use')
+        self.assertEqual(r.stdout.strip(), 'foreign', r.stderr)
+
     def test_a_fetch_does_not_go_on_into_submodules(self):
         # .git/modules/<name> of a submodule that is not checked out: no check reads it
         bare, where = self.path('fetch.git'), self.path('fetch')
@@ -361,7 +452,7 @@ class RepoTrust(unittest.TestCase):
         r = self.script(tool, '-C', self.real, '--explain', env=env)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn('takes no settings from the environment', r.stderr)
-        r = self.script(tool, '-C', self.own, '--explain', env=env)  # the own one needs none
+        r = self.script(tool, '-C', self.own, '--explain', env=env)  # the own one is not refused
         self.assertNotIn('refused', r.stdout + r.stderr)
 
     def test_a_remote_needs_a_url(self):
@@ -439,7 +530,13 @@ class RepoTrust(unittest.TestCase):
              ('-C', target, '--paths', 'f.txt', '--no-github', '--base', 'main')),
             (os.path.join(CORE, 'new_worktree.py'), ('-C', target, '9-probe', '--base', 'main', '--no-fetch')),
             (os.path.join(CORE, 'push_branch.py'), ('-C', target, '--dry-run')),
-        ]
+            (os.path.join(CORE, 'promote_main.py'), ('-C', target, 'HEAD', '--dry-run')),
+            (os.path.join(CORE, 'merge_pr.py'), ('1', '-C', target, '--dry-run')),
+            (os.path.join(CORE, 'review_verdict.py'), ('head', '1', '-C', target)),
+            (os.path.join(CORE, 'verified_line.py'), ('check', '--pr', '1', '-C', target)),
+            (os.path.join(CHATS, 'next_issue.py'), ('-C', target)),
+            (os.path.join(CHATS, 'overview_state.py'), ('-C', target)),
+        ]  # start_issue_chat.py answers in a form of its own: its test is below
 
     def test_scripts_refuse_a_written_configuration(self):
         for target in (self.fsmon, self.redirected, self.ext, self.local):

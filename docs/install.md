@@ -305,7 +305,11 @@ the script read, naming what it found. Then it runs git there with no fsmonitor 
 repository's own `pre-push` hook to be a version of it. This needs git 2.31 or later. A sweep
 checks each worktree it visits the same way and keeps one that fails. In the session's own
 repository git runs as before, but a checked-out submodule with such a configuration is refused
-there too. A repository
+there too. The own repository is the one of the call's working folder, unless another repository
+encloses that folder: a submodule, or a clone inside another checkout (a home folder that is a
+repository counts), is checked as another repository, also for a session that works in it. Where
+the session's folder lies in no repository, a `cd` into a repository below it is not caught, so
+start a session in the repository it works on. A repository
 whose `core.hooksPath` names a tracked folder gives that up for every excluded git call,
 `git push *` included. An entry decides only where a call runs, not whether it asks first:
 allow rules are separate (below).

@@ -139,6 +139,10 @@ always the same version. Tell the person what changed:
   pass the list on: they stop correct commits, and removing them is the person's change
   (`python3 ~/.agentic-github-flow/tools/remove_reaching_rules.py` shows them; with `--apply`
   it removes them and keeps a backup, once the updated guards plugin is installed).
+  Three deny rules stop Claude's file tools from editing the installed clone
+  (`~/.agentic-github-flow/`) and the person's own `~/.claude/settings.json` and
+  `settings.local.json`; the installer itself still writes them. A person who wants an agent to
+  change their settings removes the rule first, or makes the change themselves.
 - With `--guards sandbox`, also: one `PreToolUse` entry in `~/.claude/settings.json` that runs the
   sandbox-network guard from the clone.
 - With `--guards gcloud`, also: the Google Cloud ask and deny rules merged into

@@ -13,10 +13,16 @@ command text, and such a `*` spans the whole rest of the command, so `git -C * c
 every former form. The opt-in `gcloud` lists (--guards gcloud, #89): ask and deny only, no
 duplicate and no rule the default lists already hold, each program both bare and with arguments,
 and the gcloud configuration folder closed to reads.
+
+Edits (#249): the deny rules refuse Claude's file tools the installed clone and the user's own
+settings files, and leave a file of the same name in a repository checkout alone. edit_denied()
+below reads the rules the way Claude Code documents them; its answers for these paths are the ones
+Claude Code 2.1.322 itself gave (the Write tool in a temporary home, 2026-12-20, on #249).
 """
 import importlib.util
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,6 +32,51 @@ _spec = importlib.util.spec_from_file_location(
 _installer = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_installer)
 REACHES = _installer.REACHES_COMMIT  # owner: the installer, which also reports them
+
+REPO = '/home/me/work/repo'  # where the session works; the home folder is /home/me
+EDIT_DENIED = (
+    '~/.agentic-github-flow/plugins/core/scripts/landing.py',
+    '~/.agentic-github-flow/rules/core.md',
+    '~/.agentic-github-flow/overlays/team/AGENTS.md',
+    '~/.agentic-github-flow/tools/installer.py',
+    '~/.agentic-github-flow/templates/pre-push',
+    '~/.agentic-github-flow/install.sh',
+    '~/.agentic-github-flow/.state/install.json',
+    '~/.agentic-github-flow/.git/hooks/post-merge',
+    '~/.claude/settings.json',
+    '~/.claude/settings.local.json',
+)
+EDIT_PASSES = (
+    REPO + '/plugins/core/scripts/landing.py',
+    REPO + '/rules/core.md',
+    REPO + '/install.sh',
+    REPO + '/.claude/settings.json',
+    REPO + '/.claude/settings.local.json',
+    '/home/me/work/agentic-github-flow/plugins/core/scripts/landing.py',
+    '~/.claude/CLAUDE.md',
+)
+
+
+def edit_denied(path, deny):
+    """Whether an Edit(...) rule of `deny` covers path: `~/` anchors at the home folder, `//` at
+    the root, anything else here at the session's folder; `*` stays within a folder, `**` does
+    not, and a matched folder covers what is in it. Edit rules cover Write and NotebookEdit."""
+    path = path.replace('~', '/home/me', 1) if path.startswith('~/') else path
+    for rule in deny:
+        if not rule.startswith('Edit('):
+            continue
+        pattern = rule[5:-1]
+        if pattern.startswith('~/'):
+            pattern = '/home/me' + pattern[1:]
+        elif pattern.startswith('//'):
+            pattern = pattern[1:]
+        else:
+            pattern = REPO + '/' + pattern
+        regex = ''.join({'**': '.*', '*': '[^/]*'}.get(part, re.escape(part))
+                        for part in re.split(r'(\*\*|\*)', pattern))
+        if re.fullmatch(regex + '(/.*)?', path):
+            return True
+    return False
 
 
 def main():
@@ -48,6 +99,11 @@ def main():
     for rule in ('Bash(git push --force*)', 'Bash(git reset --hard*)', 'Bash(git push*)'):
         if rule not in rules['deny'] + rules['ask']:
             findings.append(f'missing core rule {rule}')
+    findings += [f'an edit of {p} is not denied' for p in EDIT_DENIED
+                 if not edit_denied(p, rules['deny'])]
+    findings += [f'an edit of {p} is denied' for p in EDIT_PASSES
+                 if edit_denied(p, rules['deny'])]
+    print(f'edits: {len(EDIT_DENIED)} paths to deny, {len(EDIT_PASSES)} to leave alone')
     gcloud = {k: v for k, v in policy.get('gcloud', {}).items() if k != 'description'}
     if set(gcloud) != {'ask', 'deny'}:
         findings.append('gcloud must hold exactly ask and deny, found %s' % sorted(gcloud))

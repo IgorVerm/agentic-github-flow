@@ -22,8 +22,8 @@ merging and removing the settings, rules and hooks (the git guard and the person
 ~/.codex/hooks.json beside the user's own entries, the latter added by --update to an older
 install), an older --guards install getting the edit rules for the clone and the settings from
 --update, which still writes both under them, and losing them by --uninstall (#249), the opt-in
-sandbox-network guard (only with --guards sandbox, kept by a rerun and --update, removed by --uninstall), the opt-in Google Cloud guard (--guards gcloud: its ask and
-deny rules and its Codex rules copy, the same way), the Codex rules as regular copies (refreshed by
+sandbox-network guard (only with --guards sandbox, kept by a rerun and --update, removed by
+--uninstall), the opt-in Google Cloud guard (--guards gcloud: its ask and deny rules and its Codex rules copy, the same way), the Codex rules as regular copies (refreshed by
 --update, a link of an earlier version replaced, a changed copy left by --uninstall), --with
 issue-chats installed beside core in both clients and kept on a plain rerun, settings entries
 that name a plugin's version folder reported by an install and --update but left unchanged, an

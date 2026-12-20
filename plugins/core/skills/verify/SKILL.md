@@ -16,10 +16,11 @@ occasion confirms what its author already believed.
    (`git show origin/<base>:HANDOFF.md`), so the change cannot rewrite what judges it.
 2. **Choose the evidence in proportion:** the issue's own check first; then none for
    documentation, `fast` for most changes, `full` for a change under `critical paths`. A
-   repository whose own documents say when `full` runs follows those. Any other in pull-request
-   mode, where a CI check the merge waits for runs the `full` command on every pull request,
-   has its `full` evidence in that run: run `fast` locally, and `full` only for a stated
-   reason, such as a CI failure to reproduce.
+   repository whose own documents say when `full` runs follows those. Any other without CI runs
+   `full` before every landing. Any other in pull-request mode, where a CI check the merge
+   waits for runs the `full` command on every pull request, has its `full` evidence in that
+   run: run `fast` locally, and `full` only for a stated reason, such as a CI failure to
+   reproduce or a change to that CI run itself.
 3. **Run `fast` while working and before every push** with
    `python3 <plugin>/scripts/verify.py fast` ([verify.py](../../scripts/verify.py); `<plugin>`
    is the folder two levels above this skill's folder). In a staged tree without a remote, pass

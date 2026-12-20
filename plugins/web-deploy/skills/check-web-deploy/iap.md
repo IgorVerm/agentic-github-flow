@@ -2,8 +2,11 @@
 
 Read with [SKILL.md](SKILL.md). **Status, 2026-11-19: written from Google's documentation and
 the library's source, not yet exercised in a live project.** The first project on this route
-verifies every line, corrects this file in the same change and removes this paragraph. Sources
-(read 2026-11-19): IAP's *Enable IAP for Cloud Run*, *Securing your app with signed headers*,
+verifies every line against what it sees. What it finds, also when every line holds, goes
+into an issue on the agentic-github-flow repository (`repository` in this plugin's `plugin.json`),
+opened only on the user's word, because the project may be confidential; an installed copy is not
+edited. Sources (read 2026-11-19): IAP's
+*Enable IAP for Cloud Run*, *Securing your app with signed headers*,
 *Getting the user's identity*, *Manage access to IAP-secured resources*, *Use custom OAuth
 clients with IAP* and *Using query parameters and headers*; Cloud Run's *Configure IAP for Cloud Run* (all on docs.cloud.google.com);
 `src/auth/oauth2client.ts` of `googleapis/google-auth-library-nodejs` on GitHub.

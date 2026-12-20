@@ -3,6 +3,16 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## A correction from a user's project becomes an issue here, 2026-12-20
+
+**Decision (the maintainer),** on #251 (finding 12). Four files of `check-web-deploy` told the
+first project on a route to correct the file "in the same change", which an agent with an
+installed copy cannot do. To the proposal that the correction goes into an issue on this
+repository, opened only with that user's word, because the project may be confidential, he
+answered "ja op alles". **Rejected:** leaving the paragraphs, which only a maintainer could
+follow. **Binds:** the opening paragraphs of `cloud-run.md`, `cloud-sql.md`, `iap.md` and
+`google-auth.md`. **Detail:** issue #252.
+
 ## Claude Code's best practices against this flow: what is taken over, 2026-12-20
 
 **Decision (the maintainer),** on the overview's comparison of this flow with Anthropic's Claude

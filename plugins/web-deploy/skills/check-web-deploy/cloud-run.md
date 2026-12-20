@@ -2,9 +2,11 @@
 
 Read with [SKILL.md](SKILL.md). **Status, 2026-11-19: written from Google's documentation, not
 yet exercised in a live project.** The first project on this route verifies every line against
-what it sees, corrects this file in the same change and removes this paragraph. Sources, on
-docs.cloud.google.com (read 2026-11-19): Cloud Run's *Deploy container images*, *Container
-runtime contract*, *Configure environment variables*, *Configure secrets for services*,
+what it sees. What it finds, also when every line holds, goes into an issue on the
+agentic-github-flow repository (`repository` in this plugin's `plugin.json`), opened only on the
+user's word, because the project may be confidential; an installed copy is not edited. Sources, on
+docs.cloud.google.com (read 2026-11-19): Cloud Run's *Deploy container images*, *Container runtime contract*, *Configure
+environment variables*, *Configure secrets for services*,
 *Restrict network endpoint ingress*, *Access control with IAM*, *Introduction to service
 identity* and *Cloud Run locations*; Secret Manager's *Access control with IAM*, *Best
 practices* and *Create rotation schedules*.
@@ -76,8 +78,9 @@ does not cover `run.app`: there the service needs ingress `internal-and-cloud-lo
 - **Pinned versions.** Google advises referencing a version number, not `latest`. A secret as an
   environment variable is resolved once, at instance start; a mounted file always reads the
   latest version, which suits rotation but fails at run time when access breaks. In the gen2
-  environment root owns the mounted secret files: the non-root user must still be able to
-  read them (test it once).
+  environment root owns the mounted secret files, and the non-root user must still be able to
+  read them: the repository does not show that, so it is a line on the user's list
+  ([dashboard.md](dashboard.md) §Google Cloud, *Mounted secrets*).
 - **Access per secret**: the runtime service account gets
   `roles/secretmanager.secretAccessor` on each secret
   (`google_secret_manager_secret_iam_member`), not on the project. A project-wide grant is a

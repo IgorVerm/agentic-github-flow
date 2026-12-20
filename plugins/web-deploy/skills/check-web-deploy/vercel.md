@@ -78,7 +78,7 @@ loads analytics or fonts names those origins in the CSP instead of widening it.
 
 ## Repository hygiene
 
-- `.gitignore` carries the secrets block of `templates/gitignore-secrets` of agentic-github-flow (every
+- `.gitignore` carries the secrets block of `<security plugin>/scripts/gitignore-secrets` (every
   `.env*` except the examples, keys, certificates); `.vercel/` is ignored; `vercel.json` holds no
   secret.
 - `public/` holds only what anyone may fetch: Next.js serves every file in it from the site

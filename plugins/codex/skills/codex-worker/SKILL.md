@@ -136,8 +136,8 @@ those are marked skip-worktree, so Codex does not commit their removal. The work
 logged in (`codex login`) and runs outside Claude Code's sandbox, which keeps Codex from the
 network and from writing its sessions under `~/.codex`. It runs on macOS only, the one system
 its read deny list is measured on. There a job's files are copy-on-write clones, so a
-repository with gigabytes of tracked files costs no disk per job (measured on pax_deorum:
-16,891 files, 13 GiB, 64 s, 15.7 MiB).
+repository with gigabytes of tracked files costs no disk per job (measured on
+16,891 files, 13 GiB: 64 s, 15.7 MiB).
 
 OpenAI's documentation behind Codex's sandbox and approvals, with read dates:
 [sources.md](sources.md).

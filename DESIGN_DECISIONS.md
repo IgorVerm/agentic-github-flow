@@ -17,9 +17,10 @@ en 3 via voorstel akkoord met wat je onder niet overnemen plaatst".
 - **Open, not decided:** the strict sandbox (`allowUnsandboxedCommands` false,
   `failIfUnavailable` true). It was shown apart as "not yet", and the answer does not mention it.
 
-**What #249 denies:** edits of the whole clone, `Edit(~/.agentic-github-flow/**)`, not only of its
-`plugins/`: `rules/` and `overlays/` load in every session, `install.sh` and `tools/` run with the
-person's rights, and `--update` refuses a clone with local changes anyway.
+**What #249 denies** (the scope was chosen in that work, not in the answer above): edits of the
+whole clone, `Edit(~/.agentic-github-flow/**)`, not only of its `plugins/`: `rules/` and
+`overlays/` load in every session, `install.sh` and `tools/` run with the person's rights, and
+`--update` refuses a clone with local changes anyway.
 **Rejected:** a Stop hook that runs the tests; cloud sessions and Projects; `/ship`, `/steward`
 and Claude Approvals; a `CODEOWNERS` file; `gh pr merge` as a deny rule;
 `autoMode.classifyAllShell`; moving the git rules out of `rules/core.md` (Codex has no auto mode

@@ -91,6 +91,8 @@ class PushBranch(unittest.TestCase):
         self.git(self.repo, 'push', '-q', 'origin', 'main')  # no hook yet
         self.git(self.repo, 'remote', 'set-head', 'origin', 'main')
         install_hook(self.repo, self.env)
+        self.caller = os.path.join(self.dir, 'caller')
+        self.git(self.repo, 'worktree', 'add', '-q', '--detach', self.caller)
         self.git(self.repo, 'switch', '-q', '-c', 'agent/7-x')
         self.commit('plugins/core/skills/x/SKILL.md', 'a skill\n')
         self.body = os.path.join(self.dir, 'body.md')
@@ -133,9 +135,9 @@ class PushBranch(unittest.TestCase):
             cmd += ['--grant', grant]
         if pr:
             cmd += ['--title', 'A change (#7)', '--body-file', self.body, '--draft']
-        # from the checkout itself, as a session there runs it (#220: from another repository
-        # the local-folder origin would be refused)
-        r = subprocess.run(cmd, capture_output=True, text=True, cwd=self.repo,
+        # from another worktree of the repository, so that only -C names the checkout (#220: from
+        # another repository the local-folder origin would be refused)
+        r = subprocess.run(cmd, capture_output=True, text=True, cwd=self.caller,
                            env=dict(self.env, UNKNOWN_MODE_CAUSE=unknown_mode.CAUSE))
         with open(self.state) as f:
             self.log = json.load(f).get('log', [])
@@ -337,7 +339,8 @@ class PushBranch(unittest.TestCase):
     def test_protected_paths(self):
         for n, rel in enumerate(('.github/workflows/ci.yml', 'rules/core.md',
                                  '.claude/settings.json', 'plugins/guards/scripts/x.py',
-                                 'templates/pre-push', 'plugins/core/scripts/push_branch.py')):
+                                 'templates/pre-push', 'plugins/core/scripts/push_branch.py',
+                                 'plugins/issue-chats/scripts/repo_trust.py')):
             with self.subTest(rel=rel):
                 self.git(self.repo, 'switch', '-q', '-c', 'agent/7-p%d' % n, 'origin/main')
                 self.commit(rel, 'changed\n')

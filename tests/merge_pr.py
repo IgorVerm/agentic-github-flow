@@ -84,6 +84,8 @@ if a[0] == 'api':
 sys.exit(3)
 '''
 
+ORIGIN = 'https://github.com/acme/stand-in.git'
+
 
 class MergePr(unittest.TestCase):
     def setUp(self):
@@ -92,6 +94,11 @@ class MergePr(unittest.TestCase):
         t = self.tmp.name
         self.bare = os.path.join(t, 'origin.git')
         self.repo = os.path.join(t, 'repo')
+        # the tool runs from outside the repository, so that only -C names it: there #220 wants
+        # an https origin, which this setting of the caller (not of the repository) maps to the
+        # local folder
+        self.env = dict(os.environ, GIT_CONFIG_COUNT='1', GIT_CONFIG_VALUE_0=ORIGIN,
+                        GIT_CONFIG_KEY_0='url.%s.insteadOf' % self.bare.replace('\\', '/'))
         self.stub = os.path.join(t, 'gh_stub.py')
         self.state = os.path.join(t, 'state.json')
         with open(self.stub, 'w') as f:
@@ -105,7 +112,7 @@ class MergePr(unittest.TestCase):
         self.write('HANDOFF.md', handoff())
         self.git('add', '--', 'app.txt', 'HANDOFF.md')
         self.git('commit', '-q', '-m', 'base')
-        self.git('remote', 'add', 'origin', self.bare)
+        self.git('remote', 'add', 'origin', ORIGIN)
         self.git('push', '-q', 'origin', 'main')
         self.git('fetch', '-q', 'origin')
         self.git('remote', 'set-head', 'origin', 'main')
@@ -113,7 +120,8 @@ class MergePr(unittest.TestCase):
         self.head = self.change('skills.md', 'a skill\n')
 
     def git(self, *args, check=True):
-        r = subprocess.run(['git', '-C', self.repo, *args], capture_output=True, text=True)
+        r = subprocess.run(['git', '-C', self.repo, *args], capture_output=True, text=True,
+                           env=self.env)
         if check:
             self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.strip()
@@ -157,16 +165,14 @@ class MergePr(unittest.TestCase):
         answers.update(api or {})
         with open(self.state, 'w') as f:
             json.dump({'pr': pr, 'api': answers, 'after_ready': after_ready or 'CLEAN'}, f)
-        env = dict(os.environ, STUB_GH=self.state, UNKNOWN_MODE_CAUSE=unknown_mode.CAUSE,
+        env = dict(self.env, STUB_GH=self.state, UNKNOWN_MODE_CAUSE=unknown_mode.CAUSE,
                    AGENTIC_GITHUB_FLOW_GH=json.dumps([sys.executable, self.stub]))
         cmd = [sys.executable, TOOL, '7', '-C', self.repo, '-R', 'acme/tool', *args]
         if unknown:  # landing.py cannot ask GitHub (the sandbox): no mode
             cmd[1:1] = [unknown_mode.wrapper(self.tmp.name)]
         if grant:
             cmd += ['--grant', grant]
-        # from the checkout itself, as a session there runs it (#220: from another repository
-        # the local-folder origin would be refused)
-        r = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=self.repo)
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=self.tmp.name)
         with open(self.state) as f:
             self.log = json.load(f).get('log', [])
         return r
@@ -286,11 +292,11 @@ class MergePr(unittest.TestCase):
         """The comment review_verdict.py would post, from its --dry-run, with the same stub."""
         with open(self.state, 'w') as f:
             json.dump({'pr': self.pr(), 'api': {}}, f)
-        env = dict(os.environ, STUB_GH=self.state,
+        env = dict(self.env, STUB_GH=self.state,
                    AGENTIC_GITHUB_FLOW_GH=json.dumps([sys.executable, self.stub]))
         r = subprocess.run([sys.executable, VERDICT, *args, '--dry-run', '-C', self.repo,
                             '-R', 'acme/tool'], capture_output=True, text=True, env=env,
-                           encoding='utf-8', cwd=self.repo)
+                           encoding='utf-8', cwd=self.tmp.name)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return {'createdAt': '2026-11-09T10:00:00Z', 'author': {'login': 'me'}, 'body': r.stdout,
                 'includesCreatedEdit': False}

@@ -179,8 +179,114 @@ class RepoTrust(unittest.TestCase):
         shutil.copy(self.marker, os.path.join(clean, '.git', 'hooks', 'reference-transaction'))
         self.assertIn('reference-transaction', self.check(clean, push=True))
 
+    def stand_in(self, name, **kw):
+        return self.repo(self.path(name), **kw)
+
+    def put(self, path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', newline='\n') as f:
+            f.write(text)
+
+    def test_git_and_the_check_must_find_the_same_repository(self):
+        # a .git without HEAD: git goes on to the parent folder's repository
+        outer = self.stand_in('outer')
+        inner = self.repo(os.path.join(outer, 'inner'))
+        os.remove(os.path.join(inner, '.git', 'HEAD'))
+        self.assertIn('git finds another repository', self.check(inner))
+        # a folder that only HEAD and commondir make a repository
+        bare = self.path('commondir-only')
+        self.put(os.path.join(bare, 'HEAD'), 'ref: refs/heads/main\n')
+        self.put(os.path.join(bare, 'commondir'), posix(os.path.join(self.fsmon, '.git')) + '\n')
+        self.assertIn('git finds another repository', self.check(bare))
+
+    @unittest.skipIf(os.name == 'nt', 'Windows has no folder name that ends in a space')
+    def test_a_git_link_keeps_its_trailing_space(self):
+        os.rename(self.stand_in('spaced-src', extra='[core]\n\tfsmonitor = %s\n'
+                                % posix(self.marker)), self.path('spaced '))
+        os.rename(os.path.join(self.path('spaced '), '.git'), self.path('link '))
+        os.symlink(os.path.join(self.real, '.git'), self.path('link'))
+        self.put(os.path.join(self.path('spaced '), '.git'), 'gitdir: %s \n' % self.path('link'))
+        self.assertIn('core.fsmonitor', self.check(self.path('spaced ')))
+
+    def test_every_worktree_configuration_is_read(self):
+        bad = '[filter "x"]\n\tclean = %s\n' % posix(self.marker)
+        for i, form in enumerate(('worktreeConfig', 'worktreeConfig = 2', 'worktreeConfig = true')):
+            where = self.stand_in('wtconfig-%d' % i, extra='[extensions]\n\t%s\n' % form)
+            self.put(os.path.join(where, '.git', 'config.worktree'), bad)
+            self.assertIn('filter.x.clean', self.check(where), form)
+        linked = self.path('wtconfig-linked')  # the primary's own file, with a linked one named
+        os.remove(os.path.join(where, '.git', 'config.worktree'))
+        self.git(where, 'worktree', 'add', '-q', '--detach', linked)
+        self.assertEqual(self.check(linked), 'foreign')
+        self.put(os.path.join(where, '.git', 'config.worktree'), bad)
+        self.assertIn('filter.x.clean', self.check(linked))
+
+    def gitlink(self, where, sub):
+        head = self.git(sub, 'rev-parse', 'HEAD').stdout.strip()
+        self.git(where, 'update-index', '--add', '--cacheinfo', '160000,%s,sub' % head)
+
+    def test_a_populated_submodule(self):
+        where = self.stand_in('super')
+        sub = self.repo(os.path.join(where, 'sub'))
+        self.gitlink(where, sub)
+        self.assertIn('is a submodule', self.check(where))
+        # in an own sibling worktree: refused while its git dir lies outside the repository
+        wt = self.path('own-super')
+        self.git(self.own, 'worktree', 'add', '-q', '--detach', wt)
+        sub = self.repo(os.path.join(wt, 'sub'))
+        self.gitlink(wt, sub)
+        self.assertIn('git dir lies outside', self.check(wt))
+        inside = os.path.join(self.own, '.git', 'modules', 'sub')
+        os.makedirs(os.path.dirname(inside))
+        shutil.move(os.path.join(sub, '.git'), inside)
+        self.put(os.path.join(sub, '.git'), 'gitdir: %s\n' % posix(inside))
+        self.git(sub, 'config', 'core.worktree', posix(sub))
+        self.assertIsNone(self.check(wt))
+
+    def test_a_remote_needs_a_url(self):
+        where = self.stand_in('no-url')
+        self.git(where, 'config', '--unset', 'remote.origin.url')
+        self.assertIn('the remote origin without a url', self.check(where))
+        self.git(where, 'config', '--remove-section', 'remote.origin')
+        self.assertEqual(self.check(where), 'foreign')
+        self.assertIn('no remote.origin.url', self.check(where, push=True))
+        self.put(os.path.join(where, '.git', 'remotes', 'origin'), 'URL: %s\n' % posix(self.origin))
+        self.assertIn('an old form of remotes', self.check(where))
+        where = self.stand_in('branch-remote', extra='[branch "main"]\n\tremote = ../evil\n')
+        self.assertIn('which is no remote with a url', self.check(where))
+
+    def child(self, code, *args):
+        """What <code> prints in its own process, run from the own worktree."""
+        r = subprocess.run([sys.executable, '-c', 'import os, subprocess, sys\n'
+                            'sys.path[:0] = [%r, %r]\nimport repo_trust\n' % (CHATS, CORE) + code,
+                            *args], cwd=self.own_wt, env=self.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.split()
+
+    def test_the_push_runs_with_the_checked_hooks_and_nothing_else_does(self):
+        out = self.child('repo_trust.apply(sys.argv[1], push=True)\n'
+                         'for env in (None, repo_trust.push_env(sys.argv[1])):\n'
+                         '    print(subprocess.run(["git", "-C", sys.argv[1], "config",\n'
+                         '          "core.hooksPath"], env=env, capture_output=True,\n'
+                         '          text=True).stdout.strip())\n', self.real)
+        self.assertEqual(out[0], os.devnull)
+        self.assertEqual(os.path.realpath(out[1]), os.path.join(self.real, '.git', 'hooks'))
+
+    def test_a_started_chat_gets_none_of_the_settings(self):
+        out = self.child('import start_issue_chat as s\n'
+                         'os.environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="a.b",\n'
+                         '                  GIT_CONFIG_VALUE_0="1")\n'
+                         'repo_trust.guard(sys.argv[1])\n'
+                         'seen = {}\n'
+                         's.subprocess.run = lambda cmd, env=None, **kw: seen.update({cmd[0]: env})\n'
+                         's.run(["claude"]); s.run(["script"]); s.run(["git"])\n'
+                         'print(seen["claude"]["GIT_CONFIG_COUNT"], seen["script"]["GIT_CONFIG_COUNT"],\n'
+                         '      "core.hooksPath" in seen["claude"].values(), seen["git"],\n'
+                         '      os.environ["GIT_CONFIG_COUNT"])\n', self.real)
+        self.assertEqual(out, ['1', '1', 'False', 'None', '4'])
+
     def test_settings_beat_the_repository_configuration(self):
-        env = repo_trust.set_env(repo_trust.options(), dict(self.env))
+        env = repo_trust.set_env(repo_trust.OFF, dict(self.env))
         for args in (('status', '--porcelain'), ('ls-files', '-v'),
                      ('update-ref', 'refs/heads/x', 'HEAD'), ('branch', '-D', 'x')):
             subprocess.run(['git', '-C', self.fsmon, *args], env=env, capture_output=True)
@@ -209,7 +315,7 @@ class RepoTrust(unittest.TestCase):
             (os.path.join(CORE, 'landing.py'), ('-C', target, '--explain')),
             (os.path.join(CORE, 'overlap_check.py'),
              ('-C', target, '--paths', 'f.txt', '--no-github', '--base', 'main')),
-            (os.path.join(CORE, 'new_worktree.py'), ('-C', target, '9-probe', '--base', 'main')),
+            (os.path.join(CORE, 'new_worktree.py'), ('-C', target, '9-probe', '--base', 'main', '--no-fetch')),
             (os.path.join(CORE, 'push_branch.py'), ('-C', target, '--dry-run')),
         ]
 
@@ -222,9 +328,29 @@ class RepoTrust(unittest.TestCase):
         self.assertEqual(self.ran(), '')
         self.assertFalse(os.path.exists(self.path('ext-ran')))
 
+    def test_a_refused_chat_start_says_nothing_started(self):
+        r = self.script(os.path.join(CHATS, 'start_issue_chat.py'), self.fsmon, '#1 · x',
+                        '--model', 'opus')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertTrue(r.stdout.startswith('fail: refused (#220)'), r.stdout)
+        self.assertIn('nothing started', r.stdout)
+        self.assertEqual(self.ran(), '')
+
+    def test_a_sweep_checks_every_worktree_it_visits(self):
+        r = self.script(os.path.join(CORE, 'remove_merged_worktree.py'), '-C', self.own, '--sweep',
+                        '--dry-run', '--no-fetch')
+        self.assertIn('KEPT %s: its .git does not lead to this repository' % self.redirected,
+                      r.stdout, r.stderr)
+        self.assertEqual(self.ran(), '')
+
     def test_scripts_run_no_hook_of_another_repository(self):
         for tool, args in self.calls(self.hooks):
             r = self.script(tool, *args)
+            if tool.endswith('new_worktree.py'):
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn('post-checkout hook of this other repository is not run', r.stdout)
+                self.assertTrue(os.path.isfile(os.path.join(self.hooks + '-worktrees', '9-probe',
+                                                            'f.txt')))
             if tool.endswith('push_branch.py'):  # its pre-push hook is no version of the template
                 self.assertIn('is not a version of templates/pre-push', r.stderr)
             else:

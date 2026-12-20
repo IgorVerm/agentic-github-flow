@@ -929,6 +929,8 @@ def main(argv=None):
             reasons = ['the primary checkout is never removed']
         elif error:
             reasons = [error]
+        elif repo_trust.worktree_problem(path, primary):  # a sweep found it: not checked yet
+            reasons = [repo_trust.worktree_problem(path, primary)]
         else:
             reasons, proofs, sha = check(primary, tree, ref, patterns, bool(args.approved))
             if args.sweep and not tree['branch']:

@@ -297,10 +297,12 @@ opened there does. Git, which they run, reads the repository's
 working folder; a sandboxed call can write another repository's, or make a new one (#220,
 measured 2026-12-06). So a script given a folder of another repository (`-C`, a worktree path)
 first reads its configuration without running git there (`plugins/core/scripts/repo_trust.py`
-owns the rule): it refuses an include, a key it does not know to be harmless, or a remote that
-is not https or ssh, naming what it found, and then runs git there with no fsmonitor and no hooks,
-except the push of `push_branch.py`, which needs a `pre-push` hook that is a version of
-`templates/pre-push`. A repository
+owns the rule): it refuses an include, a key it does not know to be harmless, a remote that is
+not https or ssh, a checked-out submodule, or a `.git` in which git finds another repository than
+the script read, naming what it found. Then it runs git there with no fsmonitor and no hooks (so
+`new_worktree.py` does not run that repository's `post-checkout` hook), except the push of
+`push_branch.py`, which needs a `pre-push` hook that is a version of `templates/pre-push`. A
+sweep checks each worktree it visits the same way and keeps one that fails. A repository
 whose `core.hooksPath` names a tracked folder gives that up for every excluded git call,
 `git push *` included. An entry decides only where a call runs, not whether it asks first:
 allow rules are separate (below).

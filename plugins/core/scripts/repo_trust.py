@@ -13,22 +13,34 @@ script that then runs git there runs that command outside the sandbox. Cross-rep
 are routine (about 600 in six weeks, issue #220), so they are checked, not refused:
 
 - **Own repository:** the folder belongs to the repository of the script's working folder (the
-  same git common dir) and its git dir is that common dir or lies under `<common>/worktrees/`.
-  git runs as before.
+  same git common dir) and its git dir is that common dir or one under `<common>/worktrees/`.
+  git runs as before. In another worktree than the caller's, a populated submodule must keep its
+  git dir inside that common dir: a sandboxed call can write the `.git` in a sibling worktree.
 - **Another repository** (also when the working folder is no repository): the script reads the
-  target's `.git`, `commondir`, `config` and, with `extensions.worktreeConfig`, its
-  `config.worktree`, without running git in the target (`git config --file` reads one file and
-  runs nothing). It refuses an include, any key outside ALLOWED, and a remote URL that is not
-  https or ssh (an `ext::` URL runs a command, a local path runs upload-pack under another
-  repository's configuration). Then every git it starts runs with OFF (`GIT_CONFIG_*`, the
-  command-line scope, which beats every file): no fsmonitor, no submodule recursion, and no
-  hooks, except for a push, whose hooks (PUSH_HOOKS) must be absent or byte for byte a version
-  of `templates/pre-push` in the clone this script was installed from (the installed clone,
-  which a sandboxed call cannot write: measured).
+  target's `.git`, `commondir`, `config` and every `config.worktree` git may read (the common
+  dir's and the git dir's, whatever `extensions.worktreeConfig` says), without running git in
+  the target (`git config --file` reads one file and runs nothing). It refuses an include, any
+  key outside ALLOWED, a remote without a URL or with one that is not https or ssh (an `ext::`
+  URL runs a command, a local path runs upload-pack or receive-pack under another repository's
+  configuration and hooks; without a URL git looks in `.git/remotes` and `.git/branches`, then
+  takes the name for a path, so files there are refused too), and a populated submodule, whose
+  own configuration `git status` follows. Then every git it starts runs with OFF
+  (`GIT_CONFIG_*`, the command-line scope, which beats every file): no fsmonitor, no submodule
+  recursion, no hooks. Only the push itself runs with hooks (`push_env()`): PUSH_HOOKS must be
+  absent or byte for byte a version of `templates/pre-push` in the clone this script was
+  installed from (the installed clone, which a sandboxed call cannot write: measured).
+- **Both:** after reading the files, the script asks git which repository it finds from the
+  folder (`git rev-parse` under OFF, which runs no command) and refuses a different answer, so
+  a `.git` that git reads otherwise than this script does not pass.
 
-The check reads files at one moment; a sandboxed call that rewrites them in the instant between
-the check and git's start is not covered. `apply()` refuses with exit 2 and a message that names
-the file or key and what to do; a folder that is no repository at all passes (git refuses it).
+`apply()` sees the folders a script was given. A script that goes on to other worktrees of the
+repository (the sweep of remove_merged_worktree.py) asks `worktree_problem()` for each.
+
+Not covered: a sandboxed call that rewrites the files in the instant between the check and
+git's start; and the working folder itself, which is taken to be the session's (the client
+resets a `cd` out of it, measured; for a folder added to the session that is not measured).
+`apply()` refuses with exit 2 and a message that names the file or key and what to do; a folder
+that is no repository at all passes (git refuses it).
 """
 import os
 import subprocess
@@ -50,9 +62,11 @@ ALLOWED = {
 } | {('extensions', 'worktreeconfig'), ('extensions', 'objectformat'),
      ('lfs', 'repositoryformatversion'), ('user', 'name'), ('user', 'email')}
 URL_KEYS = {('remote', 'url'), ('remote', 'pushurl')}
+REMOTE_NAMES = {('branch', 'remote'), ('branch', 'pushremote')}
 PUSH_HOOKS = ('pre-push', 'reference-transaction')
-OFF = (('core.fsmonitor', 'false'), ('submodule.recurse', 'false'))
-NO_HOOKS = ('core.hooksPath', os.devnull)
+LEGACY_REMOTES = ('remotes', 'branches')  # folders git reads a remote without a URL from
+OFF = (('core.fsmonitor', 'false'), ('submodule.recurse', 'false'),
+       ('core.hooksPath', os.devnull))
 TEMPLATE = 'templates/pre-push'
 CLONE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 
@@ -62,13 +76,28 @@ class Refused(Exception):
 
 
 def _read(path):
-    with open(path, encoding='utf-8', errors='replace') as f:
-        return f.read().strip()
+    """The text of a `.git` or `commondir` file as git takes it: only line ends come off."""
+    with open(path, 'rb') as f:
+        return os.fsdecode(f.read().rstrip(b'\r\n'))
+
+
+def _git(folder, *args):
+    """git in <folder> under OFF."""
+    return subprocess.run(['git', '-C', folder, *args], capture_output=True,
+                          stdin=subprocess.DEVNULL, env=set_env(OFF, dict(os.environ)))
+
+
+def same(a, b):
+    """One file system object, whatever the spelling (letter case, links)."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def locate(folder):
-    """(git dir, common dir) of the repository git would find from <folder>, read from the
-    files without running git; None when there is none."""
+    """(git dir, common dir) of the repository the files from <folder> up name, without running
+    git; None when there is none."""
     p = os.path.realpath(folder or '.')
     while True:
         dotgit = os.path.join(p, '.git')
@@ -77,9 +106,9 @@ def locate(folder):
             break
         if os.path.isfile(dotgit):
             line = _read(dotgit)
-            if not line.startswith('gitdir:'):
-                raise Refused('%s is no git link (it does not start with "gitdir:")' % dotgit)
-            gitdir = os.path.join(p, line[len('gitdir:'):].strip())
+            if not line.startswith('gitdir: '):
+                raise Refused('%s is no git link (it does not start with "gitdir: ")' % dotgit)
+            gitdir = os.path.join(p, line[len('gitdir: '):])
             break
         if all(os.path.exists(os.path.join(p, n)) for n in ('HEAD', 'objects', 'config')):
             gitdir = p  # a bare repository or a git dir given as the folder
@@ -95,15 +124,29 @@ def locate(folder):
     return gitdir, common
 
 
+def agrees(folder, found):
+    """Refused unless git finds from <folder> the repository <found> that locate() read there
+    (None: no repository). False when git opens no repository there, and so will run nothing."""
+    r = _git(folder, 'rev-parse', '--absolute-git-dir', '--git-common-dir')
+    if r.returncode:
+        return False
+    lines = os.fsdecode(r.stdout).splitlines()
+    if not found or len(lines) != 2 or not all(
+            same(os.path.join(folder, a), b) for a, b in zip(lines, found)):
+        raise Refused('git finds another repository from %s (%s) than its files name (%s)'
+                      % (folder, ', '.join(lines[:2]), found[0] if found else 'none'))
+    return True
+
+
 def own(gitdir, common, start=None):
     """Is this the repository of the working folder <start> (default: the current one)?"""
     try:
         mine = locate(start or os.getcwd())
     except Refused:
         return False
-    if not mine or mine[1] != common:
+    if not mine or not same(mine[1], common):
         return False
-    return gitdir == common or gitdir.startswith(os.path.join(common, 'worktrees') + os.sep)
+    return same(gitdir, common) or same(os.path.dirname(gitdir), os.path.join(common, 'worktrees'))
 
 
 def entries(path):
@@ -132,17 +175,12 @@ def safe_url(url):
     return bool(sep) and '/' not in head and '@' in head and len(head.split('@')[-1]) > 1
 
 
-def config_problem(gitdir, common):
+def config_problem(gitdir, common, push=False):
     files = [os.path.join(common, 'config')]
-    keys = []
-    for f in files:
-        if os.path.exists(f):
-            keys += [(f, k, v) for k, v in entries(f)]
-    if any(k.lower() == 'extensions.worktreeconfig' and v.strip().lower() in ('true', 'yes', 'on', '1')
-           for _, k, v in keys):
-        wt = os.path.join(gitdir, 'config.worktree')
-        if os.path.exists(wt):
-            keys += [(wt, k, v) for k, v in entries(wt)]
+    for d in dict.fromkeys((common, gitdir)):  # read whatever extensions.worktreeConfig says
+        files.append(os.path.join(d, 'config.worktree'))
+    keys = [(f, k, v) for f in files if os.path.lexists(f) for k, v in entries(f)]
+    remotes, with_url = {}, set()
     for f, key, value in keys:
         parts = key.split('.')
         pair = (parts[0].lower(), parts[-1].lower())
@@ -151,6 +189,52 @@ def config_problem(gitdir, common):
         if pair in URL_KEYS and not safe_url(value):
             return ('%s sets %s to a URL that is not https or ssh (a local path or a transport '
                     'helper runs git or a command elsewhere)' % (f, key))
+        if pair[0] == 'remote':
+            name = '.'.join(parts[1:-1])
+            remotes.setdefault(name, f)
+            if pair[1] == 'url':
+                with_url.add(name)
+    for name, f in remotes.items():
+        if name not in with_url:
+            return '%s names the remote %s without a url, so git looks for it elsewhere' % (f, name)
+    for f, key, value in keys:
+        parts = key.split('.')
+        if (parts[0].lower(), parts[-1].lower()) in REMOTE_NAMES and value != '.' \
+                and value not in with_url and not safe_url(value):
+            return '%s sets %s to %s, which is no remote with a url' % (f, key, value)
+    for d in LEGACY_REMOTES:
+        folder = os.path.join(common, d)
+        if os.path.isdir(folder) and os.listdir(folder):
+            return '%s holds files, an old form of remotes this check does not read' % folder
+    if push and 'origin' not in with_url:
+        return '%s has no remote.origin.url to push to' % files[0]
+    return None
+
+
+def submodule_problem(folder, common, mine):
+    """Why git in <folder> would follow a submodule's configuration that nobody checked."""
+    r = _git(folder, 'rev-parse', '--show-toplevel')
+    if r.returncode:
+        return None  # a bare repository has no submodules checked out
+    top = os.fsdecode(r.stdout).rstrip('\r\n')
+    r = _git(top, 'ls-files', '-s', '-z')
+    if r.returncode:
+        return 'git cannot list the files of %s' % top
+    for item in r.stdout.split(b'\0'):
+        if not item.startswith(b'160000 '):
+            continue
+        sub = os.path.join(top, os.fsdecode(item.split(b'\t', 1)[1]))
+        if not os.path.lexists(os.path.join(sub, '.git')):
+            continue
+        if not mine:
+            return '%s is a submodule with a configuration of its own' % sub
+        found = locate(sub)
+        if found and agrees(sub, found) and not same(found[1], common):
+            if not found[0].startswith(os.path.realpath(common) + os.sep):
+                return '%s is a submodule whose git dir lies outside %s' % (sub, common)
+            deeper = submodule_problem(sub, common, mine)
+            if deeper:
+                return deeper
     return None
 
 
@@ -192,29 +276,53 @@ def hook_problem(common):
                         continue
             except OSError:
                 pass
-            return ('%s is not a version of %s from %s: copy that file over it, or remove the '
-                    'hook' % (path, TEMPLATE, CLONE))
+            return ('%s is not a version of %s from %s: copy that file over it'
+                    % (path, TEMPLATE, CLONE))
         return '%s would run on the push: remove it, or push from a session in that repository' % path
 
 
 def check(folder, push=False, start=None):
     """None for the own repository or no repository, 'foreign' for another repository that
     passes; raises Refused with the reason otherwise."""
+    folder = folder or '.'
+    if not os.path.isdir(folder):
+        return None  # git cannot start there
     found = locate(folder)
     if not found:
+        agrees(folder, None)
         return None
     gitdir, common = found
     if own(gitdir, common, start):
+        if agrees(folder, found) and not same(gitdir, locate(start or os.getcwd())[0]):
+            problem = submodule_problem(folder, common, True)
+            if problem:
+                raise Refused(problem)
         return None
-    problem = config_problem(gitdir, common) or (hook_problem(common) if push else None)
+    problem = config_problem(gitdir, common, push) or (hook_problem(common) if push else None)
+    if problem:
+        raise Refused(problem)
+    if not agrees(folder, found):
+        raise Refused('git does not open the repository at %s' % gitdir)
+    problem = submodule_problem(folder, common, False)
     if problem:
         raise Refused(problem)
     return 'foreign'
 
 
-def options(push=False):
-    """The settings every git of this process gets for another repository (command-line scope)."""
-    return list(OFF) + ([] if push else [NO_HOOKS])
+def worktree_problem(path, primary, start=None):
+    """Why a script must not run git in <path>, a worktree git lists for the checked repository
+    of <primary>; None when it may. Its `.git` file is in the worktree, where a sandboxed call
+    can point it at another repository."""
+    if not os.path.isdir(path):
+        return None
+    try:
+        here, there = locate(path), locate(primary)
+        if not here or not there or not same(here[1], there[1]):
+            return 'its .git does not lead to this repository (#220)'
+        check(path, start=start)
+    except Refused as e:
+        return 'refused (#220): %s' % e
+    return None
 
 
 def set_env(pairs, env=None):
@@ -232,26 +340,60 @@ def set_env(pairs, env=None):
     return env
 
 
-def apply(*folders, push=False, start=None):
-    """Check every folder an excluded script will run git in; on another repository, switch off
-    fsmonitor, submodule recursion and (except for a push) hooks for every git this process
-    starts. Exit 2 with the reason when one is refused."""
-    foreign = False
+_before = None  # the GIT_CONFIG_COUNT/KEY/VALUE settings from before apply() added OFF
+
+
+def _settings(env):
+    return {k: v for k, v in env.items()
+            if k == 'GIT_CONFIG_COUNT' or k.startswith(('GIT_CONFIG_KEY_', 'GIT_CONFIG_VALUE_'))}
+
+
+def hooks_off():
+    """Does every git of this process run without the repository's hooks?"""
+    return _before is not None
+
+
+def plain_env():
+    """The environment without the settings apply() added, for a program that is not git and
+    outlives this script (the session start_issue_chat.py starts)."""
+    env = dict(os.environ)
+    if _before is not None:
+        for key in _settings(env):
+            del env[key]
+        env.update(_before)
+    return env
+
+
+def push_env(folder):
+    """The environment for the push itself: with the hooks folder apply(push=True) checked."""
+    env = dict(os.environ)
+    if _before is not None:
+        set_env([('core.hooksPath', os.path.join(locate(folder)[1], 'hooks'))], env)
+    return env
+
+
+def guard(*folders, push=False, start=None):
+    """Check every folder a script will run git in; on another repository, set OFF for every git
+    this process starts. Raises Refused with the reason and what to do."""
+    global _before
     for folder in folders:
         if folder is None:
             continue
         try:
-            foreign = check(folder, push=push, start=start) == 'foreign' or foreign
+            foreign = check(folder, push=push, start=start) == 'foreign'
         except Refused as e:
-            sys.stderr.write('refused (#220): %s. git in %s could run a command outside the '
-                             'sandbox; run this from a session whose working folder is in that '
-                             'repository, or have a person look at it first.\n' % (e, folder))
-            sys.exit(2)
-    global _applied
-    if foreign and not _applied:
-        set_env(options(push))
-        _applied = True
-    return foreign
+            raise Refused('refused (#220): %s. git in %s could run a command outside the sandbox: '
+                          'put that right in the repository, or run this from a session whose '
+                          'working folder is in it' % (e, folder)) from None
+        if foreign and _before is None:
+            _before = _settings(os.environ)
+            set_env(OFF)
 
 
-_applied = False
+def apply(*folders, push=False, start=None):
+    """guard(), with exit 2 and the reason on stderr when a folder is refused."""
+    try:
+        guard(*folders, push=push, start=start)
+    except Refused as e:
+        sys.stderr.write('%s.\n' % e)
+        sys.exit(2)

@@ -119,7 +119,7 @@ EXCLUDED = (
     "rules/core.md", "AGENTS.md", "*/AGENTS.md", "AGENTS.override.md", "*/AGENTS.override.md",
     "CLAUDE.md", "*/CLAUDE.md",
     "*/merge_pr.py", "*/landing.py", "*/review_verdict.py", "*/push_branch.py", "*/push_paths.py",
-    "*/verified_line.py",
+    "*/verified_line.py", "*/repo_trust.py",
     "plugins/guards/*", "*/settings.json", "*/settings.local.json", ".claude/*", ".codex/*",
     "*.claude-plugin/*", "*.codex-plugin/*", ".agents/*",  # but see MANIFESTS
     "hooks/*", "plugins/*/hooks/*", "hooks.json", "*/hooks.json", "templates/pre-push",

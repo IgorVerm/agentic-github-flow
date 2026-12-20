@@ -17,7 +17,9 @@ is not a plain name, an existing path or branch, a linked worktree as the starti
 cwd, or the folder -C names), and a checkout inside a cloud-synced folder (iCloud Drive,
 OneDrive, Dropbox, Google Drive), where sync clients corrupt git's files. When the repository's
 post-checkout hook fails, git still makes the worktree and its branch and exits with the hook's
-status; so does this script, and it says that the worktree stands. When `git worktree add`
+status; so does this script, and it says that the worktree stands. In another repository than
+the working folder's no hook runs (repo_trust.py, #220); when that repository has a
+post-checkout hook, one line says it was not run. When `git worktree add`
 fails without making the worktree (inside the sandbox, `.git/worktrees` is read-only), git has
 already created the branch; the script deletes it again, while it is still at the base commit
 and no worktree holds it, so a retry finds no branch in the way. The base is resolved to its
@@ -59,6 +61,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import clone_dedupe_worktree as dedupe  # noqa: E402  (owner of what may be cloned)
+import repo_trust  # noqa: E402  (may git run in another repository, #220)
 from landing import SettingError, landing_setting, unpushed_landings  # noqa: E402
 
 SYNCED = ('/Library/Mobile Documents/', '/Library/CloudStorage/', '/OneDrive', '/Dropbox/',
@@ -212,6 +215,8 @@ def post_checkout(dest: str) -> int:
     add` makes its own; a hook that cannot be started at all counts as status 1 (hook.c,
     notify_start_failure()). Either way the finished worktree and its branch stay, as in git's
     builtin/worktree.c: "Hook failure does not warrant worktree deletion"."""
+    if repo_trust.hooks_off():
+        return 0
     hook = gitb(dest, 'rev-parse', '--path-format=absolute', '--git-path',
                 'hooks/post-checkout').decode().strip()
     if not os.access(hook, os.X_OK) or os.path.isdir(hook):
@@ -341,8 +346,6 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     task = rest[0]
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import repo_trust  # beside this file: may git run in another repository (#220)
     repo_trust.apply(start or os.getcwd())
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,80}', task):
         print(f"new_worktree: task '{task}' must be a plain name (letters, digits, . _ -)",
@@ -403,6 +406,8 @@ def main(argv: list[str]) -> int:
                    cwd=primary).stdout.strip()
 
     os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if repo_trust.hooks_off() and os.path.exists(os.path.join(common, 'hooks', 'post-checkout')):
+        print('new_worktree: the post-checkout hook of this other repository is not run (#220)')
     dedupe_after = False
     if clones_wanted(clones):
         by_blob, reason, dedupe_after = clone_plan(primary, base_sha or base,

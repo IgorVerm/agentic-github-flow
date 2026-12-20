@@ -50,6 +50,8 @@ class ChatArchivable(unittest.TestCase):
         cls.git(cls.repo, 'push', '-q', 'origin', 'main')
         cls.git(cls.repo, 'fetch', '-q', 'origin')
         cls.git(cls.repo, 'remote', 'set-head', 'origin', 'main')
+        cls.caller = os.path.join(root, 'caller')
+        cls.git(cls.repo, 'worktree', 'add', '-q', '--detach', cls.caller)
 
     @classmethod
     def tearDownClass(cls):
@@ -71,12 +73,11 @@ class ChatArchivable(unittest.TestCase):
         self.git(wt, 'commit', '-q', '-am', 'work')
 
     def check(self, path, *extra, env=None):
-        # from inside the repository (the worktree, else the primary checkout), as an excluded
-        # call from a session there (#220: from another repository the local-folder origin
-        # would be refused)
+        # from another worktree of the repository, so that only the argument names the checked
+        # one (#220: from another repository the local-folder origin would be refused)
         r = subprocess.run([sys.executable, TOOL, path, *extra], capture_output=True, text=True,
                            env=dict(self.env, **(env or {})),
-                           cwd=path if os.path.isdir(path) else self.repo)
+                           cwd=self.caller)
         return r.returncode, r.stdout.strip()
 
     def assertOk(self, path, *extra, env=None):
@@ -217,6 +218,7 @@ class ChatArchivable(unittest.TestCase):
         self.git(repo, 'push', '-q', 'origin', 'main')
         self.git(repo, 'fetch', '-q', 'origin')
         self.git(repo, 'remote', 'set-head', 'origin', 'main')
+        self.caller = repo  # its own repository, with a local-folder origin
         wt = os.path.join(self.root, 'lm-worktrees', 'task')
         self.git(repo, 'worktree', 'add', '-q', '-b', 'agent/task', wt, 'main')
         self.git(wt, 'commit', '-q', '--allow-empty', '-m', 'work')

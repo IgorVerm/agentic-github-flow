@@ -330,6 +330,17 @@ class RemoveMergedTests(Repos):
         self.assertNotIn('agent/merged', self.branches())
         self.assertNotIn('agent/swept', self.branches())
 
+    def test_sweep_of_another_repository_removes(self):
+        # one chat tidies every repository: allowed while the configuration is harmless (#220)
+        swept = self.new_task('swept')
+        self.github_merge('agent/swept')
+        self.git(self.repo, 'fetch', '-q', 'origin')
+        self.git(self.repo, 'remote', 'set-url', 'origin', 'https://github.com/example/x.git')
+        code, out = self.run_tool(REMOVE, '-C', self.repo, '--sweep', '--no-fetch', cwd=self.dir)
+        self.assertEqual(code, 0, out)
+        self.assertIn('REMOVED ' + swept, out)
+        self.assertFalse(os.path.exists(swept))
+
     def test_primary_checkout_is_never_removed(self):
         code, out = self.run_tool(REMOVE, self.repo)
         self.assertEqual(code, 1)

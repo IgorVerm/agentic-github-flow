@@ -83,6 +83,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # -I leaves it off
 import context_limit  # noqa: E402
 import handover_note  # noqa: E402
+import repo_trust  # noqa: E402  (may git run in another repository, #220)
 
 READY = "Reply with exactly one line: ready. Use no tools."
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -107,8 +108,11 @@ class Fail(Exception):
 
 
 def run(cmd: list[str], cwd: str | None = None, timeout: int = 60) -> subprocess.CompletedProcess:
+    # a chat outlives this script: it gets none of the settings repo_trust adds for git here,
+    # or its own pushes would run without the pre-push hook
+    env = repo_trust.plain_env() if cmd[0] in ("claude", "script") else None
     return subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True,
-                          text=True, timeout=timeout)
+                          text=True, timeout=timeout, env=env)
 
 
 def git(wt: str, *args: str) -> str:
@@ -419,10 +423,8 @@ def main(argv: list[str]) -> int:
     if effort is not None and effort not in EFFORTS and not a.effort:
         effort = None
     wt = real(a.worktree)
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import repo_trust  # beside this file: may git run in another repository (#220)
-    repo_trust.apply(wt)
     try:
+        repo_trust.guard(wt)
         keep, labels = preflight(wt, a.title, a.model, effort, a.prefix, a.handover)
         issue = title_issue(a.title, a.prefix)[1]
         if issue is not None:  # the context limit's labels, before the chat's first tool call
@@ -432,7 +434,7 @@ def main(argv: list[str]) -> int:
             if not handover_note.write(keep, wt, line.split()[-1], issue):
                 line += ("; the hand-over note could not be written: the archive guard will "
                          "refuse to archive the old chat")
-    except Fail as e:
+    except (Fail, repo_trust.Refused) as e:
         code, line = 1, f"fail: {e}; nothing started"
     except subprocess.TimeoutExpired as e:
         code, line = 2, (f"unsure: {' '.join(map(str, e.cmd[:3]))} timed out; check "

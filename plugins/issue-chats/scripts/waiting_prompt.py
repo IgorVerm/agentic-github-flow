@@ -53,6 +53,8 @@ LONGEST_WAIT = timedelta(hours=1) if os.name == "nt" else LOOK_BACK
 POLL_S = 2
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z")
 SESSION = re.compile(r"[A-Za-z0-9-]{8,64}")
+# the names clean() may remove: a record, and a part file left by a killed hook
+OWN = re.compile(SESSION.pattern + r"\.json(?:\.\d+)?")
 
 
 def stamp(at: datetime) -> str:
@@ -112,8 +114,14 @@ def publish(path: str, record: dict) -> None:
 
 
 def clean(base: str) -> None:
-    """Remove what is older than KEEP, the part file of a killed hook too."""
+    """Remove what is older than KEEP, the part file of a killed hook too.
+
+    Only the hook's own names: a record is <session>.json as question_label.marker()
+    names it, and a part file is <session>.json.<pid>. AGENTIC_GITHUB_FLOW_WAITING_STATE
+    may name a folder that holds other files, so they are left alone."""
     for name in os.listdir(base):
+        if not OWN.fullmatch(name):
+            continue
         old = os.path.join(base, name)
         try:
             if time.time() - os.lstat(old).st_mtime > KEEP.total_seconds():

@@ -56,6 +56,9 @@ The pages were read on 2026-10-30. None shows a version or a date.
 
 In a repository, Claude Code reads a skill at `.claude/skills/<name>/SKILL.md`. Where another
 client reads skills from another folder, one of the two is a symlink to the other, so a skill is
-written once; that client's rules say which. No client command checks a single skill's frontmatter (`claude plugin validate` checks a
-plugin's layout and passed malformed frontmatter when tried), so check it against the table
-above, and after changing a description, try the two requests in a fresh session of each client.
+written once; that client's rules say which. No client command checks a skill against the table
+above: `claude plugin validate` takes a whole plugin, fails on frontmatter that is not valid YAML
+and warns about a missing description, but passes a name that is not the folder's, a description
+over 1024 characters and an unknown field (CLI 2.1.322, measured 2026-12-20). So check it against
+the table yourself, and after changing a description, try the two requests in a fresh session of
+each client.

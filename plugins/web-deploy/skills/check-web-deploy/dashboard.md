@@ -121,6 +121,9 @@ Cloud* (read 2026-11-19).
       point-in-time recovery on, retention as documented; deletion protection on.
 - [ ] **Secret Manager**: each secret's permissions name only the runtime service account and the
       administrators; replication in EU regions when the data must stay in the EU.
+- [ ] **Mounted secrets** (when secrets are mounted as files and the container runs as a non-root
+      user): the user has tested once, on a deployed revision that visitors do not use yet, that
+      the application reads them; *Cloud Run → the service → Logs* shows no permission error.
 - [ ] **IAM & Admin → Audit Logs**: Data Access logs (*Data Read*, *Data Write*) on for Cloud SQL,
       Identity-Aware Proxy and Secret Manager. They are off by default and cost money: the issue
       notes the choice.

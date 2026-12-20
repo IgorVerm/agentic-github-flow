@@ -16,8 +16,9 @@ and the gcloud configuration folder closed to reads.
 
 Edits (#249): the deny rules refuse Claude's file tools the installed clone and the user's own
 settings files, and leave a file of the same name in a repository checkout alone. edit_denied()
-below reads the rules the way Claude Code documents them; its answers for these paths are the ones
-Claude Code 2.1.322 itself gave (the Write tool in a temporary home, 2026-12-20, on #249).
+below reads the rules the way Claude Code documents them. Claude Code 2.1.322 itself gave the same
+answer for the ten paths tried (seven denied, three not; the Write tool in a temporary home,
+2026-12-20, on #249).
 """
 import importlib.util
 import json
@@ -33,7 +34,8 @@ _installer = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_installer)
 REACHES = _installer.REACHES_COMMIT  # owner: the installer, which also reports them
 
-REPO = '/home/me/work/repo'  # where the session works; the home folder is /home/me
+HOME = '/me'
+REPO = HOME + '/work/repo'  # where the session works
 EDIT_DENIED = (
     '~/.agentic-github-flow/plugins/core/scripts/landing.py',
     '~/.agentic-github-flow/rules/core.md',
@@ -52,29 +54,29 @@ EDIT_PASSES = (
     REPO + '/install.sh',
     REPO + '/.claude/settings.json',
     REPO + '/.claude/settings.local.json',
-    '/home/me/work/agentic-github-flow/plugins/core/scripts/landing.py',
+    HOME + '/work/agentic-github-flow/plugins/core/scripts/landing.py',
     '~/.claude/CLAUDE.md',
 )
 
 
 def edit_denied(path, deny):
     """Whether an Edit(...) rule of `deny` covers path: `~/` anchors at the home folder, `//` at
-    the root, anything else here at the session's folder; `*` stays within a folder, `**` does
-    not, and a matched folder covers what is in it. Edit rules cover Write and NotebookEdit."""
-    path = path.replace('~', '/home/me', 1) if path.startswith('~/') else path
+    the root, anything else at any depth under the session's folder; `*` stays within a folder,
+    `**` does not, and a matched folder covers what is in it. Edit rules cover Write too."""
+    path = HOME + path[1:] if path.startswith('~/') else path
     for rule in deny:
         if not rule.startswith('Edit('):
             continue
         pattern = rule[5:-1]
         if pattern.startswith('~/'):
-            pattern = '/home/me' + pattern[1:]
+            pattern = HOME + pattern[1:]
         elif pattern.startswith('//'):
             pattern = pattern[1:]
         else:
-            pattern = REPO + '/' + pattern
-        regex = ''.join({'**': '.*', '*': '[^/]*'}.get(part, re.escape(part))
-                        for part in re.split(r'(\*\*|\*)', pattern))
-        if re.fullmatch(regex + '(/.*)?', path):
+            pattern = REPO + '/**/' + pattern
+        regex = ''.join({'**/': '(?:.*/)?', '**': '.*', '*': '[^/]*'}.get(part, re.escape(part))
+                        for part in re.split(r'(\*\*/|\*\*|\*)', pattern))
+        if re.fullmatch(regex + '(?:/.*)?', path):
             return True
     return False
 

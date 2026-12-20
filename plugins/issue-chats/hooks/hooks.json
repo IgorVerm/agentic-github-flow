@@ -1,5 +1,5 @@
 {
-  "description": "agentic-github-flow issue chats: archive a desktop chat only when its worktree is clean and its commits are on GitHub; keep an issue's question label true while a chat waits on the user; enforce the context limit",
+  "description": "agentic-github-flow issue chats: archive a desktop chat only when its worktree is clean and its commits are on GitHub; keep an issue's question label true while a chat waits on the user; record a chat that waits on a permission prompt for the overview chat; enforce the context limit",
   "hooks": {
     "PreToolUse": [
       {
@@ -50,6 +50,18 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/context-gate.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/run-hook.sh\" \"${CLAUDE_PLUGIN_ROOT}/scripts/waiting_prompt.py\" hook",
             "timeout": 30
           }
         ]

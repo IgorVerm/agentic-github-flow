@@ -1,6 +1,6 @@
 {
   "name": "agentic-github-flow-web-deploy",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Pre-deploy hardening check for a website on Vercel with Supabase (optional Google sign-in) or on Google Cloud (Cloud Run, Cloud SQL, IAP, Secret Manager), including its mail domain and EU privacy.",
   "author": {
     "name": "MAI-Tech",

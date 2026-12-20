@@ -5,9 +5,9 @@ plugin, and behind the `check-web-deploy` skill of the web-deploy plugin. A chec
 source in a few words; the link, the date it was read and the version on the page are here. All
 pages were read on **2026-10-25** with plain fetches, except the rows marked *read 2026-10-27*
 (input, sessions, uploads, webhooks, mail and EU privacy), *read 2026-10-28* (Python web
-backends, Google sign-in without Supabase, service accounts), *read 2026-11-08* (osv-scanner) and
+backends, Google sign-in without Supabase, service accounts), *read 2026-11-08* (osv-scanner),
 *read 2026-11-19* (mass assignment, bulk ids, run-time authorization, reset tokens, MFA, XML and
-archives).
+archives) and *read 2026-12-20* (Supabase's API keys).
 Re-read a source before changing a check that rests on it, and update the date; a page that
 moved is noted at the end.
 
@@ -45,7 +45,7 @@ checks that rest on it, named as the skill files name them.
 | Source | Version | Backs |
 |---|---|---|
 | [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security) | n/d | RLS enabled in a migration on every exposed table; one policy per operation, `to authenticated`; `(select auth.uid())` with a null guard; policies do not remove default grants; security definer functions with `search_path = ''` outside exposed schemas; a secret key bypasses RLS only without a user token |
-| [API keys](https://supabase.com/docs/guides/getting-started/api-keys) | n/d | Publishable (`sb_publishable_`, legacy `anon`) for anything shipped; secret (`sb_secret_`, legacy `service_role`) only for servers, functions and jobs, "never put one in a browser, a shipped application, or source control"; rotation steps; legacy `anon`/`service_role` deprecated by the end of 2026 |
+| [API keys](https://supabase.com/docs/guides/getting-started/api-keys) | n/d, read 2026-12-20 | Publishable (`sb_publishable_`, legacy `anon`) for anything shipped; secret (`sb_secret_`, legacy `service_role`) only for servers, functions and jobs, "never put one in a browser, a shipped application, or source control"; a link to the rotation steps; legacy `anon`/`service_role` deprecated in early 2027, valid until the project disables them |
 | [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) | n/d | Site URL as default; `redirectTo` must match the allow list; glob rules; wildcards for local and preview only, exact paths in production; the Vercel preview pattern `https://*-<slug>.vercel.app/**` |
 | [Login with Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) | n/d | `check-web-deploy` (`google-auth.md`): Google Auth Platform setup (Audience, Data Access with `openid`, Branding, Verification), authorized JavaScript origins without localhost in production, the Supabase callback as the only redirect URI, the client secret through `env()` in `config.toml`, nonce validation on by default |
 | [Going into production](https://supabase.com/docs/guides/deployment/going-into-prod) | n/d | The dashboard list: RLS on all tables, SSL enforcement, network restrictions, MFA on the account, several organisation owners, e-mail confirmations, OTP expiry at most 3600 s, custom SMTP, Security Advisor, CAPTCHA on sign-up, sign-in and reset |

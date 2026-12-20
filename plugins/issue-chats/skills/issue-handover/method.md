@@ -13,7 +13,8 @@ chains, how side chats end (§4) and the overview chat (§8). The procedures are
 the core plugin `open-issue` (how an issue becomes ready), `requirements` (how new work is
 specified and split into ready issues) and `ship-change` (review, checks, overlap check, the
 push and the pull request). The scripts are in this plugin's `scripts/` folder: `next_issue.py`,
-`start_issue_chat.py`, `chat_archivable.py`, `overview_state.py` and the hook `archive_guard.py`; the overlap check
+`start_issue_chat.py`, `chat_archivable.py`, `overview_state.py`,
+`waiting_prompt.py` (§8) and the hook `archive_guard.py`; the overlap check
 is the core plugin's, run as `ship-change` names it. `<core plugin>` is the core plugin's
 folder, two levels above the `ship-change` skill's folder, its scripts in `<core plugin>/scripts/`;
 a rule or a sandbox exclusion names it in the installer's clone,
@@ -470,8 +471,8 @@ so it loads them.
 added by the user (an agent never edits its own permissions): `start_issue_chat.py` by the exact
 path of the script in the installer's clone (`~/.agentic-github-flow/plugins/<plugin>/scripts/`,
 where Claude Code loads the skills from), in each spelling the agents write it; the read-only
-scripts (`next_issue.py`, `overview_state.py`, `chat_archivable.py`, the core plugin's
-`overlap_check.py`) the same
+scripts (`next_issue.py`, `overview_state.py`, `chat_archivable.py`, `waiting_prompt.py`, the
+core plugin's `overlap_check.py`) the same
 way; and `start_session`, `detach_session` and `request_keep_awake`; an allow rule for
 `archive_session` only together with the guard hook; and, where the user grants the push of a
 chat's own task branch or switches automatic merging on, the core plugin's `push_branch.py`
@@ -540,7 +541,8 @@ every repository that uses issue chats (`DESIGN_DECISIONS.md`, 2026-11-27, #168)
   the primary checkout (`new_worktree.py -C <primary> <n>-overview`, branch
   `agent/<n>-overview`), so the
   app reports no `worktreePath`, every generation on that issue hands over in place, and the
-  plugin's hooks (`context_limit.py`, `question_label.py`) find the issue in the branch name.
+  plugin's hooks (`context_limit.py`, `question_label.py`, `waiting_prompt.py`) find the issue in the
+  branch name.
   The chat commits nothing there: a cleanup sweep keeps a worktree without commits of its own,
   a removal keeps one a chat works in, and the worktree check calls it `ok`. It reads the
   default branch as fetched (`git show origin/<default branch>:<path>`) or brings it in with
@@ -560,6 +562,15 @@ every repository that uses issue chats (`DESIGN_DECISIONS.md`, 2026-11-27, #168)
   its owning issue (§5), so every hand-over's state comment stays among the newest 100 that
   `overview_state.py` reads. The question hook (`question_label.py`) exempts the issue with the
   overview label: a question of the overview's own (a push, a choice) needs no label there.
+- **A chat that waits on a permission prompt** is recorded by the plugin's `Notification` hook
+  (`waiting_prompt.py`, whose header owns the details, #248). The overview keeps one
+  `python3 <plugin>/scripts/waiting_prompt.py -C <its worktree> --wait` running in the
+  background (`run_in_background`; it costs no tokens while nothing happens). When it ends it
+  names the chat and its issue: the overview tells the user which chat waits, with its link,
+  unless `get_session <id>` gives a `state` other than `needs_input` (without a `state` it tells
+  the user too; an id the app does not know: find the chat by its issue number), and starts the
+  run again with the `--after` it printed, also when it ended without a chat. It stops
+  the run before a hand-over, and the successor starts its own from the same records. The user answers in the chat that asks; the overview never relays an approval.
 - **The notes file stays current during the work,** so a hand-over needs no long write: past
   twice the context limit the context hook lets only asking the user and the hand-over run.
 

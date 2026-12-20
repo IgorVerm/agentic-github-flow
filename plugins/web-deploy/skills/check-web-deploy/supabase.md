@@ -61,8 +61,9 @@ project's state is on [dashboard.md](dashboard.md).
   secret-shaped public variable is a Clean line worth naming.
 - `scan_secrets.py` names a service-role JWT or `sb_secret_` value wherever it is written
   down; a real one in the repository is Critical.
-- Legacy `anon` and `service_role` keys are being deprecated by the end of 2026: a project still
-  on them gets a Low finding with the rotation steps (create new, replace, confirm, retire).
+- Supabase deprecates the legacy `anon` and `service_role` keys in early 2027 (API keys guide,
+  read 2026-12-20): a project still on them gets a Low finding with the rotation steps (create
+  new, replace, confirm, retire).
 
 ## Auth flow
 

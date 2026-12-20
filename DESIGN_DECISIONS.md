@@ -19,6 +19,16 @@ landing with findings open; judging a submodule by its own files; git that never
 the target's configuration (git has no such switch; a private git dir would not serve the scripts
 that fetch, push or change worktrees there). **Binds:** as the entry below.
 
+## A correction from a user's project becomes an issue here, 2026-12-20
+
+**Decision (the maintainer),** on #251 (finding 12). Four files of `check-web-deploy` told the
+first project on a route to correct the file "in the same change", which an agent with an
+installed copy cannot do. To the proposal that the correction goes into an issue on this
+repository, opened only with that user's word, because the project may be confidential, he
+answered "ja op alles". **Rejected:** leaving the paragraphs, which only a maintainer could
+follow. **Binds:** the opening paragraphs of `cloud-run.md`, `cloud-sql.md`, `iap.md` and
+`google-auth.md`. **Detail:** issue #252.
+
 ## Excluded scripts check another repository's configuration before running git there, 2026-12-07
 
 **Decision (the maintainer),** on #220, through the overview chat. An excluded script runs git

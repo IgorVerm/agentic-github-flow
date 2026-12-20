@@ -43,6 +43,9 @@ Checked on 2026-11-29.
     rolls over to a new standing issue. Probe #169 (2026-11-27): the successor had no parent and
     one worktree remained, but the classifier refused the predecessor's self-archive (no allow
     rule for `archive_session` on that machine).
+    A third hook (`waiting_prompt.py`, #248) records an issue chat that waits on a permission
+    prompt, and the overview chat waits for such a record in the background. That the event fires
+    in a desktop chat, also for a subagent's prompt, was measured live (#248).
     A second hook (`context_limit.py`, #77) enforces `context limit` (default 300,000; per label,
     #82, e.g. 600k for `work: model` and `work: animation`): past it a note to hand over, past
     twice it (at most 900k) only asking the user and the hand-over run until the user answers. Measured

@@ -560,6 +560,14 @@ every repository that uses issue chats (`DESIGN_DECISIONS.md`, 2026-11-27, #168)
   its owning issue (§5), so every hand-over's state comment stays among the newest 100 that
   `overview_state.py` reads. The question hook (`question_label.py`) exempts the issue with the
   overview label: a question of the overview's own (a push, a choice) needs no label there.
+- **A chat that waits on a permission prompt** is recorded by the plugin's `Notification` hook
+  (`waiting_prompt.py`, whose header owns the details, #248). The overview keeps one
+  `python3 <plugin>/scripts/waiting_prompt.py -C <its worktree> --wait` running in the
+  background (`run_in_background`; it costs no tokens while nothing happens). When it ends it
+  names the chat: the overview tells the user which chat waits, with its link, if
+  `list_sessions` still says `needs_input` for it, and starts the run again with the `--after`
+  it printed. It stops the run before a hand-over, and the successor starts its own from the
+  same records. The user answers in the chat that asks; the overview never relays an approval.
 - **The notes file stays current during the work,** so a hand-over needs no long write: past
   twice the context limit the context hook lets only asking the user and the hand-over run.
 

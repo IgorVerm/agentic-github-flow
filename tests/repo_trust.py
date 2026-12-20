@@ -9,10 +9,10 @@ repository configuration it wrote. Stand-ins in a temporary folder (which a sand
 write) set `core.fsmonitor` to a marker, carry only marker hooks, point a worktree's `.git` file
 at such a repository, or name an `ext::` or a local-path remote; a pushed repository carries a
 pre-push hook that is no version of templates/pre-push. Each is refused, or its marker never
-runs; so is a checked-out submodule, also in the own repository and in the primary checkout a
-script goes on to from a linked worktree; a path that the scripts would strip; so is a written repository in a subfolder of the session's folder
-that became the working folder. Accepted, with git as before: the own primary checkout, an own
-linked worktree, a sibling
+runs. So is a submodule, checked out or not, also in the own repository and in the primary
+checkout a script goes on to from a linked worktree; a path that the scripts would strip; and a
+written repository in a subfolder of the session's folder that became the working folder.
+Accepted, with git as before: the own primary checkout, an own linked worktree, a sibling
 worktree, and a copy of the configuration keys measured in real repositories (#220). The
 scripts run with the own repository as their working folder, as an excluded call from a session
 does. Offline: every remote is a local folder or an unreachable https URL that nothing fetches.
@@ -148,6 +148,8 @@ class RepoTrust(unittest.TestCase):
         for folder in (self.own, self.own_wt, self.sib_wt, os.path.join(self.own_wt, '.git')):
             self.assertIsNone(self.check(folder), folder)
         self.assertIsNone(self.check(self.sib_wt, push=True))
+        self.assertIsNone(self.check(os.path.join(self.own, '.git')))  # a git dir: no checkout
+        self.assertEqual(self.check(self.origin), 'foreign')  # a bare repository
 
     def test_stand_ins_are_refused(self):
         for folder, why in ((self.fsmon, 'core.fsmonitor'), (self.ext, 'not https or ssh'),
@@ -251,9 +253,9 @@ class RepoTrust(unittest.TestCase):
         where = self.stand_in('super')
         sub = self.repo(os.path.join(where, 'sub'))
         self.gitlink(where, sub)
-        self.assertIn('is a checked-out submodule', self.check(where))
+        self.assertIn('has the submodule', self.check(where))
         # in the own repository too, wherever its git dir lies, in the caller's own worktree
-        # (start=wt) as in a sibling; not checked out, it is no reason
+        # (start=wt) as in a sibling, also when it is not checked out
         wt = self.path('own-super')
         self.git(self.own, 'worktree', 'add', '-q', '--detach', wt)
         sub = self.repo(os.path.join(wt, 'sub'))
@@ -263,14 +265,21 @@ class RepoTrust(unittest.TestCase):
 
         def refused():
             for start in (wt, self.own_wt):
-                self.assertIn('is a checked-out submodule', self.check(wt, start=start) or '', start)
+                self.assertIn('has the submodule', self.check(wt, start=start) or '', start)
         refused()
         shutil.move(link, self.path('sub-git'))
-        for start in (wt, self.own_wt):
-            self.assertIsNone(self.check(wt, start=start))
+        refused()
         for gitdir in (self.path('sub-git'), os.path.join(self.fsmon, '.git'), mine):
             self.put(link, 'gitdir: %s\n' % posix(gitdir))
             refused()
+        # at a path too long for the system, which git reaches from the top of the checkout
+        self.git(wt, 'update-index', '--force-remove', 'sub')
+        self.assertIsNone(self.check(wt, start=wt))
+        deep = '/'.join(['d' * 200] * 25) + '/sub'
+        self.git(wt, 'update-index', '--add', '--cacheinfo', '160000,%s,%s' % ('1' * 40, deep))
+        refused()
+        self.git(wt, 'update-index', '--force-remove', deep)
+        self.gitlink(wt, self.real)
         # a folder elsewhere that names the own git dir, with a written submodule in it
         away = self.path('away')
         self.put(os.path.join(away, '.git'), 'gitdir: %s\n' % mine)
@@ -278,8 +287,15 @@ class RepoTrust(unittest.TestCase):
                  'gitdir: %s\n' % posix(os.path.join(self.fsmon, '.git')))
         r = self.script(os.path.join(CHATS, 'chat_archivable.py'), away, '--no-fetch', cwd=wt)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn('is a checked-out submodule', r.stderr)
+        self.assertIn('has the submodule', r.stderr)
         self.assertEqual(self.ran(), '')
+
+    @unittest.skipIf(os.name == 'nt', 'Windows calls a path that is too long absent')
+    def test_a_file_the_system_cannot_look_at_is_not_absent(self):
+        self.assertFalse(repo_trust.exists(self.path('nothing')))
+        self.assertTrue(repo_trust.exists(self.marker))
+        with self.assertRaises(repo_trust.Refused):
+            repo_trust.exists(self.path('/'.join(['d' * 200] * 25)))
 
     def test_core_worktree_is_refused(self):
         where = self.stand_in('elsewhere')
@@ -333,7 +349,7 @@ class RepoTrust(unittest.TestCase):
                 r = self.script(tool, *args, cwd=cwd)
                 self.assertNotEqual(r.returncode, 0, r.stdout)
                 self.assertIn('refused (#220)', r.stderr + r.stdout, (tool, cwd))
-                self.assertIn('is a checked-out submodule', r.stderr + r.stdout, (tool, cwd))
+                self.assertIn('has the submodule', r.stderr + r.stdout, (tool, cwd))
                 self.assertEqual(self.ran(), '', (tool, cwd))
 
     def test_a_primary_checkout_that_holds_another_repository(self):
@@ -391,24 +407,12 @@ class RepoTrust(unittest.TestCase):
                 repo_trust.guard(folder, push=push, start=start or self.own_wt)
             self.assertIn('show this to the user and change nothing there', str(caught.exception))
             return str(caught.exception)
-        hint = 'a session whose working folder is in that repository'
         before = dict(os.environ)
-        try:
-            self.assertIn(hint, said(self.fsmon))
-            self.assertIn(hint, said(self.hooks, push=True))  # its pre-push is not the template
-            wt = self.path('own-said')
-            self.git(self.own, 'worktree', 'add', '-q', '--detach', wt)
-            sub = self.repo(os.path.join(wt, 'sub'),
-                            extra='[core]\n\tfsmonitor = %s\n' % posix(self.marker))
-            self.gitlink(wt, sub)
-            self.assertNotIn(hint, said(wt))  # the caller is in that repository already
-            self.assertNotIn(hint, said(sub))  # a session there would be refused too
-            bare = self.stand_in('said-no-origin')
-            self.git(bare, 'config', '--remove-section', 'remote.origin')
-            self.assertNotIn(hint, said(bare, push=True))
-            moved = self.stand_in('said-moved')
-            self.git(moved, 'config', 'core.worktree', posix(moved))
-            self.assertNotIn(hint, said(moved))
+        try:  # no reason sends the reader to a session elsewhere: it may be refused there too
+            where = self.stand_in('said')
+            self.gitlink(where, self.real)
+            for folder, push in ((self.fsmon, False), (self.hooks, True), (where, False)):
+                self.assertNotIn('session', said(folder, push=push))
         finally:
             os.environ.clear()
             os.environ.update(before)

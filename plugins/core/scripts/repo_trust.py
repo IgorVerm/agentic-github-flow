@@ -33,12 +33,13 @@ are routine (about 600 in six weeks, issue #220), so they are checked, not refus
   cannot write (measured). The repository's own pre-push must be a version of that file, and a
   `reference-transaction` hook is refused, so no check of its owner is skipped unseen.
 - **Both** (the maintainer's ruling of 2026-12-20: refuse these, judge none of them):
-  - a checked-out submodule: `git status` follows its configuration, and a sandboxed call can
-    write the index, a `.git` file in its folder and the git dir that file names (measured);
+  - a submodule in the index, checked out or not: `git status` follows the configuration of one
+    that is there, and a sandboxed call can write the index, a `.git` file in its folder and the
+    git dir that file names (measured);
   - `core.worktree`: git then works on files in another folder than the one checked;
   - a path that ends in white space or holds a line end: the scripts strip what git prints, so
     they would go on in another folder than git named.
-  So these scripts do not work in a repository with a checked-out submodule, nor in a submodule.
+  So these scripts do not work in a repository with a submodule, nor in a submodule.
   After reading the files, the script asks git which repository it finds from the folder
   (`git rev-parse` under OFF, which runs no command) and refuses a different answer, so a `.git`
   that git reads otherwise than this script does not pass.
@@ -94,12 +95,7 @@ CLONE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 
 class Refused(Exception):
-    """The reason, a fact only; guard() adds what to do. <there>: a session whose working folder is
-    in the refused repository would run git there without this refusal."""
-
-    def __init__(self, reason, there=False):
-        super().__init__(reason)
-        self.there = there
+    """The reason, a fact only; guard() adds what to do."""
 
 
 def _read(path):
@@ -157,20 +153,29 @@ def locate(folder):
     return found and found[1:]
 
 
+def exists(path):
+    """Is there anything at <path>? Refused when the system cannot tell (a path too long for it,
+    say): git may reach the file by a shorter, relative path."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as e:
+        raise Refused('cannot look at %s: %s' % (path, e.strerror)) from None
+    return True
+
+
 def odd(path):
     """Would a script that strips or splits the lines git prints take <path> for another one?"""
     return path != path.strip() or len(path.splitlines()) != 1
 
 
 def enclosed(found):
-    """Does another repository enclose the one find() gave as <found>? Also when a `.git` above
-    it cannot be read."""
+    """Does another repository enclose the one find() gave as <found>? Raises Refused when a
+    `.git` above it cannot be read."""
     top, _, common = found
     while os.path.dirname(top) != top:
-        try:
-            outer = find(os.path.dirname(top))
-        except (Refused, OSError):
-            return True
+        outer = find(os.path.dirname(top))
         if not outer:
             return False
         if not same(outer[2], common):
@@ -239,7 +244,7 @@ def config_problem(gitdir, common, push=False):
     files = [os.path.join(common, 'config')]
     for d in dict.fromkeys((common, gitdir)):  # read whatever extensions.worktreeConfig says
         files.append(os.path.join(d, 'config.worktree'))
-    keys = [(f, k, v) for f in files if os.path.lexists(f) for k, v in entries(f)]
+    keys = [(f, k, v) for f in files if exists(f) for k, v in entries(f)]
     remotes, with_url, targets = {}, set(), set()
     for f, key, value in keys:
         parts = key.split('.')
@@ -266,10 +271,10 @@ def config_problem(gitdir, common, push=False):
             return '%s sets %s to %s, which is no remote with a url' % (f, key, value)
     for d in LEGACY_REMOTES:
         folder = os.path.join(common, d)
-        if os.path.isdir(folder) and os.listdir(folder):
+        if exists(folder) and os.path.isdir(folder) and os.listdir(folder):
             return '%s holds files, an old form of remotes this check does not read' % folder
     if push and 'origin' not in with_url:
-        raise Refused('%s has no remote.origin.url to push to' % files[0])  # nor for a session there
+        return '%s has no remote.origin.url to push to' % files[0]
     if push and len(targets) > 1:
         return '%s gives origin more than one place to push to (url, pushurl)' % files[0]
     return None
@@ -277,20 +282,19 @@ def config_problem(gitdir, common, push=False):
 
 def checkout_problem(folder, top):
     """Why git in <folder>, in the checkout with its `.git` in <top>, would work on files or follow
-    a configuration that this check does not read: core.worktree or a checked-out submodule."""
+    a configuration that this check does not read: core.worktree or a submodule."""
     r = _git(folder, 'config', 'core.worktree')
     if r.returncode != 1:  # 1: not set
         return ELSEWHERE % top if r.returncode == 0 else 'git cannot read the config of %s' % top
-    if not os.path.lexists(os.path.join(top, '.git')):
-        return None  # a bare repository or a git dir: git has no checkout there
     r = _git(top, 'ls-files', '-s', '-z')
     if r.returncode:
+        if _git(top, 'rev-parse', '--is-inside-work-tree').stdout.strip() == b'false':
+            return None  # a bare repository or a git dir: git has no checkout there
         return 'git cannot list the files of %s' % top
     for item in r.stdout.split(b'\0'):
-        if item.startswith(b'160000 '):
-            sub = os.path.join(top, os.fsdecode(item.split(b'\t', 1)[1]))
-            if os.path.lexists(os.path.join(sub, '.git')):
-                return '%s is a checked-out submodule, whose configuration git follows' % sub
+        if item.startswith(b'160000 '):  # there or not: no look at the disk that could miss it
+            return ('%s has the submodule %s, whose configuration git would follow'
+                    % (top, os.fsdecode(item.split(b'\t', 1)[1])))
     return None
 
 
@@ -326,7 +330,7 @@ def hook_problem(common):
     hooks = os.path.join(common, 'hooks')
     for name in PUSH_HOOKS:
         path = os.path.join(hooks, name)
-        if not os.path.lexists(path):
+        if not exists(path):
             continue
         if name == 'pre-push':
             try:
@@ -357,10 +361,9 @@ def check(folder, push=False, start=None):
             raise Refused('the path %r ends in white space or holds a line end' % path)
     mine = own(gitdir, common, start)
     if not mine:
-        there = not enclosed(place)  # a session there would take it for its own repository
         problem = config_problem(gitdir, common, push) or (hook_problem(common) if push else None)
         if problem:
-            raise Refused(problem, there)
+            raise Refused(problem)
     if not agrees(folder, found):
         if mine:
             return None
@@ -451,9 +454,7 @@ def guard(*folders, push=False, start=None):
             foreign = check(folder, push=push, start=start) == 'foreign'
         except Refused as e:
             raise Refused('refused (#220): %s. This script runs git in %s outside the sandbox, so '
-                          '%s%s' % (e, folder, ASK, '; if it is in order, a session whose working '
-                                    'folder is in that repository can do this' if e.there else '')
-                          ) from None
+                          '%s' % (e, folder, ASK)) from None
         if foreign and not _off:
             set_env(OFF)
             _off = True

@@ -304,9 +304,10 @@ the script read, naming what it found. Then it runs git there with no fsmonitor 
 `push_branch.py`, which runs the installed clone's `templates/pre-push` and needs the
 repository's own `pre-push` hook to be a version of it. This needs git 2.31 or later. A sweep
 checks each worktree it visits the same way and keeps one that fails. In the session's own
-repository git runs as before. In every repository, the own one too, the scripts refuse a
-checked-out submodule, `core.worktree`, and a path that ends in white space or holds a line end:
-**they do not work in a repository with a checked-out submodule, nor in a submodule**
+repository git runs as before, but a fetch does not go on into submodules. In every repository,
+the own one too, the scripts refuse a submodule in the index (checked out or not),
+`core.worktree`, and a path that ends in white space or holds a line end:
+**they do not work in a repository with a submodule, nor in a submodule**
 (`DESIGN_DECISIONS.md`, 2026-12-20). There the person does those steps in a terminal. The own
 repository is the one of the call's working folder, unless another repository encloses that folder:
 a clone inside another checkout (a home folder that is a repository counts) is checked as another

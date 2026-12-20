@@ -17,15 +17,16 @@ en 3 via voorstel akkoord met wat je onder niet overnemen plaatst".
 - **Open, not decided:** the strict sandbox (`allowUnsandboxedCommands` false,
   `failIfUnavailable` true). It was shown apart as "not yet", and the answer does not mention it.
 
-**What #249 denies** (the scope was chosen in that work, not in the answer above): edits of the
-whole clone, `Edit(~/.agentic-github-flow/**)`, not only of its `plugins/`: `rules/` and
-`overlays/` load in every session, `install.sh` and `tools/` run with the person's rights, and
-`--update` refuses a clone with local changes anyway.
 **Rejected:** a Stop hook that runs the tests; cloud sessions and Projects; `/ship`, `/steward`
 and Claude Approvals; a `CODEOWNERS` file; `gh pr merge` as a deny rule;
 `autoMode.classifyAllShell`; moving the git rules out of `rules/core.md` (Codex has no auto mode
 and not these hooks). **Binds:** `plugins/guards/policy/claude-permissions.json`, and #248, #250
 and #251, which link here and add no entry of their own. **Detail:** issue #249.
+
+**What #249 denies** (the scope was chosen in that work, not in the answer above): edits of the
+whole clone, `Edit(~/.agentic-github-flow/**)`, not only of its `plugins/`: `rules/` and
+`overlays/` load in every session, `install.sh` and `tools/` run with the person's rights, and
+`--update` refuses a clone with local changes anyway.
 
 ## A merge on the user's word deletes the branch on GitHub, with `-R`, 2026-12-06
 

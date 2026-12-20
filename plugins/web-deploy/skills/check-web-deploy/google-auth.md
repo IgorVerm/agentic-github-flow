@@ -3,8 +3,9 @@
 Read with [SKILL.md](SKILL.md). **Status, 2026-10-25: written from the vendors' documentation,
 not yet exercised in a live project**. The first project that adopts Google
 sign-in verifies every line here against what it sees. What it finds, also when every
-line holds, goes into an issue on the agentic-github-flow repository, opened only on the user's
-word, because the project may be confidential; an installed copy is not edited. Sources:
+line holds, goes into an issue on the agentic-github-flow repository (`repository` in this
+plugin's `plugin.json`), opened only on the user's word, because the project may be confidential;
+an installed copy is not edited. Sources:
 Supabase's Login with Google guide, Google's OAuth 2.0 for
 Web Server Applications, OpenID Connect, app configuration and verification, OAuth best
 practices and Cross-Account Protection pages, the OWASP OAuth cheat sheet

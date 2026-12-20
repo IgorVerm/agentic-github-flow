@@ -3,8 +3,8 @@
 Read with [SKILL.md](SKILL.md). **Status, 2026-11-19: written from Google's documentation, not
 yet exercised in a live project.** The first project on this route verifies every line
 against what it sees. What it finds, also when every line holds, goes into an issue on the
-agentic-github-flow repository, opened only on the user's word, because the project may be
-confidential; an installed copy is not edited. Sources (read 2026-11-19):
+agentic-github-flow repository (`repository` in this plugin's `plugin.json`), opened only on the
+user's word, because the project may be confidential; an installed copy is not edited. Sources (read 2026-11-19):
 Cloud SQL for PostgreSQL's *Connect from Cloud Run*, *Configure authorized networks*,
 *IAM authentication*, *Connect using Cloud SQL Language Connectors*, *Configure SSL/TLS
 certificates*, *Configure point-in-time recovery*, *Choose your backup option* and *Prevent

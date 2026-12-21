@@ -139,6 +139,13 @@ always the same version. Tell the person what changed:
   pass the list on: they stop correct commits, and removing them is the person's change
   (`python3 ~/.agentic-github-flow/tools/remove_reaching_rules.py` shows them; with `--apply`
   it removes them and keeps a backup, once the updated guards plugin is installed).
+  Three deny rules stop Claude's file tools from editing the installed clone
+  (`~/.agentic-github-flow/`) and the person's own `~/.claude/settings.json` and
+  `settings.local.json`; the installer itself still writes them. A person who wants an agent to
+  change their settings makes the change themselves, or removes the rule, which the next install
+  or `--update` puts back. Claude Code applies the clone's rule to a `cp` from the clone too
+  (measured with 2.1.322): copy a template with `cat <file> > <copy>`. The rules name `~/.claude`,
+  so a settings folder moved with `CLAUDE_CONFIG_DIR` is not covered.
 - With `--guards sandbox`, also: one `PreToolUse` entry in `~/.claude/settings.json` that runs the
   sandbox-network guard from the clone.
 - With `--guards gcloud`, also: the Google Cloud ask and deny rules merged into
@@ -180,7 +187,9 @@ Nothing is sent anywhere except the git and plugin fetches: no telemetry.
 ## 5. Optional settings
 
 None of these is made by the installer. Each changes what the agents may do or what is checked,
-so make it only with the person's agreement, and show the line first.
+so make it only with the person's agreement, and show the line first. With `--guards` an agent
+cannot edit `~/.claude/settings.json` (step 3): the person adds the lines meant for that file, here
+and in step 8, themselves.
 
 ### The personal-data guard
 
@@ -434,7 +443,12 @@ turns the unmodified large files of an existing worktree into clones. `du` count
 These live in each repository, not on the machine. An agent sets them up with the person's
 agreement, through a branch like any other change:
 
-- **The `pre-push` hook:** `cp ~/.agentic-github-flow/templates/pre-push "$(git rev-parse --git-path hooks)/pre-push"`.
+- **The `pre-push` hook,** where the repository has none yet (an existing one is chained by hand):
+
+  ```bash
+  cat ~/.agentic-github-flow/templates/pre-push > "$(git rev-parse --git-path hooks)/pre-push" && chmod +x "$(git rev-parse --git-path hooks)/pre-push"
+  ```
+
   It refuses force pushes, tag moves and unmerged deletions, and every push whose commits carry
   a secret or personal data. Unasked pushes (below) need it. Its header in
   [`templates/pre-push`](../templates/pre-push) owns the details.
@@ -605,9 +619,9 @@ no hook while it fast-forwards. It takes no program to run (`codex` and `python3
 PATH). Three conditions are the person's: Claude Code's sandbox must not make
 `~/.cache/agentic-github-flow`, the installed plugin folder or a folder on PATH before `codex`'s
 and `python3`'s writable, and the rule below is spelled with `-I`, so that Python reads no
-`PYTHONPATH`. On the person's yes, allow that script alone and exclude it from the sandbox, in
-each spelling the agents use, never `codex exec` or `codex sandbox` itself and never
-`codex_import.py` or `codex_job.py`:
+`PYTHONPATH`. If the person agrees, they allow that script alone and exclude it from the sandbox
+(with `--guards` an agent cannot make that edit, step 5), in each spelling the agents use, never
+`codex exec` or `codex sandbox` itself and never `codex_import.py` or `codex_job.py`:
 
 ```json
 "Bash(python3 -I ~/.agentic-github-flow/plugins/codex/scripts/codex_worker.py *)"

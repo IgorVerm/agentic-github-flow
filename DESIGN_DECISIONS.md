@@ -13,6 +13,31 @@ answered "ja op alles". **Rejected:** leaving the paragraphs, which only a maint
 follow. **Binds:** the opening paragraphs of `cloud-run.md`, `cloud-sql.md`, `iap.md` and
 `google-auth.md`. **Detail:** issue #252.
 
+## Claude Code's best practices against this flow: what is taken over, 2026-12-20
+
+**Decision (the maintainer),** on the overview's comparison of this flow with Anthropic's Claude
+Code best practices, shown as a numbered list with a "not to adopt" part: "voer allemaal uit 2
+en 3 via voorstel akkoord met wat je onder niet overnemen plaatst".
+- **Go,** each as an issue of its own: a notification when a chat waits on a prompt (#248); deny
+  rules for edits of the installed clone and of Claude Code's settings (#249); the full test run
+  in CI only, for pull-request repositories and not for the game repository (#250); the prompt
+  audit of the skills (#251).
+- **By written proposal** (points 2 and 3), which the maintainer applies in person: an `autoMode`
+  block in the user's own settings, and the clean-up of broad allow rules there.
+- **Open, not decided:** the strict sandbox (`allowUnsandboxedCommands` false,
+  `failIfUnavailable` true). It was shown apart as "not yet", and the answer does not mention it.
+
+**Rejected:** a Stop hook that runs the tests; cloud sessions and Projects; `/ship`, `/steward`
+and Claude Approvals; a `CODEOWNERS` file; `gh pr merge` as a deny rule;
+`autoMode.classifyAllShell`; moving the git rules out of `rules/core.md` (Codex has no auto mode
+and not these hooks). **Binds:** `plugins/guards/policy/claude-permissions.json`, and #248, #250
+and #251, which link here and add no entry of their own. **Detail:** issue #249.
+
+**What #249 denies** (the scope was chosen in that work, not in the answer above): edits of the
+whole clone, `Edit(~/.agentic-github-flow/**)`, not only of its `plugins/`: `rules/` and
+`overlays/` load in every session, `install.sh` and `tools/` run with the person's rights, and
+`--update` refuses a clone with local changes anyway.
+
 ## A merge on the user's word deletes the branch on GitHub, with `-R`, 2026-12-06
 
 **Decision (the maintainer),** on #222. A merge through `merge_pr.py` deleted the head branch

@@ -5,10 +5,13 @@ Protects: tools/sync_copies.py (silent)
 
 - tools/sync_copies.py finds a copy that differs from its owner, writes it (a whole file, or a
   block of definitions with the text around it kept), and exits 0 with --check on this tree;
+- a block file that is not UTF-8 is an error (exit 2), not a traceback;
+- tools/bump_version.py refuses a numeric JSON version with its usual message, not a TypeError;
 - the skill budget of tests/skills_format.py fails when a body or the descriptions grow, naming
   the skill and both numbers.
 Each case works on a temporary copy of the repository's files.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -18,6 +21,7 @@ import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 SYNC = os.path.join(ROOT, 'tools', 'sync_copies.py')
+BUMP = os.path.join(ROOT, 'tools', 'bump_version.py')
 
 
 def tracked():
@@ -78,16 +82,27 @@ class SyncCopies(Tree):
         copy = 'plugins/guards/scripts/pre_tool_personal_data.py'
         self.write(owner, self.read(owner).replace(b'FIRST_FEW_BYTES = 8000',
                                                    b'FIRST_FEW_BYTES = 9000'))
-        around = self.read(copy).replace(b'NEW_BLOB = re.compile(', b'NEW_BLOB  = re.compile(')
+        around = self.read(copy).replace(b'PUSH_DIFF = [', b'PUSH_DIFF  = [')
         self.write(copy, around)
         r = self.run_tool(SYNC, '--check')
         self.assertEqual(r.returncode, 1)
-        self.assertIn('(FIRST_FEW_BYTES through binary_blobs)', r.stdout)
+        self.assertIn('(FIRST_FEW_BYTES through NEW_BLOB)', r.stdout)
         r = self.run_tool(SYNC)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.read(copy), around.replace(b'FIRST_FEW_BYTES = 8000',
                                                          b'FIRST_FEW_BYTES = 9000'))
-        self.assertIn(b'NEW_BLOB  = re.compile(', self.read(copy))  # outside the block: kept
+        self.assertIn(b'PUSH_DIFF  = [', self.read(copy))  # outside the block: kept
+
+    def test_a_non_utf8_block_file_is_an_error_not_a_crash(self):
+        copy = 'plugins/guards/scripts/pre_tool_personal_data.py'
+        data = self.read(copy).replace(b'FIRST_FEW_BYTES = 8000',
+                                       b'FIRST_FEW_BYTES = 8000\xff')
+        self.write(copy, data)
+        r = self.run_tool(SYNC, '--check')
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn(copy + ' is not UTF-8', r.stdout)
+        self.assertNotIn('Traceback', r.stderr)
+        self.assertEqual(self.read(copy), data)
 
     def test_a_one_function_block(self):
         copy = 'plugins/guards/scripts/pre_tool_merge_guard.py'
@@ -116,6 +131,27 @@ class SyncCopies(Tree):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 1)
         self.assertIn(rel + ' differs from templates/gitignore-secrets', r.stdout)
+
+
+class BumpVersion(Tree):
+    def test_a_numeric_version_is_refused_without_a_traceback(self):
+        name = 'agentic-github-flow-core'
+        files = ['plugins/core/.claude-plugin/plugin.json',
+                 'plugins/core/.codex-plugin/plugin.json']
+        for rel in files:
+            data = json.loads(self.read(rel))
+            data['version'] = 1
+            self.write(rel, json.dumps(data).encode())
+        market = '.claude-plugin/marketplace.json'
+        entries = json.loads(self.read(market))
+        next(e for e in entries['plugins'] if e.get('name') == name)['version'] = 1
+        self.write(market, json.dumps(entries).encode())
+        before = [self.read(rel) for rel in files + [market]]
+        r = self.run_tool(BUMP, 'core')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('version 1 is not three numbers', r.stdout)
+        self.assertNotIn('Traceback', r.stderr)
+        self.assertEqual(before, [self.read(rel) for rel in files + [market]])
 
 
 class SkillBudget(Tree):

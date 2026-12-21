@@ -759,7 +759,7 @@ def codex_reason(what, carried, shell):
 # both on the same pushes.
 
 # --- binary files in a push (#55). Written from plugins/security/scripts/scan_secrets.py by
-# tools/sync_copies.py (FIRST_FEW_BYTES through binary_blobs); edit it there.
+# tools/sync_copies.py (FIRST_FEW_BYTES through NEW_BLOB); edit it there.
 FIRST_FEW_BYTES = 8000  # git calls a file binary when these hold a NUL byte (xdiff-interface.c)
 TEXT_BYTES = frozenset(range(32, 127)) | {9, 10, 13}
 

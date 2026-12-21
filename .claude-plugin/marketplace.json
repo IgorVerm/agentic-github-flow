@@ -35,7 +35,7 @@
       "name": "agentic-github-flow-security",
       "source": "./plugins/security",
       "description": "Security review of a change or repository: secret scanning, dependency audit against OSV, and a checklist by area.",
-      "version": "0.3.9",
+      "version": "0.3.10",
       "author": {
         "name": "MAI-Tech",
         "url": "https://mai-tech.be"
@@ -76,7 +76,7 @@
       "name": "agentic-github-flow-guards",
       "source": "./plugins/guards",
       "description": "Claude Code hooks that refuse destructive git commands and a bare merge the sandbox would break, and ask before destructive deletes and before personal data leaves the machine.",
-      "version": "0.10.3",
+      "version": "0.10.4",
       "author": {
         "name": "MAI-Tech",
         "url": "https://mai-tech.be"

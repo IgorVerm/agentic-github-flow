@@ -14,7 +14,8 @@ plugin whose file it wrote needs a new version (`tools/bump_version.py <plugin>`
 `--check` it writes nothing and exits 1 when a copy differs, naming it. `tests/repo_checks.py`
 runs the same check. `--root <dir>` works on another checkout (the tests use a temporary one).
 Exit 0 when every copy equals its owner (after writing, without --check), 1 when a copy differs
-under --check, 2 when the list cannot be applied (a missing file or block).
+under --check, 2 when the list cannot be applied (a missing file or block, or a file that is not
+UTF-8).
 """
 import argparse
 import ast
@@ -33,7 +34,7 @@ COPIES = [
     ('plugins/core/scripts/work_proof.py', 'plugins/issue-chats/scripts/work_proof.py', None),
     # the binary classifier of the push checks (#55): the security and guards plugins
     ('plugins/security/scripts/scan_secrets.py', 'plugins/guards/scripts/pre_tool_personal_data.py',
-     ('FIRST_FEW_BYTES', 'binary_blobs')),
+     ('FIRST_FEW_BYTES', 'NEW_BLOB')),
     # the paths the Claude Code sandbox keeps a worktree from writing (#50): the merge guard
     ('plugins/core/scripts/work_proof.py', 'plugins/guards/scripts/pre_tool_merge_guard.py',
      ('protected', 'protected')),
@@ -65,7 +66,10 @@ def defined(node):
 def block_span(rel, data, block):
     """(start, end) byte offsets of the lines that hold the top-level definitions from
     block[0] through block[1] in the Python file `data`."""
-    text = data.decode('utf-8')
+    try:
+        text = data.decode('utf-8')
+    except UnicodeDecodeError as e:
+        raise ListError('%s is not UTF-8: %s' % (rel, e))
     try:
         body = ast.parse(text, rel).body
     except SyntaxError as e:

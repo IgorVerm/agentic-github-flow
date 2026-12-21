@@ -34,7 +34,7 @@ class Refusal(Exception):
 
 
 def raised(version, part):
-    m = VERSION.fullmatch(version or '')
+    m = VERSION.fullmatch(version) if isinstance(version, str) else None
     if not m:
         raise Refusal('version %r is not three numbers (major.minor.patch)' % version)
     numbers = [int(n) for n in m.groups()]

@@ -287,7 +287,7 @@ def checkout_problem(folder, top):
     if r.returncode != 1:  # 1: not set
         return ELSEWHERE % top if r.returncode == 0 else 'git cannot read the config of %s' % top
     r = _git(top, 'ls-files', '-s', '-z')
-    if r.returncode:  # a bare repository or a git dir lists nothing, and fails not
+    if r.returncode:  # a bare repository lists nothing and a git dir its checkout's index; neither fails
         return 'git cannot list the files of %s' % top
     for item in r.stdout.split(b'\0'):
         if item.startswith(b'160000 '):  # there or not: no look at the disk that could miss it

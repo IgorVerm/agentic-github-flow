@@ -424,7 +424,7 @@ class RepoTrust(unittest.TestCase):
                 'print(repo_trust.check(%r))\n' % (CORE, gone, self.real))
         r = subprocess.run([sys.executable, '-c', code], cwd=gone, env=self.env,
                            capture_output=True, text=True)
-        if 'rmdir' in r.stderr:
+        if os.path.isdir(gone):
             self.skipTest('this system keeps a folder that is in use')
         self.assertEqual(r.stdout.strip(), 'foreign', r.stderr)
         os.mkdir(gone)

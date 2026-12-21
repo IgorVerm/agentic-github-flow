@@ -122,7 +122,10 @@
       "Read(~/.config/gh/hosts.yml)",
       "Edit(.git/hooks/**)",
       "Edit(~/.gitconfig)",
-      "Edit(~/.config/git/**)"
+      "Edit(~/.config/git/**)",
+      "Edit(~/.agentic-github-flow/**)",
+      "Edit(~/.claude/settings.json)",
+      "Edit(~/.claude/settings.local.json)"
     ]
   },
   "gcloud": {

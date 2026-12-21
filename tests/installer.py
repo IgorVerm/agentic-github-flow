@@ -20,13 +20,15 @@ plan and removed from Claude when Codex leaves it, settings naming the worker's 
 but left unchanged, --guards
 merging and removing the settings, rules and hooks (the git guard and the personal-data hook in
 ~/.codex/hooks.json beside the user's own entries, the latter added by --update to an older
-install), the opt-in sandbox-network guard (only with --guards sandbox, kept by a rerun and
---update, removed by --uninstall), the opt-in Google Cloud guard (--guards gcloud: its ask and
-deny rules and its Codex rules copy, the same way), the Codex rules as regular copies (refreshed by
---update, a link of an earlier version replaced, a changed copy left by --uninstall), --with
-issue-chats installed beside core in both clients and kept on a plain rerun, settings entries
-that name a plugin's version folder reported by an install and --update but left unchanged, an
-unknown plugin refused, and an overlay in both blocks.
+install), an older --guards install getting the edit rules for the clone and the settings from
+--update, which still writes both under them, and losing them by --uninstall (#249), the opt-in
+sandbox-network guard (only with --guards sandbox, kept by a rerun and --update, removed by
+--uninstall), the opt-in Google Cloud guard (--guards gcloud: its ask and deny rules and its Codex
+rules copy, the same way), the Codex rules as regular copies (refreshed by --update, a link of an
+earlier version replaced, a changed copy left by --uninstall), --with issue-chats installed beside
+core in both clients and kept on a plain rerun, settings entries that name a plugin's version
+folder reported by an install and --update but left unchanged, an unknown plugin refused, and an
+overlay in both blocks.
 """
 import hashlib
 import importlib.util
@@ -530,6 +532,54 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         after = json.loads(self.read('.claude', 'settings.json'))
         self.assertEqual(after.get('permissions'), settings['permissions'])
+
+    def test_the_edit_rules_do_not_stop_the_installer_itself(self):
+        """The rules bind Claude's tools; a person's install, --update and --uninstall still
+        write the clone and the settings they name (#249)."""
+        rules = ['Edit(~/.agentic-github-flow/**)', 'Edit(~/.claude/settings.json)',
+                 'Edit(~/.claude/settings.local.json)']
+        settings = {'model': 'example', 'permissions': {'deny': ['Bash(make deploy*)']}}
+        self.write(json.dumps(settings).encode(), '.claude', 'settings.json')
+        policy = os.path.join(self.source, 'plugins', 'guards', 'policy',
+                              'claude-permissions.json')
+        with open(policy, encoding='utf-8') as f:
+            text = f.read()
+
+        def commit(deny_rules=None):  # a policy with these deny rules; the real one without
+            content = json.loads(text)
+            content['permissions']['deny'] = deny_rules
+            with open(policy, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(json.dumps(content, indent=2) + '\n' if deny_rules else text)
+            self.sgit('commit', '-q', '-m', 'policy', '--',
+                      'plugins/guards/policy/claude-permissions.json')
+
+        def deny():
+            return json.loads(self.read('.claude', 'settings.json'))['permissions']['deny']
+        shipped = json.loads(text)['permissions']['deny']
+        later = 'Bash(example-later *)'
+        commit([r for r in shipped if r not in rules])  # an install from before the rules
+        try:
+            code, out = self.install('--guards', clients=['claude'])
+            self.assertEqual(code, 0, out)
+            self.assertEqual([r for r in rules if r in deny()], [])
+            commit(shipped + [later])
+            code, out = self.install('--update', clients=['claude'])
+            self.assertEqual(code, 0, out)
+            self.assertEqual([deny().count(r) for r in rules + [later]], [1, 1, 1, 1], out)
+        finally:
+            commit()
+        code, out = self.install('--update', clients=['claude'])  # with the rules in place
+        self.assertEqual(code, 0, out)
+        self.assertEqual([deny().count(r) for r in rules + [later]], [1, 1, 1, 0], out)
+        self.assertEqual(self.read('.agentic-github-flow', 'plugins', 'guards', 'policy',
+                                   'claude-permissions.json').decode(), text)
+        code, out = self.install('--uninstall', clients=['claude'])
+        self.assertEqual(code, 0, out)
+        after = json.loads(self.read('.claude', 'settings.json'))
+        for key in ('enabledPlugins', 'extraKnownMarketplaces'):  # the client's own bookkeeping
+            if after.get(key) == {}:
+                del after[key]
+        self.assertEqual(after, settings)
 
     def sandbox_entries(self):
         data = json.loads(self.read('.claude', 'settings.json') or b'{}')

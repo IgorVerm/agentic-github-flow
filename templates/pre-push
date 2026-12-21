@@ -37,9 +37,9 @@
 # content and obfuscated addresses pass. A file that is binary in a commit (a NUL byte in its
 # first 8000 bytes) and no UTF-16 text has only its name judged there (#55), so text behind
 # such bytes, such as a .glb's JSON part, passes.
-# Install per repository (worktrees share it): cp pre-push "$(git rev-parse --git-path hooks)/pre-push"
-# and chmod +x it; an existing pre-push hook is chained by hand, never overwritten. On Windows,
-# Git for Windows runs it with its own sh.
+# Install per repository (worktrees share it) with the command in docs/install.md, *Per
+# repository*; an existing pre-push hook is chained by hand, never overwritten. On Windows, Git
+# for Windows runs it with its own sh.
 remote="$1"
 push_url="$2"
 tips=""

@@ -77,6 +77,7 @@ from landing import (PR, GITHUB_URL, SAFE_DEFAULT, UNKNOWN, SettingError, decide
 from merge_pr import section  # noqa: E402
 from merge_pr import OVERLAP, gate_reason  # noqa: E402
 from push_paths import held  # noqa: E402
+import repo_trust  # noqa: E402  (may git run in another repository, #220)
 
 HOOK_MARKS = ("agentic-github-flow pre-push hook", "AGENTIC_GITHUB_FLOW_UNASKED_PUSH")
 SCRIPT = "push_branch.py"
@@ -100,8 +101,11 @@ def gh(command: list, *args: str) -> subprocess.CompletedProcess:
 
 def hook_reason(path: str, top: str) -> str | None:
     """None when git runs the agentic-github-flow pre-push hook in <path>; else the reason."""
-    hooks = git(path, "config", "core.hooksPath").stdout.strip()
-    if hooks:
+    off = repo_trust.hooks_off()  # another repository: its own hook, not the setting that hides it
+    hooks = "" if off else git(path, "config", "core.hooksPath").stdout.strip()
+    if off:
+        hooks = os.path.join(repo_trust.locate(path)[1], "hooks")
+    elif hooks:
         hooks = os.path.join(top, os.path.expanduser(hooks))
     else:
         hooks = git(path, "rev-parse", "--git-path", "hooks").stdout.strip()
@@ -210,6 +214,7 @@ def main(argv: list) -> int:
             print(__doc__, file=sys.stderr)
             return 2
         i += 1
+    repo_trust.apply(path, push=True)
     if not grant.strip() or bool(title) != bool(body_file):
         print("push_branch: usage: push_branch.py --grant HANDOFF.md|<overlay file> "
               "[--title \"<title>\" --body-file <file> [--draft]] [--dry-run]", file=sys.stderr)
@@ -315,7 +320,7 @@ def main(argv: list) -> int:
     if dry:
         print(f"push_branch: would push {branch} and {after}")
         return 0
-    env = dict(os.environ, AGENTIC_GITHUB_FLOW_UNASKED_PUSH="1")
+    env = dict(repo_trust.push_env(), AGENTIC_GITHUB_FLOW_UNASKED_PUSH="1")
     pushed = git(path, "push", "--no-follow-tags", "--recurse-submodules=no", "origin",
                  f"refs/heads/{branch}:refs/heads/{branch}", env=env)
     if pushed.returncode != 0:

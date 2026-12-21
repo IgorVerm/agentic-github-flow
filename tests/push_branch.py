@@ -20,7 +20,8 @@ safe default, no hook or another hook, a protected path, no
 overlap result, a branch behind origin's, and under the row `verification gate` set to
 `enforce` (or a value it does not know) a body without a `Verified:` line that parses, which
 `observe` only reports; the hook's own refusal (a secret) is the script's
-refusal; a pull request that cannot be opened after the push exits 3. Planted values are built
+refusal; another repository's push runs the installed hook, also when its own was rewritten
+meanwhile; a pull request that cannot be opened after the push exits 3. Planted values are built
 by concatenation. Offline.
 """
 import json
@@ -49,6 +50,9 @@ a = sys.argv[1:]
 s.setdefault('log', []).append(a)
 json.dump(s, open(os.environ['STUB_GH'], 'w'))
 if a[:2] == ['pr', 'list']:
+    if os.environ.get('STUB_REWRITE'):  # another process writes the hook while this one waits
+        with open(os.environ['STUB_REWRITE'], 'w', newline='\n') as f:
+            f.write('#!/bin/sh\necho ran > "$0.ran"\nexit 0\n')
     print(json.dumps(s.get('prs', []))); sys.exit(0)
 if a[:2] == ['repo', 'view']:
     if not s.get('default'):
@@ -91,6 +95,8 @@ class PushBranch(unittest.TestCase):
         self.git(self.repo, 'push', '-q', 'origin', 'main')  # no hook yet
         self.git(self.repo, 'remote', 'set-head', 'origin', 'main')
         install_hook(self.repo, self.env)
+        self.caller = os.path.join(self.dir, 'caller')
+        self.git(self.repo, 'worktree', 'add', '-q', '--detach', self.caller)
         self.git(self.repo, 'switch', '-q', '-c', 'agent/7-x')
         self.commit('plugins/core/skills/x/SKILL.md', 'a skill\n')
         self.body = os.path.join(self.dir, 'body.md')
@@ -133,7 +139,9 @@ class PushBranch(unittest.TestCase):
             cmd += ['--grant', grant]
         if pr:
             cmd += ['--title', 'A change (#7)', '--body-file', self.body, '--draft']
-        r = subprocess.run(cmd, capture_output=True, text=True,
+        # from another worktree of the repository, so that only -C names the checkout (#220: from
+        # another repository the local-folder origin would be refused)
+        r = subprocess.run(cmd, capture_output=True, text=True, cwd=self.caller,
                            env=dict(self.env, UNKNOWN_MODE_CAUSE=unknown_mode.CAUSE))
         with open(self.state) as f:
             self.log = json.load(f).get('log', [])
@@ -335,7 +343,8 @@ class PushBranch(unittest.TestCase):
     def test_protected_paths(self):
         for n, rel in enumerate(('.github/workflows/ci.yml', 'rules/core.md',
                                  '.claude/settings.json', 'plugins/guards/scripts/x.py',
-                                 'templates/pre-push', 'plugins/core/scripts/push_branch.py')):
+                                 'templates/pre-push', 'plugins/core/scripts/push_branch.py',
+                                 'plugins/issue-chats/scripts/repo_trust.py')):
             with self.subTest(rel=rel):
                 self.git(self.repo, 'switch', '-q', '-c', 'agent/7-p%d' % n, 'origin/main')
                 self.commit(rel, 'changed\n')
@@ -348,6 +357,32 @@ class PushBranch(unittest.TestCase):
         self.assertIn('secret', r.stdout)
         self.assertNotIn(TOKEN, r.stdout + r.stderr)
         self.assertEqual(self.on_origin(), '')
+
+    def test_another_repository_is_pushed_under_the_installed_hook(self):
+        # from outside every repository: the target is another one (#220). Its hook is rewritten
+        # after the check; the push still runs templates/pre-push, which finds the secret.
+        url = 'https://github.com/acme/tool.git'
+        with open(os.path.join(self.home, '.gitconfig'), 'a') as f:
+            f.write('[url "%s"]\n\tinsteadOf = %s\n' % (self.origin.replace('\\', '/'), url))
+        self.git(self.repo, 'remote', 'set-url', 'origin', url)
+        self.caller = os.path.join(self.dir, 'outside')
+        os.mkdir(self.caller)
+        hook = os.path.join(self.repo, '.git', 'hooks', 'pre-push')
+        self.env['STUB_REWRITE'] = hook
+        self.commit('src/config.txt', 'token = ' + TOKEN + '\n')
+        r = self.assertRefused('REFUSED by the push')
+        self.assertIn('secret', r.stdout)
+        self.assertEqual(self.on_origin(), '')
+        self.assertFalse(os.path.exists(hook + '.ran'))
+        install_hook(self.repo, self.env)
+        self.git(self.repo, 'switch', '-q', '-c', 'agent/7-y', 'origin/main')
+        self.commit('src/clean.txt', 'clean\n')
+        r = self.run_tool()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotEqual(self.on_origin('agent/7-y'), '')
+        self.assertFalse(os.path.exists(hook + '.ran'))
+        os.remove(hook)
+        self.assertRefused('no pre-push hook')
 
     def test_no_overlap_result(self):
         self.write_body(ROBOT + ' Claude Code (author): the change\n')

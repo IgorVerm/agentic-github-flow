@@ -303,7 +303,27 @@ person can reach. So the clone stays outside every folder `sandbox.filesystem.al
 and none of these scripts runs a repository's code, except that the session
 `start_issue_chat.py` starts loads the new worktree's project settings and hooks, as any session
 opened there does. Git, which they run, reads the repository's
-`.git/config` and hooks; the sandbox keeps those unwritable (measured 2026-12-01). A repository
+`.git/config` and hooks. The sandbox keeps those unwritable only in and below the session's
+working folder; a sandboxed call can write another repository's, or make a new one (#220,
+measured 2026-12-06). So a script given a folder of another repository (`-C`, a worktree path)
+first reads its configuration without running git there (`plugins/core/scripts/repo_trust.py`
+owns the rule): it refuses an include, a key it does not know to be harmless, a remote that is
+not https or ssh, or a `.git` in which git finds another repository than
+the script read, naming what it found. Then it runs git there with no fsmonitor and no hooks (so
+`new_worktree.py` does not run that repository's `post-checkout` hook), except the push of
+`push_branch.py`, which runs the installed clone's `templates/pre-push` and needs the
+repository's own `pre-push` hook to be a version of it. This needs git 2.31 or later. A sweep
+checks each worktree it visits the same way and keeps one that fails. In the session's own
+repository git runs as before, but a fetch does not go on into submodules. In every repository,
+the own one too, the scripts refuse a submodule in the index (checked out or not),
+`core.worktree`, and a path that ends in white space or holds a line end:
+**they do not work in a repository with a submodule, nor in a submodule**
+(`DESIGN_DECISIONS.md`, 2026-12-20). There the person does those steps in a terminal. The own
+repository is the one of the call's working folder, unless another repository encloses that folder:
+a clone inside another checkout (a home folder that is a repository counts) is checked as another
+repository, also for a session that works in it. Where
+the session's folder lies in no repository, a `cd` into a repository below it is not caught, so
+start a session in the repository it works on. A repository
 whose `core.hooksPath` names a tracked folder gives that up for every excluded git call,
 `git push *` included. An entry decides only where a call runs, not whether it asks first:
 allow rules are separate (below).

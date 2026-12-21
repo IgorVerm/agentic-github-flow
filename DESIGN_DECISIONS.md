@@ -3,6 +3,22 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Excluded scripts refuse a repository with a submodule, 2026-12-20
+
+**Decision (the maintainer),** on #220, through the overview chat, after four reviews of the check
+below. Each round found a narrower way past it (11, 6, 4 and 2 blocking findings); the last ones
+hid a written submodule behind a `core.worktree` or a folder name that the scripts strip. Asked
+whether to land with those two open or to simplify first, he chose "A: eerst vereenvoudigen". A
+fifth review found a checked-out submodule missed at a path too long for the system; he chose
+"Nog één kleine commit", reviewed on its own, knowing that no review approved the change as a
+whole. The excluded scripts refuse every submodule in the index, checked out or not, and every
+`core.worktree`, in the session's own repository too, and every path that ends in white space or
+holds a line end. They judge none of them. **Cost:** these scripts do not work in a repository with
+a submodule, nor in a submodule. **Rejected:**
+landing with findings open; judging a submodule by its own files; git that never reads
+the target's configuration (git has no such switch; a private git dir would not serve the scripts
+that fetch, push or change worktrees there). **Binds:** as the entry below.
+
 ## A correction from a user's project becomes an issue here, 2026-12-20
 
 **Decision (the maintainer),** on #251 (finding 12). Four files of `check-web-deploy` told the
@@ -37,6 +53,27 @@ and #251, which link here and add no entry of their own. **Detail:** issue #249.
 whole clone, `Edit(~/.agentic-github-flow/**)`, not only of its `plugins/`: `rules/` and
 `overlays/` load in every session, `install.sh` and `tools/` run with the person's rights, and
 `--update` refuses a clone with local changes anyway.
+
+## Excluded scripts check another repository's configuration before running git there, 2026-12-07
+
+**Decision (the maintainer),** on #220, through the overview chat. An excluded script runs git
+outside the sandbox, and git runs commands that a repository's `.git/config` and hooks name. A
+sandboxed call can write those for every repository outside its session's working folder
+(measured 2026-12-06). The first proposal refused any target in another repository. He answered
+"er zijn toch situaties dat we buiten de repo map werken wat dan" and "het gebeurt wel ik laat
+soms alle repos opruimen door 1 chat". The count bore that out: 650 of 8,145 excluded script
+calls in six weeks had a target in another repository. He accepted the revised proposal with
+"ok zoals ik zei cross repo werk is constant" (2026-12-07). Cross-repository work keeps working;
+the target is checked, not refused. The script reads the target's configuration without running
+git there. It refuses an include, an unknown key or a remote that is not https or ssh, naming
+it, until a person has looked. It then runs git with no fsmonitor and no hooks, except a push,
+whose `pre-push` hook must be a version of `templates/pre-push` from the installed clone, which
+the sandbox cannot write. **Rejected:** refusing every other repository; `-c` settings alone
+(the list of dangerous keys is never complete); the sandbox-network guard (opt-in, sees only the
+call's text); a `denyWrite` setting alone (cannot cover the temporary folder without breaking
+the tests); running the local git part inside the sandbox (the network part still runs git in
+the target). **Binds:** `plugins/core/scripts/repo_trust.py` and the excluded scripts that take
+a folder. **Detail:** issue #220.
 
 ## A merge on the user's word deletes the branch on GitHub, with `-R`, 2026-12-06
 

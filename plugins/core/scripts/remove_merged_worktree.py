@@ -155,6 +155,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from landing import SettingError, landing_setting  # noqa: E402  (owner of the setting)
+import repo_trust  # noqa: E402  (may git run in another repository, #220)
 from work_proof import (existing_commits, frozen_unexplained, gh_command, git,  # noqa: E402
                         git_path, merged_pull_request, recorded_ids, ref_format,
                         stranded_commits, worktrees)
@@ -896,6 +897,7 @@ def main(argv=None):
         start = os.path.abspath(args.primary)
     else:
         start = os.path.abspath(args.worktrees[0]) if args.worktrees else os.getcwd()
+    repo_trust.apply(start, *args.worktrees)
     top = git(start, 'rev-parse', '--show-toplevel') if os.path.isdir(start) else None
     if top is None or top.returncode:
         print(f'not a git worktree: {start}', file=sys.stderr)
@@ -906,6 +908,10 @@ def main(argv=None):
                                      != os.path.normcase(primary)):
         print(f'-C {start} is a linked worktree; name the primary checkout ({primary})',
               file=sys.stderr)
+        return 2
+    untrusted = repo_trust.worktree_problem(primary, start)  # reached from a linked worktree
+    if untrusted:
+        print(f'the primary checkout {primary}: {untrusted}', file=sys.stderr)
         return 2
     ref, error = default_ref(primary, fetch=not args.no_fetch)
     listed = git(primary, 'show', f'{ref}:.worktree-disposable') if ref else None
@@ -927,6 +933,8 @@ def main(argv=None):
             reasons = ['the primary checkout is never removed']
         elif error:
             reasons = [error]
+        elif repo_trust.worktree_problem(path, primary):  # a sweep found it: not checked yet
+            reasons = [repo_trust.worktree_problem(path, primary)]
         else:
             reasons, proofs, sha = check(primary, tree, ref, patterns, bool(args.approved))
             if args.sweep and not tree['branch']:

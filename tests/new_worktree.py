@@ -9,11 +9,14 @@ primary checkout, and both must hold the same paths, bytes, modes, symlinks and 
 `git status` clean, and the post-checkout hook must have run the same way in both (one hook
 without a shebang, one failing, whose status the script must exit with while the worktree
 stands). Also the refusals. The fixture carries the traps for clones: a file under 100 KB, an
-executable whose blob a non-executable file also holds, a symlink, a submodule entry, a smudge
+executable whose blob a non-executable file also holds, a symlink, a smudge
 filter and an eol=crlf path whose primary bytes differ from what a checkout writes, and a
-converted file whose bytes equal the primary's. A failed `git worktree add` leaves no branch, also
+converted file whose bytes equal the primary's; and a base whose submodule entry the primary's
+index lacks, which repo_trust.py lets through (it reads the index the script starts from), so
+the clone plan must leave the submodule an empty folder. A failed `git worktree add` leaves no branch, also
 when a git shim moves the base's ref right before the add, where the worktree a successful add
-makes still starts at the commit the script resolved (#204).
+makes still starts at the commit the script resolved (#204). A primary checkout with a submodule
+in its index is refused: tests/repo_trust.py.
 
 Every case runs with clones switched off (AGENTIC_GITHUB_FLOW_CLONES=0) and, on macOS, again
 with the variable unset, where clones are the default: there the files the script cloned must
@@ -151,10 +154,6 @@ class NewWorktree(unittest.TestCase):
         (p / 'link').symlink_to('README.md')
         self.git(p, 'add', '.')
         self.git(p, 'commit', '-q', '-m', 'Fixture')
-        self.git(p, 'update-index', '--add', '--cacheinfo',
-                 '160000,%s,sub' % self.git(p, 'rev-parse', 'HEAD').strip())
-        self.git(p, 'commit', '-q', '-m', 'Fixture submodule entry')
-        (p / 'sub').mkdir()  # an uninitialised submodule is an empty directory
         if MACOS:  # metadata a clone must not take over from the primary's files
             for rel in ('flags/locked.bin', '.gitattributes'):  # .gitattributes: the probe
                 os.chflags(str(p / rel), stat.UF_IMMUTABLE)
@@ -229,6 +228,18 @@ class NewWorktree(unittest.TestCase):
         wt, ref, _ = self.make(base='other')
         self.assert_like_reference(wt, ref)
         self.assertEqual((wt / 'README.md').read_text(), '# changed on other\n')
+
+    def test_a_submodule_only_in_the_base_stays_an_empty_folder(self):
+        # The primary's index has no gitlink, so the script runs; the base's tree has one (#220).
+        self.git(self.primary, 'switch', '-q', '-c', 'with-sub')
+        head = self.git(self.primary, 'rev-parse', 'HEAD').strip()
+        self.git(self.primary, 'update-index', '--add', '--cacheinfo', '160000,%s,sub' % head)
+        self.git(self.primary, 'commit', '-q', '-m', 'Submodule entry')
+        self.git(self.primary, 'switch', '-q', 'main')
+        wt, ref, _ = self.make(base='with-sub')  # exit 0
+        self.assert_like_reference(wt, ref)
+        self.assertIn('160000 %s 0\tsub' % head, self.git(wt, 'ls-files', '-s'))
+        self.assertEqual(os.listdir(str(wt / 'sub')), [])  # nothing cloned or checked out there
 
     def test_paths_differing_only_in_case_end_as_git_leaves_them(self):
         probe = self.root / 'Case-Probe'

@@ -119,7 +119,7 @@ EXCLUDED = (
     "rules/core.md", "AGENTS.md", "*/AGENTS.md", "AGENTS.override.md", "*/AGENTS.override.md",
     "CLAUDE.md", "*/CLAUDE.md",
     "*/merge_pr.py", "*/landing.py", "*/review_verdict.py", "*/push_branch.py", "*/push_paths.py",
-    "*/verified_line.py",
+    "*/verified_line.py", "*/repo_trust.py",
     "plugins/guards/*", "*/settings.json", "*/settings.local.json", ".claude/*", ".codex/*",
     "*.claude-plugin/*", "*.codex-plugin/*", ".agents/*",  # but see MANIFESTS
     "hooks/*", "plugins/*/hooks/*", "hooks.json", "*/hooks.json", "templates/pre-push",
@@ -602,6 +602,9 @@ def main(argv: list) -> int:
               "[--dry-run]", file=sys.stderr)
         return 2
 
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import repo_trust  # beside this file: may git run in another repository (#220)
+    repo_trust.apply(path)
     command = gh_command()
     m = GITHUB_URL.match(git(path, "remote", "get-url", "origin").stdout.strip())
     origin_repo = f"{m.group(1)}/{m.group(2)}" if m else None

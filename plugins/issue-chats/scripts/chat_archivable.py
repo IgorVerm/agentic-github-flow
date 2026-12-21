@@ -35,8 +35,8 @@ mode, on the local landing branch:
             cleanup-merged uses before it removes a worktree
   keep: ... the reason, one line (not a worktree of its own, for example a folder whose .git
             link is missing inside another checkout; changes, untracked or hidden files, a git
-            operation in progress, no remote origin, commits that are not on GitHub); the chat
-            stays
+            operation in progress, no remote origin, commits that are not on GitHub, a primary
+            checkout repo_trust.py refuses, #220); the chat stays
 
 --landed (a side chat, #18: started by another chat with start_session and not detached) asks
 more: the work has landed, not only been pushed. Ok only when clean and HEAD is in origin's
@@ -51,7 +51,8 @@ a fetch or a push can write, and says so. --no-fetch skips the fetch. A HEAD tha
 merge brought into the default branch counts once its own branch was pushed; a probe branch that
 was never pushed keeps its chat. Called by the skills issue-handover and archive-finished-chats
 and by archive_guard.py. It changes nothing but origin's remote-tracking refs. Exit 0 for ok,
-1 for keep, 2 for usage. AGENTIC_GITHUB_FLOW_GH, a JSON list, replaces the `gh` command.
+1 for keep, 2 for usage or a refused folder (#220; the reason on stderr).
+AGENTIC_GITHUB_FLOW_GH, a JSON list, replaces the `gh` command.
 """
 from __future__ import annotations
 
@@ -61,6 +62,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import landing  # noqa: E402  (beside this file: the landing mode and branch)
+import repo_trust  # noqa: E402  (beside this file: may git run in another repository, #220)
 import work_proof  # noqa: E402  (beside this file: the reflog proof, merged pull requests)
 
 OPERATIONS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply",
@@ -140,6 +142,9 @@ def strays(wt: str, merged_head: str | None = None) -> str | None:
     me = next((t for t in trees[1:] if t["path"] == here), None)
     if me is None:
         return f"{wt} is not in `git worktree list`, so its reflogs cannot be read"
+    untrusted = repo_trust.worktree_problem(trees[0]["path"], wt)  # git runs there next (#220)
+    if untrusted:
+        return f"its primary checkout {trees[0]['path']}: {untrusted}"
     return work_proof.stranded_commits(trees[0]["path"], me, branch_goes=True,
                                        merged_head=merged_head)
 
@@ -322,6 +327,7 @@ def main(argv: list[str]) -> int:
         print("usage: chat_archivable.py <worktree path> [--landed] [--no-fetch]",
               file=sys.stderr)
         return 2
+    repo_trust.apply(args[0])
     try:
         code, line = verdict(args[0], fetch="--no-fetch" not in argv, landed="--landed" in argv)
     except (OSError, subprocess.SubprocessError) as e:

@@ -50,6 +50,9 @@ detached worktree, or one whose reflog has expired, is kept and named. Kept work
 in a sweep; it exits 1 when a removal fails, the default branch cannot be established or the
 branches cannot be listed.
 
+Removing one named worktree whose branch is `agent/<issue>-…` or `integrate/<issue>-…` also runs
+the scratch pass for that issue alone, once the worktree is gone, so its probes do not outlive it.
+
 After the worktrees, --sweep deletes each local branch `scratch/<issue>-<what>` (a probe that
 must not be merged) whose issue origin's GitHub reports closed (`gh issue view <n> -R <origin>`)
 and that no worktree has checked out. It prints each one's head SHA: `git branch <name> <sha>`
@@ -176,6 +179,7 @@ ANNOTATION = re.compile(r'^(\S+)\s+#\s*[^#\s][^#]*?\s+\d{4}-\d{2}-\d{2}\s+#\d+\b
 DIR_PATTERN = re.compile(r'^[^*?\[\]]+/$')
 FILE_PATTERN = re.compile(r'^(?:[^*?\[\]/]*/)*(?:[^*?\[\]/]+|\*\.[^*?\[\]/.]+)$')
 SCRATCH = re.compile(r'^scratch/([1-9][0-9]*)-.')  # scratch/<issue>-<what>
+TASK = re.compile(r'^(?:agent|integrate)/([1-9][0-9]*)(?:-|$)')  # a task branch for an issue
 RENAMED = re.compile(r'^Branch: renamed refs/heads/(.+) to refs/heads/')  # git's reflog entry
 # Claude Code desktop-app session branches: a resumed session checks its branch out again
 SESSION_BRANCHES = 'claude/'
@@ -670,7 +674,7 @@ def not_its_own(primary, branch, tip, number):
     return None
 
 
-def sweep_scratch(primary, blocked, dry_run):
+def sweep_scratch(primary, blocked, dry_run, number=None):
     """Delete the scratch branches of closed issues; returns how many deletions failed.
 
     Runs after the worktrees: a scratch branch may be what still holds a removed worktree's
@@ -678,7 +682,8 @@ def sweep_scratch(primary, blocked, dry_run):
     the tip is read again right before it and must still be the one checked. -D still refuses
     a branch a worktree has checked out, is rebasing or bisecting (HEAD detached, so
     `worktrees` does not show it), and clears the branch's configuration. `blocked` is why
-    nothing may go in this sweep, or None.
+    nothing may go in this sweep, or None. With `number`, only that issue's scratch branches
+    are considered: the named removal of its task worktree runs this pass for that issue alone.
     """
     listed = git(primary, 'for-each-ref', '--format=%(objectname) %(refname)',
                  'refs/heads/scratch/')
@@ -693,6 +698,8 @@ def sweep_scratch(primary, blocked, dry_run):
         sha, ref = line.split(' ', 1)
         branch = ref[len('refs/heads/'):]
         found = SCRATCH.match(branch)
+        if number is not None and (not found or int(found.group(1)) != number):
+            continue
         if blocked:
             reason = blocked
         elif not found:
@@ -940,11 +947,14 @@ def main(argv=None):
             print(f'KEPT {path}: ' + '; '.join(reasons))
             continue
         branch = None if args.approved else tree['branch']
+        task = None if args.sweep or not branch else TASK.match(branch)
         for line in proofs:
             print(f'  {line}' if line.startswith(('branch: ', 'frozen: '))
                   else f'  ignored {line}')
         if args.dry_run:
             print(f'WOULD REMOVE {path}' + (f' and branch {branch}' if branch else ''))
+            if task:
+                failed += sweep_scratch(primary, None, True, int(task.group(1)))
             continue
         problem = drop_frozen_leftovers(path)
         if problem:
@@ -974,6 +984,8 @@ def main(argv=None):
             failed += bool(result.returncode)
         removed += 1
         print(f'REMOVED {path}{note}')
+        if task:
+            failed += sweep_scratch(primary, None, False, int(task.group(1)))
     verb = 'would be removed' if args.dry_run else 'removed'
     print(f'default branch: {ref or "unknown"}; worktrees {verb}: '
           f'{len(targets) - kept if args.dry_run else removed}; kept: {kept}'
@@ -984,7 +996,7 @@ def main(argv=None):
         fresh = '--no-fetch: the pass needs a fresh default branch' if args.no_fetch else None
         failed += sweep_merged(primary, ref, blocked or fresh, args.dry_run)
         return 1 if failed or error else 0
-    return 1 if kept else 0
+    return 1 if kept or failed else 0
 
 
 if __name__ == '__main__':

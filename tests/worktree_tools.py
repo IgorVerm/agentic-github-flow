@@ -507,6 +507,48 @@ class SweepBranchesTests(Repos):
         self.assertIn('scratch branches would be deleted: 1; kept: 1', out)
         self.assertEqual(self.tip('scratch/112-probe'), closed)
 
+    def test_a_named_removal_sweeps_only_that_issues_scratch_branches(self):
+        self.issues(issue140='CLOSED', issue141='CLOSED')
+        wt = self.new_task('140-task')
+        self.github_merge('agent/140-task')
+        mine = self.scratch('scratch/140-probe')
+        self.scratch('scratch/141-probe')  # another issue's probe: not this pass's
+        code, out = self.run_tool(REMOVE, '--dry-run', wt)
+        self.assertEqual(code, 0, out)
+        self.assertIn('WOULD DELETE scratch/140-probe at %s (issue #140 closed)' % mine, out)
+        self.assertNotIn('scratch/141-probe', out)
+        self.assertTrue(self.has_branch('scratch/140-probe'))
+        code, out = self.run_tool(REMOVE, wt)
+        self.assertEqual(code, 0, out)
+        self.assertIn('DELETED scratch/140-probe at %s (issue #140 closed); '
+                      'back: git branch scratch/140-probe %s' % (mine, mine), out)
+        self.assertFalse(self.has_branch('scratch/140-probe'))
+        self.assertTrue(self.has_branch('scratch/141-probe'))
+
+    def test_a_named_removal_keeps_a_scratch_branch_it_cannot_prove(self):
+        self.issues(issue142='OPEN', issue143='CLOSED')
+        open_wt = self.new_task('142-task')
+        self.github_merge('agent/142-task')
+        open_tip = self.scratch('scratch/142-probe')
+        code, out = self.run_tool(REMOVE, open_wt)
+        self.assertEqual(code, 0, out)
+        self.assertIn('KEPT scratch/142-probe at %s: issue #142 is open' % open_tip, out)
+        self.assertTrue(self.has_branch('scratch/142-probe'))
+
+        wt = self.new_task('143-task')
+        self.github_merge('agent/143-task')
+        renamed = self.renamed('agent/other', 'scratch/143-renamed')
+        held = self.scratch('scratch/143-held')
+        held_wt = os.path.join(self.dir, 'held')
+        self.git(self.repo, 'worktree', 'add', '-q', held_wt, 'scratch/143-held')
+        code, out = self.run_tool(REMOVE, wt)
+        self.assertEqual(code, 0, out)
+        self.assertIn('KEPT scratch/143-renamed at %s: renamed from agent/other, a name without '
+                      '#143' % renamed, out)
+        self.assertIn('KEPT scratch/143-held at %s: checked out in %s' % (held, held_wt), out)
+        self.assertTrue(self.has_branch('scratch/143-renamed'))
+        self.assertTrue(self.has_branch('scratch/143-held'))
+
     def test_a_scratch_branch_outlives_the_worktree_whose_commit_it_holds(self):
         """The no-strays check asks for a branch; the sweep must not take it before the
         worktree has gone."""

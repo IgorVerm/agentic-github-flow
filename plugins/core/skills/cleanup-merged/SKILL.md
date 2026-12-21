@@ -22,7 +22,9 @@ the scripts read it themselves.
 2. **Remove the worktree and the local branch:**
    `python3 <plugin>/scripts/remove_merged_worktree.py [-C <primary checkout>] <worktree>`, or `--sweep` for every
    linked worktree of the repository, `--dry-run` to only report. It fetches, runs the checks
-   below and then removes; what fails a check is kept and named. After the worktrees, a sweep
+   below and then removes; what fails a check is kept and named. A named removal of a branch
+   that carries an issue number (`agent/<n>-…`, `integrate/<n>-…`) also runs the scratch pass
+   for that issue alone. After the worktrees, a sweep
    also deletes local branches that nothing holds any more (below), printing for each
    `DELETED <branch> at <sha>`, the `git branch <branch> <sha>` that restores it, and, when
    origin still has the branch, `remote copy: origin/<branch> (pull request #<n>)` or
@@ -93,7 +95,8 @@ A sweep's branch passes run only when `<landing>` could be established and no re
 failed in that sweep (`--no-fetch` skips the merged pass); `--dry-run` reports them too:
 
 - **scratch branches**: a local `scratch/<issue>-<what>` goes when GitHub reports its issue
-  closed (`gh issue view <n> -R <origin>`) and no worktree has it checked out. It stays and is
+  closed (`gh issue view <n> -R <origin>`) and no worktree has it checked out. The named removal
+  of the issue's task worktree runs this pass for that issue alone. It stays and is
   named when it has no issue number, the issue is open or cannot be read (without `gh` every
   scratch branch stays), or its reflog cannot show it was made for that issue: renamed from a
   name without the number (a renamed task branch would take its commits along), or a reflog

@@ -32,11 +32,12 @@ OBJECT_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
 def git(repo: str, args: list, stdin: str = "") -> str:
-    r = subprocess.run(["git", "-C", repo, *args], input=stdin, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
+    # Bytes on stdin: a text pipe turns every \n into \r\n on Windows.
+    r = subprocess.run(["git", "-C", repo, *args], input=stdin.encode("utf-8"),
+                       capture_output=True)
     if r.returncode != 0:
-        raise RuntimeError("git: " + r.stderr.strip()[:200])
-    return r.stdout
+        raise RuntimeError("git: " + r.stderr.decode("utf-8", "replace").strip()[:200])
+    return r.stdout.decode("utf-8", "replace")
 
 
 def held(repo: str, ids: list) -> list:

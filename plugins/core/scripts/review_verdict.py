@@ -109,10 +109,14 @@ def git(path: str, *args: str) -> subprocess.CompletedProcess:
 
 def gh(command: list, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(command + list(args), input=stdin,
-                              stdin=None if stdin is not None else subprocess.DEVNULL,
-                              capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=120)
+        # Bytes on stdin: a text pipe turns every \n into \r\n on Windows.
+        r = subprocess.run(command + list(args),
+                           input=None if stdin is None else stdin.encode("utf-8"),
+                           stdin=None if stdin is not None else subprocess.DEVNULL,
+                           capture_output=True, timeout=120)
+        return subprocess.CompletedProcess(command, r.returncode,
+                                           r.stdout.decode("utf-8", "replace"),
+                                           r.stderr.decode("utf-8", "replace"))
     except (OSError, subprocess.TimeoutExpired) as e:
         return subprocess.CompletedProcess(command, 124, "", f"gh did not finish: {e}")
 

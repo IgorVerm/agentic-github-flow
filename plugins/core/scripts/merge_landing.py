@@ -134,9 +134,10 @@ def identical(tree, result, paths):
     plain = [p for p in paths if wanted.get(p, ('',))[0] not in ('', '120000') and '\n' not in p
              and os.path.isfile(full(p)) and not os.path.islink(full(p))]
     hashed = subprocess.run(['git', '-C', tree, 'hash-object', '--stdin-paths'],
-                            input=''.join(p + '\n' for p in plain), capture_output=True,
-                            text=True) if plain else None
-    ids = dict(zip(plain, hashed.stdout.split())) if hashed and not hashed.returncode else {}
+                            input=''.join(p + '\n' for p in plain).encode('utf-8'),
+                            capture_output=True) if plain else None
+    output = hashed.stdout.decode('utf-8', 'replace') if hashed else ''
+    ids = dict(zip(plain, output.split())) if hashed and not hashed.returncode else {}
     same = {}
     for path in paths:
         mode, blob = wanted.get(path, ('', ''))

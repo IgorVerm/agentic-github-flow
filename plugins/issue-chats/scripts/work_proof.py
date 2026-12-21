@@ -111,10 +111,12 @@ def recorded_ids(log, ids, amended):
 def existing_commits(primary, ids):
     """([those of `ids` that are commits here], whether git could tell): an id already gone has
     nothing to lose."""
-    known = subprocess.run(['git', '-C', primary, 'cat-file', '--batch-check'], text=True,
-                           input=''.join(f'{i}\n' for i in sorted(ids) if i.strip('0')),
+    # Bytes on stdin: a text pipe turns every \n into \r\n on Windows.
+    known = subprocess.run(['git', '-C', primary, 'cat-file', '--batch-check'],
+                           input=''.join(f'{i}\n' for i in sorted(ids) if i.strip('0')).encode('utf-8'),
                            capture_output=True)
-    return ([line.split()[0] for line in known.stdout.splitlines()
+    output = known.stdout.decode('utf-8', 'replace')
+    return ([line.split()[0] for line in output.splitlines()
              if line.split()[1:2] == ['commit']], not known.returncode)
 
 

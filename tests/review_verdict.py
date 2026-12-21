@@ -53,7 +53,7 @@ s = json.load(open(os.environ['STUB_GH']))
 a = sys.argv[1:]
 entry = list(a)
 if a[:2] == ['pr', 'comment']:
-    entry.append(sys.stdin.read())
+    entry.append(sys.stdin.buffer.read().decode('utf-8', 'replace'))
 s.setdefault('log', []).append(entry)
 json.dump(s, open(os.environ['STUB_GH'], 'w'))
 if a[:2] == ['pr', 'view']:

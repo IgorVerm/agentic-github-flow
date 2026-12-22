@@ -137,18 +137,19 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
       than the chat whose claim is handed over), the title is not of the form, another running
       chat carries the title, or the issue is closed or already assigned (with `--handover`:
       unless its newest claim names this chat, or an idle chat in that worktree). Exit 0 prints
-      `ok local_<sessionId>`: the new chat is open in the app, its ready reply on `<model>` and
-      `<effort>`, the effort after that not proven yet. Exit 1 (`fail:`): nothing runs and
-      nothing was opened, also when the new chat gave no real ready reply or answered on another
-      model or effort (the tool stops it). Exit 2 (`unsure:`): it may be open or running.
+      `ok local_<sessionId>`: the new chat is open in the app, its ready reply on `<model>`,
+      its effort not proven yet. Exit 1 (`fail:`): nothing runs and nothing was opened, also
+      when the new chat gave no real ready reply or answered on another model (the tool stops
+      it). Exit 2 (`unsure:`): it may be open or running.
    4. **Claim the issue:** `gh issue edit <n> --add-assignee @me`, then a signed comment whose
       text after the signature opens with
       `claimed for chat "<title>" (local_<sessionId>), branch <branch>, worktree <path>`, and
       the overlap lines of step 3.
    5. **Set the effort, then hand over the brief:** `set_session_effort` with `session_id`
       `local_<sessionId>`, `effort` `<effort>` and `session` the `label` `get_session` gives
-      (the app opened it on its model's default); then `send_message` with that `session_id` and
-      `message` the start brief. Only a result that says "delivered" counts.
+      (the app opened it on its model's default); refused: go on, no fallback.
+      Then `send_message` with that `session_id` and `message` the start brief. Only a result
+      that says "delivered" counts.
    6. **Prove the effort:**
       `python3 <plugin>/scripts/start_issue_chat.py --check-effort local_<sessionId> --effort <effort>`.
       Not `ok`: method.md, *When the effort is not proven*; no fallback, the hand-over goes on.

@@ -36,8 +36,8 @@ in the worktree, which the archive leaves in place. Then it runs
 `claude --bg --name <title> --model <model> --effort <level> <ready prompt>` in <worktree>,
 waits up to 120 s until `claude agents --json --cwd <worktree>` lists that one session idle and
 its transcript (`<CLAUDE_CONFIG_DIR or ~/.claude>/projects/*/<sessionId>.jsonl`) holds a real
-reply to the ready prompt, checks that reply's model against --model and its effort against
---effort, runs `claude stop <short id>`, and opens it with `claude --desktop --resume <sessionId>` under
+reply to the ready prompt, checks that reply's model against --model, runs
+`claude stop <short id>`, and opens it with `claude --desktop --resume <sessionId>` under
 `script` (the desktop switch refuses without a terminal; `script -q /dev/null` on macOS, the
 measured form; `script -q -c` on Linux, not measured). Before `claude --bg` it records the
 issue's labels, read in the same `gh issue view`, for the worktree and the issue
@@ -71,10 +71,11 @@ no effort in the record.
 
 Last line and exit code, for the caller:
   0  `ok local_<sessionId>`: open in the app; hand it the brief with `send_message` to that id.
-     With an effort asked, `; effort <level> not proven: ...` follows the id (why: above).
+     With an effort asked, `; effort <level> not proven: ...` follows the id (why: above), with
+     the level of the ready reply when that differs; it stops nothing, since the app replaces it.
   1  `fail: ...`: nothing runs and nothing was opened in the app (a background session that
      started was stopped, also one that never answered the ready prompt or answered on another
-     model than --model or another effort than --effort; its conversation stays on disk). Never `claude rm`, which deletes a
+     model than --model; its conversation stays on disk). Never `claude rm`, which deletes a
      session's worktree.
   2  `unsure: ...`: it may be open in the app or still running, with `local_<sessionId>` or the
      short id when known; the caller checks `list_sessions` and `claude agents --json --cwd
@@ -403,7 +404,8 @@ def check_effort(session: str, effort: str) -> tuple[int, str]:
     other = sorted({e for e in after if e and e != effort})
     if other:
         return 1, (f"fail: local_{sid} was asked for effort {effort}, but answered on "
-                   f"{', '.join(other)} after its brief (first answer: {after[0]})")
+                   f"{', '.join(other)} after its brief (first answer: {after[0]}, "
+                   f"newest: {after[-1]})")
     if None in after:
         return 2, f"unsure: the transcript of local_{sid} names no effort for its answers"
     return 0, f"ok effort {effort} on {len(after)} answer record(s) after the brief, local_{sid}"
@@ -441,8 +443,6 @@ def after_start(wt: str, title: str, short: str, model: str, effort: str | None,
                            "on the app's default model")
     if not same_model(model, got):
         return stop_and(1, f"the session answered on {got}, not on --model {model}")
-    if effort and ran and ran != effort:
-        return stop_and(1, f"the session answered on effort {ran}, not on --effort {effort}")
     s = run(["claude", "stop", short])
     if s.returncode != 0:
         return 2, f"unsure: claude stop {short}: {s.stderr.strip()}; local_{sid}"
@@ -457,8 +457,9 @@ def after_start(wt: str, title: str, short: str, model: str, effort: str | None,
         return 2, (f"unsure: the open in the app answered "
                    f"{(d.stdout + d.stderr).strip()[:200]!r}; local_{sid}")
     if effort:
-        return 0, (f"ok local_{sid}; effort {effort} not proven: the app opens a chat on its "
-                   f"model's default, so set it with set_session_effort before the brief and "
+        differs = f"the ready reply ran on {ran}, and " if ran and ran != effort else ""
+        return 0, (f"ok local_{sid}; effort {effort} not proven: {differs}the app opens a chat "
+                   f"on its model's default, so set it with set_session_effort before the brief and "
                    f"prove it after with --check-effort local_{sid} --effort {effort}")
     return 0, f"ok local_{sid}"
 

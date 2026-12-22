@@ -261,7 +261,8 @@ this chat's own worktree (no new one: the successor works on the branch in fligh
 build output). The tool refuses unless the issue's newest claim comment names this chat's
 `local_<sessionId>` or worktree, and lets this chat stay in the worktree. A new claim comment
 names the new chat and that worktree. Exit 0 also notes the hand-over (`handover_note.py`);
-once the brief came back "delivered", this chat archives itself (`get_session "self"`, then
+once the brief came back "delivered" and the effort was checked (`issue-handover` step 5.6),
+this chat archives itself (`get_session "self"`, then
 `archive_session "self"`, reason `handed #<issue> over in place to local_<id>`), so nothing can
 wake it to work beside its successor: an archived chat takes no message. The archive leaves the
 worktree in place, since the app did not make it (no `worktreePath`; measured, #80), and the
@@ -321,7 +322,9 @@ What works, from Bash in a turn a notification began, with no click and no promp
 **When the effort is not proven.** `start_issue_chat.py --check-effort` reads the field `effort`
 of the answers after the brief in the new chat's transcript; its header has the exit codes.
 `fail:` names the level they ran on: call `set_session_effort` once more, which counts from the
-chat's next turn, and tell the user. `unsure:` mostly means no answer yet: run it once more. A
+chat's next turn, and tell the user; a later check still says `fail:`, since it compares every
+answer after the brief, but its `newest:` shows whether the correction took.
+`unsure:` mostly means no answer yet: run it once more. A
 refused `set_session_effort` is the user's or the classifier's decision: no other way round, and
 the brief still goes out. In each case the chat has, or gets, its brief and works on, so the
 hand-over goes on, and the report names the level asked and the level read.

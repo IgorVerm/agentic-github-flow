@@ -17,11 +17,13 @@ the chat whose claim it hands over in the worktree in flight or keeps another (#
 unreadable, a title without its GitHub issue or the repository prefix, a refused value reaching
 `claude --bg`, a session left running after a failure, or a chat opened in the app before its
 background run stopped, or a chat opened although it never answered the ready prompt or answered
-on another model than --model or on another effort than --effort; an `ok` that hides that the
-effort is not proven once the app opened the chat, or a --check-effort that passes a chat whose
+on another model than --model; an `ok` that hides that the ready reply ran on another effort
+than --effort, or that the effort is not proven once the app opened the chat, or a
+--check-effort that passes a chat whose
 answers after the brief ran on another level (#264); or the issue's labels not recorded for the context limit (#82),
 on a start and on a hand-over. On Windows, where the tool knows no form of `script`, it checks only
-that the tool refuses before starting anything. Offline.
+that the tool refuses before starting anything, and the --check-effort cases, which run
+everywhere. Offline.
 """
 import json
 import os
@@ -447,12 +449,12 @@ else:
     case('a reply on another model of the alias\'s family name refused', 1,
          args=[wt, '#12 · next', '--model', 'opus'], stub={'reply_model': 'claude-sonnet-5-5'},
          check=not_opened)
-    case('a ready reply on another effort: stopped, not opened, the level named', 1,
+    case('a ready reply on another effort: both levels named, no plain ok', 0,
          args=[wt, '#12 · next', '--model', 'claude-opus-5-5', '--effort', 'max'],
          stub={'reply_effort': 'medium'},
-         check=lambda log, out: not_opened(log, out) or (
-             None if 'effort medium' in out and '--effort max' in out
-             else 'levels missing in %r' % out))
+         check=lambda log, out: None if out.startswith(
+             'ok local_%s; effort max not proven: the ready reply ran on medium' % SID)
+         else 'line %r' % out)
     case('a ready reply whose record names no effort: opened, not proven', 0,
          stub={'reply_effort': None}, check=order_ok)
     case('no effort asked: a plain ok', 0, env_extra={'CLAUDE_EFFORT': ''},
@@ -520,8 +522,8 @@ check_effort('the asked effort after the brief', 0, 'ok effort max on 2', BRIEF,
              RESULT, answer('max'))
 check_effort('another effort after the brief: said, no ok', 1, 'fail: local_%s' % SID, BRIEF,
              answer('medium'), RESULT, answer('medium'))
-check_effort('only the first answer after the brief on another effort', 1, 'first answer: medium',
-             BRIEF, answer('medium'), PROMPT, answer('max'))
+check_effort('only the first answer after the brief on another effort', 1,
+             'first answer: medium, newest: max', BRIEF, answer('medium'), PROMPT, answer('max'))
 check_effort('only the ready reply so far: unsure, never ok', 2, 'unsure:', answer('max'))
 check_effort('a subagent\'s answer is not the chat\'s', 2, 'unsure:', BRIEF,
              answer('max', isSidechain=True))
@@ -543,4 +545,5 @@ if SKIPPED:
     print('SKIP: `script` cannot open a terminal here, so %d case(s) that open the chat did not '
           'run; %d refusal case(s) ok' % (SKIPPED, CASES))
     sys.exit(77)
-print('OK: start_issue_chat, %d cases%s' % (CASES, ' (Windows: the refusal only)' if WINDOWS else ''))
+print('OK: start_issue_chat, %d cases%s' % (
+    CASES, ' (Windows: the refusal and --check-effort only)' if WINDOWS else ''))

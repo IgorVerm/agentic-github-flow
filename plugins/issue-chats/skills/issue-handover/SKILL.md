@@ -146,9 +146,9 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
       `claimed for chat "<title>" (local_<sessionId>), branch <branch>, worktree <path>`, and
       the overlap lines of step 3.
    5. **Set the effort, then hand over the brief:** `set_session_effort` with `session_id`
-      `local_<sessionId>` and `effort` `<effort>` (the app opened the chat on its model's
-      default), then `send_message` with that `session_id` and `message` the start brief. Only a
-      result that says "delivered" counts.
+      `local_<sessionId>`, `effort` `<effort>` and `session` the `label` `get_session` gives
+      (the app opened it on its model's default); then `send_message` with that `session_id` and
+      `message` the start brief. Only a result that says "delivered" counts.
    6. **Prove the effort:**
       `python3 <plugin>/scripts/start_issue_chat.py --check-effort local_<sessionId> --effort <effort>`.
       Not `ok`: method.md, *When the effort is not proven*; no fallback, the hand-over goes on.

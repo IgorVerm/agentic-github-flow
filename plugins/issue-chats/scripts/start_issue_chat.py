@@ -3,6 +3,7 @@
 
 Usage: python3 start_issue_chat.py <worktree> <chat title> --model <model> [--effort <level>]
                                    [--prefix <repository prefix>] [--handover]
+       python3 start_issue_chat.py --check-effort local_<sessionId> --effort <level>
 
 The route of skill issue-handover, *Start the next chat* (why and what was measured: the
 method's *The next chat starts in the background*), as one tool so that a single narrow allow
@@ -35,8 +36,8 @@ in the worktree, which the archive leaves in place. Then it runs
 `claude --bg --name <title> --model <model> --effort <level> <ready prompt>` in <worktree>,
 waits up to 120 s until `claude agents --json --cwd <worktree>` lists that one session idle and
 its transcript (`<CLAUDE_CONFIG_DIR or ~/.claude>/projects/*/<sessionId>.jsonl`) holds a real
-reply to the ready prompt, checks that reply's model against --model, runs
-`claude stop <short id>`, and opens it with `claude --desktop --resume <sessionId>` under
+reply to the ready prompt, checks that reply's model against --model and its effort against
+--effort, runs `claude stop <short id>`, and opens it with `claude --desktop --resume <sessionId>` under
 `script` (the desktop switch refuses without a terminal; `script -q /dev/null` on macOS, the
 measured form; `script -q -c` on Linux, not measured). Before `claude --bg` it records the
 issue's labels, read in the same `gh issue view`, for the worktree and the issue
@@ -44,7 +45,7 @@ issue's labels, read in the same `gh issue view`, for the worktree and the issue
 them (a label with its own limit in the settings, #82) without a network call, and a hand-over
 records them anew. It claims nothing: the caller assigns the issue right after exit 0.
 --effort left out: this chat's own effort (`CLAUDE_EFFORT`), else the user's default. AGENTIC_GITHUB_FLOW_GH, a JSON list, replaces the `gh` command, and
-AGENTIC_GITHUB_FLOW_START_WAIT_S the 120 s (tests).
+AGENTIC_GITHUB_FLOW_START_WAIT_S the 120 s, and the 45 s of --check-effort (tests).
 
 Why the reply and its model are checked: `idle` can be listed before the session has answered.
 Stopped then, the ready prompt stays unanswered; a `<synthetic>` record ("No response
@@ -57,11 +58,23 @@ a model id of its family, a context suffix such as `[1m]` is ignored, and an id 
 dated form (`<id>-YYYYMMDD`); any other --model must equal the reply's model, so another alias
 (`default`, `opusplan`) always ends in exit 1: pass a model id.
 
+Why the effort is not proven at `ok` (#264, measured 2026-12-22, CLI 2.1.322, desktop app
+2.1.354): the app does not take over the effort `claude --bg` ran on. The opened chat runs on its
+model's default (`high` on claude-opus-5-5, `medium` on claude-opus-5-6 and claude-fable-5-2),
+whatever the ready reply ran on, and `claude --desktop` refuses `--effort`. So the caller sets it
+in the app (`set_session_effort`) before the brief, and `--check-effort` proves it after the
+brief: it starts and changes nothing, waits up to 45 s for the first real answer after the ready
+reply in the chat's transcript (the field `effort` of its `assistant` records) and compares every
+such answer with --effort. Its last line and exit code: 0 `ok effort <level> ...`; 1 `fail: ...`,
+an answer ran on another level, which it names; 2 `unsure: ...`, no transcript, no answer yet or
+no effort in the record.
+
 Last line and exit code, for the caller:
   0  `ok local_<sessionId>`: open in the app; hand it the brief with `send_message` to that id.
+     With an effort asked, `; effort <level> not proven: ...` follows the id (why: above).
   1  `fail: ...`: nothing runs and nothing was opened in the app (a background session that
      started was stopped, also one that never answered the ready prompt or answered on another
-     model than --model; its conversation stays on disk). Never `claude rm`, which deletes a
+     model than --model or another effort than --effort; its conversation stays on disk). Never `claude rm`, which deletes a
      session's worktree.
   2  `unsure: ...`: it may be open in the app or still running, with `local_<sessionId>` or the
      short id when known; the caller checks `list_sessions` and `claude agents --json --cwd
@@ -88,6 +101,7 @@ import repo_trust  # noqa: E402  (may git run in another repository, #220)
 READY = "Reply with exactly one line: ready. Use no tools."
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 WAIT_IDLE_S = 120
+WAIT_ANSWER_S = 45  # --check-effort: the first answer after the brief
 ALIASES = ("opus", "sonnet", "haiku", "fable")
 TITLE = r"(?:Requirements · )?#([1-9][0-9]*) · \S.*|Requirements · new · \S.*"
 # A claim comment: the signature, then the opening the skill issue-handover gives it (the same
@@ -296,7 +310,7 @@ def start(wt: str, title: str, model: str, effort: str | None,
         return 1, f"fail: claude --bg: {(p.stderr or p.stdout).strip()[:300]}"
     short = m.group(1)
     try:
-        return after_start(wt, title, short, model, keep)
+        return after_start(wt, title, short, model, effort, keep)
     except (Fail, subprocess.TimeoutExpired) as e:
         try:
             s = run(["claude", "stop", short])
@@ -306,11 +320,11 @@ def start(wt: str, title: str, model: str, effort: str | None,
         return 2, f"unsure: {e}; background session {short} {state}; check list_sessions"
 
 
-def wait_s() -> int:
+def wait_s(default: int = WAIT_IDLE_S) -> int:
     try:
         return max(1, min(600, int(os.environ.get("AGENTIC_GITHUB_FLOW_START_WAIT_S", ""))))
     except ValueError:
-        return WAIT_IDLE_S
+        return default
 
 
 def transcript(sid: str, wt: str) -> str | None:
@@ -325,11 +339,15 @@ def transcript(sid: str, wt: str) -> str | None:
     return hits[0] if hits else None
 
 
-def reply_model(path: str | None) -> str | None:
-    """The model of the first real assistant record: not the `<synthetic>` placeholder and not
-    an API error."""
+def replies(path: str | None) -> list[tuple[str, str | None, bool]]:
+    """The chat's own real assistant records, in order: model, effort (None when the record has
+    none) and whether a prompt came between the first of them (the ready reply) and it. Not the
+    `<synthetic>` placeholder, an API error or a subagent's record. A tool result is no prompt; a
+    brief from another chat is one, though its record says `isMeta`."""
+    found: list[tuple[str, str | None, bool]] = []
+    briefed = False
     if not path:
-        return None
+        return found
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -337,16 +355,23 @@ def reply_model(path: str | None) -> str | None:
                     r = json.loads(line)
                 except ValueError:
                     continue
-                if not isinstance(r, dict) or r.get("type") != "assistant" or \
-                        r.get("isApiErrorMessage"):
+                if not isinstance(r, dict) or r.get("isSidechain"):
                     continue
-                m = (r.get("message") or {}).get("model") if isinstance(r.get("message"), dict) \
-                    else None
+                message = r.get("message") if isinstance(r.get("message"), dict) else {}
+                if r.get("type") == "user" and found:
+                    content = message.get("content")
+                    if not (isinstance(content, list) and any(
+                            isinstance(c, dict) and c.get("type") == "tool_result"
+                            for c in content)):
+                        briefed = True
+                if r.get("type") != "assistant" or r.get("isApiErrorMessage"):
+                    continue
+                m, e = message.get("model"), r.get("effort")
                 if isinstance(m, str) and m and m != "<synthetic>":
-                    return m
+                    found.append((m, e if isinstance(e, str) and e else None, briefed))
     except OSError:
-        return None
-    return None
+        return []
+    return found
 
 
 def same_model(requested: str, got: str) -> bool:
@@ -357,7 +382,34 @@ def same_model(requested: str, got: str) -> bool:
     return want == got or re.fullmatch(re.escape(want) + r"-[0-9]{8}", got) is not None
 
 
-def after_start(wt: str, title: str, short: str, model: str,
+def check_effort(session: str, effort: str) -> tuple[int, str]:
+    """--check-effort: the effort of every answer after the ready reply, read from the
+    transcript; waits for the first one."""
+    sid = session[len("local_"):] if session.startswith("local_") else session
+    if not re.fullmatch(r"[0-9a-f-]{36}", sid):
+        raise Fail(f"not a session id: {session[:60]!r}")
+    limit = wait_s(WAIT_ANSWER_S)
+    deadline = time.monotonic() + limit
+    while True:
+        path = transcript(sid, "")
+        after = [e for _, e, briefed in replies(path) if briefed]
+        if after or time.monotonic() >= deadline:
+            break
+        time.sleep(2)
+    if not path:
+        return 2, f"unsure: no transcript of local_{sid} found"
+    if not after:
+        return 2, f"unsure: local_{sid} gave no answer after its ready reply within {limit} s"
+    other = sorted({e for e in after if e and e != effort})
+    if other:
+        return 1, (f"fail: local_{sid} was asked for effort {effort}, but answered on "
+                   f"{', '.join(other)} after its brief (first answer: {after[0]})")
+    if None in after:
+        return 2, f"unsure: the transcript of local_{sid} names no effort for its answers"
+    return 0, f"ok effort {effort} on {len(after)} answer record(s) after the brief, local_{sid}"
+
+
+def after_start(wt: str, title: str, short: str, model: str, effort: str | None,
                 keep: set[str] = frozenset()) -> tuple[int, str]:
     def stop_and(code: int, msg: str) -> tuple[int, str]:
         s = run(["claude", "stop", short])
@@ -365,7 +417,7 @@ def after_start(wt: str, title: str, short: str, model: str,
             return 2, f"unsure: {msg}; claude stop {short} failed too"
         return code, f"fail: {msg}; background session {short} stopped, not opened in the app"
 
-    sid = got = None
+    sid = got = ran = None
     limit = wait_s()
     deadline = time.monotonic() + limit
     while time.monotonic() < deadline:
@@ -376,8 +428,9 @@ def after_start(wt: str, title: str, short: str, model: str,
             sid = str(rows[0].get("sessionId") or "")
             if not re.fullmatch(r"[0-9a-f-]{36}", sid):
                 return stop_and(1, f"the session id {sid[:40]!r} is not plain")
-            got = reply_model(transcript(sid, wt))
-            if got:
+            answers = replies(transcript(sid, wt))
+            if answers:
+                got, ran, _ = answers[0]
                 break
         time.sleep(2)
     if not sid:
@@ -388,6 +441,8 @@ def after_start(wt: str, title: str, short: str, model: str,
                            "on the app's default model")
     if not same_model(model, got):
         return stop_and(1, f"the session answered on {got}, not on --model {model}")
+    if effort and ran and ran != effort:
+        return stop_and(1, f"the session answered on effort {ran}, not on --effort {effort}")
     s = run(["claude", "stop", short])
     if s.returncode != 0:
         return 2, f"unsure: claude stop {short}: {s.stderr.strip()}; local_{sid}"
@@ -401,24 +456,42 @@ def after_start(wt: str, title: str, short: str, model: str,
     if d.returncode != 0 or "Opening session" not in d.stdout + d.stderr:
         return 2, (f"unsure: the open in the app answered "
                    f"{(d.stdout + d.stderr).strip()[:200]!r}; local_{sid}")
+    if effort:
+        return 0, (f"ok local_{sid}; effort {effort} not proven: the app opens a chat on its "
+                   f"model's default, so set it with set_session_effort before the brief and "
+                   f"prove it after with --check-effort local_{sid} --effort {effort}")
     return 0, f"ok local_{sid}"
 
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("worktree")
-    ap.add_argument("title")
-    ap.add_argument("--model", required=True)
+    ap.add_argument("worktree", nargs="?")
+    ap.add_argument("title", nargs="?")
+    ap.add_argument("--model")
     ap.add_argument("--effort")
     ap.add_argument("--prefix", default="")
     ap.add_argument("--handover", action="store_true")
+    ap.add_argument("--check-effort", metavar="SESSION")
     try:
         a = ap.parse_args(argv)
+        if a.check_effort is not None:
+            if a.worktree or a.title or a.model or a.prefix or a.handover or \
+                    a.effort not in EFFORTS:
+                ap.error("--check-effort takes a session and --effort <level>, nothing else")
+        elif a.worktree is None or a.title is None or a.model is None:
+            ap.error("a start needs <worktree>, <chat title> and --model")
     except SystemExit as e:
         if e.code in (0, None):
             return 0
         print("fail: bad arguments; nothing started")
         return 1
+    if a.check_effort is not None:
+        try:
+            code, line = check_effort(a.check_effort, a.effort)
+        except Fail as e:
+            code, line = 2, f"unsure: {e}"
+        print(line)
+        return code
     effort = a.effort or (os.environ.get("CLAUDE_EFFORT") or None)
     if effort is not None and effort not in EFFORTS and not a.effort:
         effort = None
@@ -431,7 +504,8 @@ def main(argv: list[str]) -> int:
             context_limit.record_labels(wt, issue, labels, "start_issue_chat")
         code, line = start(wt, a.title, a.model, effort, keep)
         if code == 0 and a.handover and keep:
-            if not handover_note.write(keep, wt, line.split()[-1], issue):
+            opened = line.split(";")[0].split()[-1]
+            if not handover_note.write(keep, wt, opened, issue):
                 line += ("; the hand-over note could not be written: the archive guard will "
                          "refuse to archive the old chat")
     except (Fail, repo_trust.Refused) as e:

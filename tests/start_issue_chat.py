@@ -17,7 +17,9 @@ the chat whose claim it hands over in the worktree in flight or keeps another (#
 unreadable, a title without its GitHub issue or the repository prefix, a refused value reaching
 `claude --bg`, a session left running after a failure, or a chat opened in the app before its
 background run stopped, or a chat opened although it never answered the ready prompt or answered
-on another model than --model; or the issue's labels not recorded for the context limit (#82),
+on another model than --model or on another effort than --effort; an `ok` that hides that the
+effort is not proven once the app opened the chat, or a --check-effort that passes a chat whose
+answers after the brief ran on another level (#264); or the issue's labels not recorded for the context limit (#82),
 on a start and on a hand-over. On Windows, where the tool knows no form of `script`, it checks only
 that the tool refuses before starting anything. Offline.
 """
@@ -39,7 +41,7 @@ s = json.load(open(st))
 a = sys.argv[1:]
 s['log'].append(a)
 def save(): json.dump(s, open(st, 'w'))
-def write_reply(cwd, kind, model):
+def write_reply(cwd, kind, model, effort=None):
     # The session's transcript as Claude Code keeps it: the ready prompt, then its reply.
     folder = re.sub(r'[^A-Za-z0-9]', '-', cwd) if s.get('reply_dir') != 'other' else 'renamed'
     d = os.path.join(os.environ['CLAUDE_CONFIG_DIR'], 'projects', folder)
@@ -50,8 +52,8 @@ def write_reply(cwd, kind, model):
                      'message': {'model': '<synthetic>', 'content': [
                          {'type': 'text', 'text': 'No response requested.'}]}})
     elif kind == 'real':
-        recs.append({'type': 'assistant', 'message': {'model': model, 'content': [
-            {'type': 'text', 'text': 'ready'}]}})
+        recs.append({'type': 'assistant', 'effort': effort, 'message': {
+            'model': model, 'content': [{'type': 'text', 'text': 'ready'}]}})
     with open(os.path.join(d, s['sid'] + '.jsonl'), 'w') as f:
         f.write('not json\n' + ''.join(json.dumps(r) + '\n' for r in recs))
 def reply_model(m):
@@ -70,7 +72,7 @@ elif a[:2] == ['agents', '--json']:
         s['polls'] = s.get('polls', 0) + 1
         late = s.get('reply_after_polls')
         if rows and late and s['polls'] == late:
-            write_reply(rows[0]['cwd'], 'real', s['bg_model'])
+            write_reply(rows[0]['cwd'], 'real', s['bg_model'], s['bg_effort'])
     print(json.dumps(rows, indent=2))
 elif a[:1] == ['--bg']:
     name = a[a.index('--name') + 1]
@@ -81,8 +83,11 @@ elif a[:1] == ['--bg']:
     if s.get('bg_fail'):
         print('error: something went wrong', file=sys.stderr); save(); sys.exit(1)
     s['bg_model'] = reply_model(a[a.index('--model') + 1])
+    s['bg_effort'] = s.get('reply_effort',
+                           a[a.index('--effort') + 1] if '--effort' in a else 'medium')
     kind = s.get('reply', 'real')
-    write_reply(os.getcwd(), 'none' if s.get('reply_after_polls') else kind, s['bg_model'])
+    write_reply(os.getcwd(), 'none' if s.get('reply_after_polls') else kind, s['bg_model'],
+                s['bg_effort'])
     print('backgrounded · 0f1e2d3c · ' + name)
 elif a[:1] == ['stop']:
     for r in s['bg']:
@@ -228,7 +233,7 @@ def order_ok(log, out):
     bgcall = next(c for c in log if c[:1] == ['--bg'])
     if bgcall[bgcall.index('--effort') + 1] != 'high':
         return 'effort not taken from CLAUDE_EFFORT: %s' % bgcall
-    if out.strip() != 'ok local_' + SID:
+    if not out.startswith('ok local_%s; effort high not proven:' % SID):  # #264
         return 'last line %r' % out
     return None
 
@@ -442,6 +447,16 @@ else:
     case('a reply on another model of the alias\'s family name refused', 1,
          args=[wt, '#12 · next', '--model', 'opus'], stub={'reply_model': 'claude-sonnet-5-5'},
          check=not_opened)
+    case('a ready reply on another effort: stopped, not opened, the level named', 1,
+         args=[wt, '#12 · next', '--model', 'claude-opus-5-5', '--effort', 'max'],
+         stub={'reply_effort': 'medium'},
+         check=lambda log, out: not_opened(log, out) or (
+             None if 'effort medium' in out and '--effort max' in out
+             else 'levels missing in %r' % out))
+    case('a ready reply whose record names no effort: opened, not proven', 0,
+         stub={'reply_effort': None}, check=order_ok)
+    case('no effort asked: a plain ok', 0, env_extra={'CLAUDE_EFFORT': ''},
+         check=lambda log, out: None if out.strip() == 'ok local_' + SID else 'line %r' % out)
     case('an alias answered by a model of its family', 0,
          args=[wt, '#12 · next', '--model', 'opus'], stub={'reply_model': 'claude-opus-5-5'})
     case('an id answered by its dated form', 0,
@@ -467,6 +482,57 @@ else:
         f.write('x')
     case('dirty worktree refused', 1, check=nothing_started)
     os.remove(os.path.join(wt, 'dirty.txt'))
+
+
+def check_effort(name, expect_code, want, *records, args=None):
+    """--check-effort against a transcript: the ready prompt and its reply (at max), then
+    <records>; <want> is in the last line."""
+    global CASES
+    CASES += 1
+    config = os.path.join(tmp, 'config')
+    shutil.rmtree(config, ignore_errors=True)
+    folder = os.path.join(config, 'projects', 'any')
+    os.makedirs(folder)
+    if records:
+        with open(os.path.join(folder, SID + '.jsonl'), 'w', encoding='utf-8') as f:
+            for r in (PROMPT, answer('max'), *records):
+                f.write(json.dumps(r) + '\n')
+    p = subprocess.run([sys.executable, TOOL, *(args or ['--check-effort', 'local_' + SID,
+                                                          '--effort', 'max'])],
+                       env=dict(GENV, CLAUDE_CONFIG_DIR=config, PATH=os.environ['PATH'],
+                                AGENTIC_GITHUB_FLOW_START_WAIT_S='1'),
+                       capture_output=True, text=True, encoding='utf-8', timeout=60)
+    if p.returncode != expect_code or want not in p.stdout:
+        failures.append('%s: exit %d, want %d with %r: %s %s' % (
+            name, p.returncode, expect_code, want, p.stdout, p.stderr))
+
+
+def answer(effort, **more):
+    return {'type': 'assistant', 'effort': effort,
+            'message': {'model': 'claude-opus-5-6', 'content': []}, **more}
+
+
+PROMPT = {'type': 'user', 'message': {'role': 'user', 'content': 'Reply ...'}}
+# a brief from another chat, as the app records it (#264)
+BRIEF = {'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': 'Another ...'}}
+RESULT = {'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result'}]}}
+check_effort('the asked effort after the brief', 0, 'ok effort max on 2', BRIEF, answer('max'),
+             RESULT, answer('max'))
+check_effort('another effort after the brief: said, no ok', 1, 'fail: local_%s' % SID, BRIEF,
+             answer('medium'), RESULT, answer('medium'))
+check_effort('only the first answer after the brief on another effort', 1, 'first answer: medium',
+             BRIEF, answer('medium'), PROMPT, answer('max'))
+check_effort('only the ready reply so far: unsure, never ok', 2, 'unsure:', answer('max'))
+check_effort('a subagent\'s answer is not the chat\'s', 2, 'unsure:', BRIEF,
+             answer('max', isSidechain=True))
+check_effort('answers that name no effort: unsure', 2, 'names no effort', BRIEF, answer(None))
+check_effort('no transcript: unsure', 2, 'no transcript')
+check_effort('--check-effort without a level refused', 1, 'bad arguments',
+             args=['--check-effort', 'local_' + SID])
+check_effort('--check-effort starts nothing beside it', 1, 'bad arguments',
+             args=[wt, '#12 · next', '--model', 'opus', '--effort', 'max', '--check-effort', SID])
+check_effort('a session id that is a path refused', 2, 'not a session id',
+             args=['--check-effort', '../' + SID, '--effort', 'max'])
 
 shutil.rmtree(tmp, ignore_errors=True)
 if failures:

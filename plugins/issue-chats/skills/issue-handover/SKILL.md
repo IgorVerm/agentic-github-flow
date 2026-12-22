@@ -137,16 +137,21 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
       than the chat whose claim is handed over), the title is not of the form, another running
       chat carries the title, or the issue is closed or already assigned (with `--handover`:
       unless its newest claim names this chat, or an idle chat in that worktree). Exit 0 prints
-      `ok local_<sessionId>`: the new chat is open in the app, its ready reply on `<model>`.
-      Exit 1 (`fail:`): nothing runs and nothing was opened, also when the new chat gave no
-      real ready reply or answered on another model (the tool stops it). Exit 2 (`unsure:`): it
-      may be open or running.
+      `ok local_<sessionId>`: the new chat is open in the app, its ready reply on `<model>` and
+      `<effort>`, the effort after that not proven yet. Exit 1 (`fail:`): nothing runs and
+      nothing was opened, also when the new chat gave no real ready reply or answered on another
+      model or effort (the tool stops it). Exit 2 (`unsure:`): it may be open or running.
    4. **Claim the issue:** `gh issue edit <n> --add-assignee @me`, then a signed comment whose
       text after the signature opens with
       `claimed for chat "<title>" (local_<sessionId>), branch <branch>, worktree <path>`, and
       the overlap lines of step 3.
-   5. **Hand over the brief:** `send_message` with `session_id` `local_<sessionId>` and
-      `message` the start brief. Only a result that says "delivered" counts.
+   5. **Set the effort, then hand over the brief:** `set_session_effort` with `session_id`
+      `local_<sessionId>` and `effort` `<effort>` (the app opened the chat on its model's
+      default), then `send_message` with that `session_id` and `message` the start brief. Only a
+      result that says "delivered" counts.
+   6. **Prove the effort:**
+      `python3 <plugin>/scripts/start_issue_chat.py --check-effort local_<sessionId> --effort <effort>`.
+      Not `ok`: method.md, *When the effort is not proven*; no fallback, the hand-over goes on.
 
    **The start brief** is complete on its own: the new chat has no memory of this one. Its first
    lines make the new chat, before anything else: (a) set its title to the exact title of step
@@ -185,9 +190,9 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    one block for the user to paste into a new chat. Either way, report how the calls came back.
 6. **Tell the user and ask for the push,** in a few lines and in their language: what is ready
    to push (what `ship-change` step 6 lists); which chat started with
-   which model and effort, and its issue; anything that stopped you. Then end the turn: this
-   chat waits for the yes and does not archive now. **When step 2 already pushed under a
-   grant,** tell the user the pull request in place of the ask and go on with step 7 in this
+   which model and effort (step 5.6), and its issue; anything that stopped you. Then end the
+   turn: this chat waits for the yes and does not archive now. **When step 2 already pushed
+   under a grant,** tell the user the pull request in place of the ask and go on with step 7 in this
    turn. **In local-main mode** tell the user what
    landed (the commits and checks; the landing branch now holds unpushed landings, pushed on
    their word in any chat) in place of the ask, and go on with step 7 in this turn.

@@ -295,7 +295,7 @@ knop aan" (#51).
 
 | Setting | Value |
 |---|---|
-| model and effort | `claude-opus-5-5`, `high` |
+| model and effort | `claude-opus-5-6`, `high` |
 | ready label | `agent-ready` |
 | area labels | none |
 | spread over areas | `no` |

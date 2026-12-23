@@ -270,7 +270,7 @@ comment owns the lists and the brief only points to them: the successor reads th
 first, and wider only when they do not suffice or the code contradicts the comment: the code
 is right. Measured before this rule: 48% of what a
 successor read from files, 42k tokens, its predecessor had read too (13 successors, #268). The
-overview chat's state (§8) has no such lists, since it reads no source.
+overview chat's state is the one of §8 instead, without lists, since it reads no source.
 
 **In place**, only when `get_session "self"` shows no `worktreePath` (a worktree a tool made;
 the app removes one it made when its chat is archived): `start_issue_chat.py --handover` with
@@ -291,7 +291,7 @@ with `--handover` too, so the successor keeps a label's context limit (§1 `cont
 only: first `get_session <that chat's id>` must show no `worktreePath`; `--handover` accepts a
 newest claim that names exactly that one idle chat by its session id; after "delivered" it
 archives that chat (`archive_session`). It did not read the code, so its state comment takes the
-two lists only from what the idle chat wrote, or leaves them out. An idle chat with a `worktreePath` it does not hand over
+lists and what is uncertain only from what the idle chat wrote, or leaves them out. An idle chat with a `worktreePath` it does not hand over
 for (the tool would refuse a new worktree, where that chat does not sit, and the old chat would
 stay unarchived beside its issue): it reports to the user, who wakes that chat to hand over
 itself or archives it after its work is safe. A chat that claimed its issue only by its app id (`local_<id>` other than

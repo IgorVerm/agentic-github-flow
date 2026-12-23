@@ -242,16 +242,15 @@ local-main mode: landed).
 
 **A hand-over before the branch is ready** (context limit, two failed corrections) keeps the
 issue: commit what is verified, a signed state comment on the issue (branch, worktree, head
-commit, what is checked, the next step, and two lists: `Read:` the places that step needs, as
-function, file, lines and what was found there; `No need to read:` what did not matter, with the
-conclusion), then step 5 for the same issue with `--handover` and a new claim comment naming the
-new chat and its worktree. The brief points to the lists: those places first, wider only when
-they do not suffice. **In place** (this chat's own worktree,
-only when `get_session "self"` shows no `worktreePath`): after "delivered", archive this chat
+commit, what is checked (last command, result), what is uncertain, the next step, and two lists:
+`Read:` the places that step needs, as function, file, lines and what was found there; `No need
+to read:` what did not matter and why), then step 5 for the same issue with `--handover` and a
+new claim comment naming the new chat and its worktree. The brief points to the lists: those
+places first, then wider if needed. **In place** (this chat's own worktree, only when `get_session "self"` shows no `worktreePath`): after "delivered", archive this chat
 (`get_session "self"`, `archive_session "self"`, reason `handed #<issue> over in place to
 local_<id>`). **With a `worktreePath`**: a new worktree on a branch from this chat's head, and
-no archive now. The route in full, the lists, an idle chat, a refused archive:
-method.md, the section of the same name.
+no archive now. In full, also for an idle chat or a refused archive: method.md, the section of
+the same name.
 
 **The overview chat** hands over by that route, without the lists, in place, on its standing
 issue, and reads the issue only with `overview_state.py`, never its thread; the rollover and the

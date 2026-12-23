@@ -564,6 +564,11 @@ def run_all(tmp):
         ('cd %s || exit 1; gh issue view 5' % q, 'gh issue view -R %s 5\n' % O),
         ('cd %s && ( gh issue view 5 )' % q, 'gh issue view -R %s 5\n' % O),
         ('cd %s && gh issue view 5 && cd - && gh pr list' % q, 'gh issue view -R %s 5\n' % O),
+        # the repository is named in the call: no need to know the folder's
+        ('cd "%s" && gh pr list -R example-org/x | python3 x.py' % plain,
+         '    gh pr list -R example-org/x\n'),
+        ('cd "%s" && gh api repos/example-org/x/pulls | python3 x.py' % plain,
+         '    gh api repos/example-org/x/pulls\n'),
         # an unquoted brace beside a quote keeps even a lone call inside: named in quotes
         ('gh api repos/{owner}/{repo}/pulls -q ".[0]"',
          '    gh api "repos/{owner}/{repo}/pulls" -q ".[0]"\n'),

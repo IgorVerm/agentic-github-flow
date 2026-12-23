@@ -104,8 +104,8 @@ refused, 1 to 4 whether or not the call asks to leave the sandbox:
    first such command that has a lone form, its input as `"<file>"` and a loop variable as the
    loop's first value, and says to run the rest as separate calls. The replay over the transcripts
    of 2026-11-01 to 2026-12-23 decided it, with the threshold that at least nine in ten of the
-   calls whose outcome shows failed: of 654 such calls 585 failed visibly, 43 discarded their
-   errors, 26 showed no outcome and none was seen to work. Passed, because they work inside or were
+   calls whose outcome shows failed: of 657 such calls 585 failed visibly, 44 discarded their
+   errors, 28 showed no outcome and none was seen to work. Passed, because they work inside or were
    not measured: gh's help and version, a call that sets a `GH_` variable, a git remote that is a
    local path or https, and ssh and scp (109 calls inside, 9 failed). A `git -C` or `cd` into
    another repository has no faithful lone call from the session's folder and passes too.
@@ -1088,6 +1088,10 @@ def rewrite_gh(cmd: list[Word], directory: str, same: bool) -> list[Word]:
     cmd = gh_files(cmd, group, sub, directory)
     if group in GH_FOLDER_FREE:
         return cmd
+    if group in GH_REPO_FLAG and gh_flag_value(cmd, "-R", "--repo") or (
+            group == "api" and len(cmd) > 2
+            and not re.search(r"\{\w+\}|/:\w", " ".join(w.value for w in cmd))):
+        return cmd  # the call names its repository itself, whatever the folder holds
     repo = gh_repo(directory)
     if not repo:
         raise Unsafe("not certain which repository gh would pick in the folder")
@@ -1125,8 +1129,6 @@ def rewrite_gh(cmd: list[Word], directory: str, same: bool) -> list[Word]:
         return cmd[:at] + [quote(repo)] + cmd[at:]
     if group not in GH_REPO_FLAG:
         raise Unsafe("unknown gh command")
-    if gh_flag_value(cmd, "-R", "--repo"):
-        return cmd
     at = 3 if sub else 2
     extra = []
     if group == "pr" and sub in GH_PR_SELECTOR and not gh_flags_and_positionals(cmd, at)[1]:

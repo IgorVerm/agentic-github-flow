@@ -16,8 +16,8 @@ one for an ssh remote, inside the sandbox. What asks to leave and has no lone fo
 person's permission mode. A `SessionStart` and a `SubagentStart` hook, installed only with
 `--guards sandbox`, say the same in one sentence of fact.
 **Why (3), by replay** (transcripts of 2026-11-01 to 2026-12-23; threshold: nine in ten of the
-calls whose outcome shows failed): of 654 such calls 585 failed visibly, 43 discarded their errors,
-26 showed no outcome, none was seen to work. ssh and scp stay out: 9 of 109 failed.
+calls whose outcome shows failed): of 657 such calls 585 failed visibly, 44 discarded their errors,
+28 showed no outcome, none was seen to work. ssh and scp stay out: 9 of 109 failed.
 **The sentence is a trial of one week** after it is installed: the share of sessions whose first
 network call is lone with the sandbox on (7% before the guard, 25% with it; `refusal_stats.py` of
 #123) goes on #135; if it did not rise, the hook comes out.

@@ -653,6 +653,16 @@ class InstallerTests(unittest.TestCase):
                 del after[key]
         self.assertEqual(after, settings)
 
+    def test_sandbox_guard_refuses_a_foreign_hook_shape_before_any_change(self):
+        os.makedirs(self.path('.codex'))
+        for event in ('PreToolUse', 'SessionStart', 'SubagentStart'):
+            before = json.dumps({'hooks': {event: {}}}).encode()
+            self.write(before, '.claude', 'settings.json')
+            code, out = self.install('--guards', 'sandbox')
+            self.assertNotEqual(code, 0, out)
+            self.assertIn('hooks.%s' % event, out)
+            self.assertEqual(self.read('.claude', 'settings.json'), before, event)
+
     def test_gcloud_guard_is_opt_in_kept_and_removed(self):
         settings = {'permissions': {'ask': ['Bash(make *)']}, 'model': 'example'}
         self.write(json.dumps(settings).encode(), '.claude', 'settings.json')

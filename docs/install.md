@@ -351,6 +351,10 @@ It also refuses, naming the command to run alone (#135):
 - a call that asks to leave the sandbox (`dangerouslyDisableSandbox`) although every part of it
   matches an entry: the same call runs outside without the flag.
 
+Each refusal says to run the call's other parts as calls of their own, in the same order, each only
+if what it waited for succeeded. A command whose folder is not certain (after a `cd` in a branch, a
+loop or behind `||`) is not named, and a variable without a certain value stays as `$name`.
+
 A call that asks to leave the sandbox and has no lone form passes; the person's permission mode
 judges it.
 

@@ -24,13 +24,16 @@ EVENTS = ("SessionStart", "SubagentStart")
 
 def sentence(guard) -> str:
     patterns = guard.excluded_patterns()
-    names = ["gh"] if guard.matches("gh pr list", patterns) else []
+    groups = ("pr", "issue", "api", "run", "repo")
+    fit = [group for group in groups if guard.matches(f"gh {group} view 1", patterns)]
+    names = ["gh" if len(fit) == len(groups) else "gh " + "|".join(fit)] if fit else []
     git = [sub for sub in ("push", "fetch", "pull", "ls-remote")
            if guard.matches(f"git {sub} origin main", patterns)]
-    names += ["git " + "|".join(git)] if git else []
+    names = [f"`{name}`" for name in names]
+    names += [f"`git {'|'.join(git)}` (to an ssh remote)"] if git else []
     if not names:
         return ""
-    return (f"In this setup {' and '.join(f'`{n}`' for n in names)} leave the Bash sandbox only as "
+    return (f"In this setup {' and '.join(names)} leave the Bash sandbox only as "
             "the single command of a call, with the sandbox left on; beside `cd`, a pipe, `$(...)`, "
             "a redirection to a file or another command, or as `git -C`, they run inside it, where "
             "~/.ssh and the gh login are hidden, and fail: that is the sandbox, not a missing key "

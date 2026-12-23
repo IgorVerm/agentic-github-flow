@@ -874,7 +874,8 @@ def preflight(plan, guards, state, sandbox=False, gcloud=False):
         if path.endswith('.json'):
             data = load_json(path)
             if sandbox and data is not None and path.endswith('settings.json'):
-                hook_list(json.loads(json.dumps(data)), path)
+                for event, _ in sandbox_hook_entries():
+                    hook_list(json.loads(json.dumps(data)), path, event)
         else:
             text = read_text(path)
             if text is not None:

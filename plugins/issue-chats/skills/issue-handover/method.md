@@ -254,8 +254,9 @@ tool, stays when it is archived (#80).
 
 A chat that hands its unfinished issue over (context limit, two failed corrections; skill
 `issue-handover`) commits what is verified and writes a signed state comment on the issue:
-branch, worktree, head commit, what is checked, the next step, and two lists that spare the
-successor reading it all again:
+branch, worktree, head commit, what is checked (the exact last command and its result), what is
+uncertain or was tried in vain, the next step, and two lists that spare the successor reading it
+all again:
 
 - **`Read:`** the places the next step needs, and only those: the function (or section), its
   file, its lines at the head commit (`grep -n`, not from memory) and what was found there. The
@@ -266,7 +267,8 @@ successor reading it all again:
 Together about 1k tokens, from what this chat already knows: it looks up only the line numbers,
 and reads nothing new for them. The
 comment owns the lists and the brief only points to them: the successor reads these places
-first, and wider only when they do not suffice. Measured before this rule: 48% of what a
+first, and wider only when they do not suffice or the code contradicts the comment: the code
+is right. Measured before this rule: 48% of what a
 successor read from files, 42k tokens, its predecessor had read too (13 successors, #268). The
 overview chat's state (§8) has no such lists, since it reads no source.
 

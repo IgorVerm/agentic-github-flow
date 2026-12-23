@@ -122,9 +122,8 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    1. **Its worktree:** for the next issue a new one, made with the settings' worktree tool
       with `-C <primary checkout>`, never after a `cd` (method.md, `worktree tool`), named
       `<issue>-<short name>`; never this chat's own worktree,
-      which still holds this chat's branch. A hand-over of this chat's own unfinished issue is
-      the exception (*A hand-over before the branch is ready* below): there it is this chat's
-      own worktree when a tool made it, a new one from this chat's head when the app did.
+      which still holds this chat's branch (except in *A hand-over before the branch is ready*
+      below).
    2. **Model and effort:** the settings' model and effort; unset, this chat's own: the `model`
       of `get_session "self"`, and the effort in `$CLAUDE_EFFORT` (the tool takes it when
       `--effort` is left out).
@@ -218,9 +217,8 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
       cleanup removed and kept.
    4. **Archive:** end your own live work (above), rerun the worktree check (`ok` once the
       worktree is gone or its commits are in the default branch), call `get_session "self"`, and
-      `archive_session` with `session_id: "self"` and a short `reason`. No detach first: the CLI
-      started the next chat, so it is not this chat's child. Tell the user before the archive,
-      which ends the conversation.
+      `archive_session` with `session_id: "self"` and a short `reason`. No detach first (method.md
+      §4). Tell the user before the archive, which ends the conversation.
 
    If the user wants changes first, they are new commits on this branch and steps 2 and 6 again
    (after the pull request is open: item 2); if anything fails, do not archive: report and stop.
@@ -244,14 +242,16 @@ local-main mode: landed).
 
 **A hand-over before the branch is ready** (context limit, two failed corrections) keeps the
 issue: commit what is verified, a signed state comment on the issue (branch, worktree, head
-commit, what is checked, the next step), then step 5 for the same issue with `--handover` and a
-new claim comment naming the new chat and its worktree. **In place** (this chat's own worktree,
-only when `get_session "self"` shows no `worktreePath`): after "delivered", archive this chat
-(`get_session "self"`, `archive_session "self"`, reason `handed #<issue> over in place to
+commit, what is checked (last command, result), what is uncertain, the next step, and two lists:
+`Read:` the places that step needs, as function, file, lines and what was found there; `No need
+to read:` what did not matter and why), then step 5 for the same issue with `--handover` and a
+new claim comment naming the new chat and its worktree. The brief points to the lists: those
+places first, then wider if needed. **In place** (this chat's own worktree, only when
+`get_session "self"` shows no `worktreePath`): after "delivered", archive this chat (`get_session "self"`, `archive_session "self"`, reason `handed #<issue> over in place to
 local_<id>`). **With a `worktreePath`**: a new worktree on a branch from this chat's head, and
-no archive now. The route in full, the orchestrator's way for an idle chat, and what to do when
-the archive is refused: method.md *A hand-over before the branch is ready*.
+no archive now. In full, also for an idle chat or a refused archive: method.md, the section of
+the same name.
 
-**The overview chat** hands over by that route, in place, on its standing issue, and reads the
-issue only with `overview_state.py`, never its thread; the rollover and the first start:
-method.md §8.
+**The overview chat** hands over by that route, without the lists, in place, on its standing
+issue, and reads the issue only with `overview_state.py`, never its thread; the rollover and the
+first start: method.md §8.

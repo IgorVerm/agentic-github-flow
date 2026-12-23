@@ -3,6 +3,30 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## The sandbox-network guard refuses what fails inside, and says it at the start, 2026-12-23
+
+**Decision (the maintainer),** on #123, 2026-11-22, on a precise refusal, a sentence at the start
+and the strict setting: "akkoord 2 harde regel niet standaard want er gaat waarschijnlijk veel
+niet werken dan" (agreed; the hard rule not as the default, because then much will probably not
+work). Started on 2026-12-23 with his "ok", which adds: a failed connection is never reported as a
+missing SSH key. **What:** the guard refuses with one complete command, in about 500 bytes:
+(1) a call that asks to leave the sandbox although every part matches an entry; (2) a call with a
+faithful lone form, whether or not it asks to leave; (3) a call that keeps a gh command, or a git
+one for an ssh remote, inside the sandbox. What asks to leave and has no lone form passes to the
+person's permission mode. A `SessionStart` and a `SubagentStart` hook, installed only with
+`--guards sandbox`, say the same in one sentence of fact.
+**Why (3), by replay** (transcripts of 2026-11-01 to 2026-12-23; threshold: nine in ten of the
+calls whose outcome shows failed): of 654 such calls 585 failed visibly, 43 discarded their errors,
+26 showed no outcome, none was seen to work. ssh and scp stay out: 9 of 109 failed.
+**The sentence is a trial of one week** after it is installed: the share of sessions whose first
+network call is lone with the sandbox on (7% before the guard, 25% with it; `refusal_stats.py` of
+#123) goes on #135; if it did not rise, the hook comes out.
+**Rejected:** a hook that rewrites the call (auto mode refuses a call a hook changed);
+`allowUnsandboxedCommands: false` as the default; naming a command for `git -C` into another
+repository, where the lone call would run in the wrong one. **Binds:**
+`plugins/guards/scripts/pre_tool_sandbox_network.py` (kinds 5 and 6), `start_sandbox_network.py`
+beside it, `tools/installer.py`, `docs/install.md`. **Detail:** issue #135.
+
 ## Excluded scripts refuse a repository with a submodule, 2026-12-20
 
 **Decision (the maintainer),** on #220, through the overview chat, after four reviews of the check

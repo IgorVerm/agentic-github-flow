@@ -44,8 +44,9 @@ What it does, per client (Claude Code, Codex):
 - The sandbox-network guard (--guards sandbox, opt-in, Claude Code only): the guards above plus
   one PreToolUse entry in ~/.claude/settings.json that runs
   plugins/guards/scripts/pre_tool_sandbox_network.py from this clone (its header owns what it
-  does). It is not in the guards plugin's hooks.json, so only this flag turns it on; --update
-  replaces and --uninstall removes only the recorded entry.
+  does), and one SessionStart and one SubagentStart entry that run start_sandbox_network.py
+  beside it (#135). They are not in the guards plugin's hooks.json, so only this flag turns them
+  on; --update adds or replaces and --uninstall removes only the recorded entries.
 - The Google Cloud guard (--guards gcloud, opt-in, both clients; #89): the guards above plus the
   `gcloud` lists of claude-permissions.json merged like the others (ask before gcloud, gsutil,
   bq and cloud-sql-proxy; deny reading and editing the gcloud configuration folder) and
@@ -481,25 +482,37 @@ def codex_hooks():
     )
 
 
-def sandbox_hook_entry():
-    """The ~/.claude/settings.json entry of the opt-in sandbox-network guard. `|| true`: a
-    missing file or Python must not block every Bash call (Python exits 2 for a missing script,
-    which Claude Code reads as a block)."""
+def sandbox_hook_entries():
+    """[(event, entry)] in ~/.claude/settings.json of the opt-in sandbox-network guard and its
+    start sentence. `|| true`: a missing file or Python must not block every Bash call (Python
+    exits 2 for a missing script, which Claude Code reads as a block)."""
     scripts = os.path.join(CLONE, 'plugins', 'guards', 'scripts')
-    command = 'sh %s %s || true' % (shlex.quote(os.path.join(scripts, 'run-python.sh')),
-                                    shlex.quote(os.path.join(scripts,
-                                                             'pre_tool_sandbox_network.py')))
-    return {'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': command, 'timeout': 10}]}
+
+    def hook(name):
+        command = 'sh %s %s || true' % (shlex.quote(os.path.join(scripts, 'run-python.sh')),
+                                        shlex.quote(os.path.join(scripts, name)))
+        return [{'type': 'command', 'command': command, 'timeout': 10}]
+    start = hook('start_sandbox_network.py')
+    return [('PreToolUse', {'matcher': 'Bash', 'hooks': hook('pre_tool_sandbox_network.py')}),
+            # not on resume: the conversation still holds the sentence
+            ('SessionStart', {'matcher': 'startup|clear|compact', 'hooks': start}),
+            ('SubagentStart', {'hooks': start})]
 
 
-def hook_list(data, path):
-    """data['hooks']['PreToolUse'], created when missing; Refused when the file holds another
-    shape there."""
+def hook_list(data, path, event='PreToolUse'):
+    """data['hooks'][event], created when missing; Refused when the file holds another shape
+    there."""
     hooks = data.setdefault('hooks', {})
-    entries = hooks.setdefault('PreToolUse', []) if isinstance(hooks, dict) else None
+    entries = hooks.setdefault(event, []) if isinstance(hooks, dict) else None
     if not isinstance(entries, list):
-        raise Refused('%s: "hooks.PreToolUse" is not a list; fix it by hand first' % path)
+        raise Refused('%s: "hooks.%s" is not a list; fix it by hand first' % (path, event))
     return entries
+
+
+def recorded_hooks(record):
+    """{event: entry} of an install record; one from before the start sentence holds the
+    PreToolUse entry alone, under 'entry'."""
+    return record.get('entries') or ({'PreToolUse': record['entry']} if 'entry' in record else {})
 
 
 def add_sandbox_hook(state):
@@ -507,19 +520,25 @@ def add_sandbox_hook(state):
     data = load_json(path)
     created = data is None
     data = data if data is not None else {}
-    made = [key for key, present in (('hooks', 'hooks' in data), ('PreToolUse', isinstance(
-        data.get('hooks'), dict) and 'PreToolUse' in data['hooks'])) if not present]
-    entries = hook_list(data, path)
     record = state.get('claude_sandbox_hook', {})
-    entry, changed = sandbox_hook_entry(), False
-    if record.get('entry') in entries and record['entry'] != entry:
-        entries.remove(record['entry'])
-        changed = True
-    if entry not in entries:
-        entries.append(entry)
-        changed = True
-    state['claude_sandbox_hook'] = {'entry': entry, 'created': record.get('created', created),
-                                    'made': record.get('made', made)}
+    before, wanted, changed = recorded_hooks(record), sandbox_hook_entries(), False
+    made = list(record.get('made', []))  # the containers the install added
+    for event, entry in wanted:
+        had = data.get('hooks') if isinstance(data.get('hooks'), dict) else None
+        if event not in before:
+            made += [key for key, present in (('hooks', 'hooks' in data),
+                                              (event, had is not None and event in had))
+                     if not present and key not in made]
+        entries = hook_list(data, path, event)
+        old = before.get(event)
+        if old in entries and old != entry:
+            entries.remove(old)
+            changed = True
+        if entry not in entries:
+            entries.append(entry)
+            changed = True
+    state['claude_sandbox_hook'] = {'entries': dict(wanted), 'made': made,
+                                    'created': record.get('created', created)}
     if changed:
         backup(path)
         dump_json(path, data)
@@ -610,13 +629,17 @@ def remove_sandbox_hook(state):
         return
     data = load_json(path) or {}
     hooks = data.get('hooks')
-    entries = hooks.get('PreToolUse') if isinstance(hooks, dict) else None
-    if not isinstance(entries, list) or record['entry'] not in entries:
+    made, removed = record.get('made', []), False
+    for event, entry in recorded_hooks(record).items():
+        entries = hooks.get(event) if isinstance(hooks, dict) else None
+        if not isinstance(entries, list) or entry not in entries:
+            continue
+        entries.remove(entry)
+        removed = True
+        if not entries and event in made:  # remove only the containers the install added
+            del hooks[event]
+    if not removed:
         return
-    entries.remove(record['entry'])
-    made = record.get('made', [])  # remove only the containers the install added
-    if not entries and 'PreToolUse' in made:
-        del hooks['PreToolUse']
     if not hooks and 'hooks' in made:
         del data['hooks']
     backup(path)

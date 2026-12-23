@@ -24,7 +24,10 @@ Checked on 2026-11-29.
     `--guards` (#15); the opt-in sandbox-network guard for Claude Code (`--guards sandbox`,
     #20), wired by the installer in `~/.claude/settings.json`, not by the plugin's hooks, which
     also turns `git -C <dir> push|fetch|pull|ls-remote` into the lone call from the session's
-    own worktree where that does the same (#122; replayed over three days of transcripts); the
+    own worktree where that does the same (#122; replayed over three days of transcripts), refuses
+    a gh or git network command that a pipe, a loop or another command keeps inside and an escape
+    that is not needed, and has a start sentence on trial for a week (#135; the replay is in
+    `DESIGN_DECISIONS.md`, the hooks not yet seen live); the
     opt-in Google Cloud guard (`--guards gcloud`, #89): ask rules for `gcloud`, `gsutil`, `bq`
     and `cloud-sql-proxy`, the gcloud configuration folder closed to reads, and Codex prompt
     rules (`plugins/guards/policy/gcloud.rules`); permission rules only, no hook.

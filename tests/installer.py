@@ -586,6 +586,12 @@ class InstallerTests(unittest.TestCase):
         return [e for e in data.get('hooks', {}).get('PreToolUse', [])
                 if 'pre_tool_sandbox_network.py' in json.dumps(e)]
 
+    def start_entries(self):
+        """The events that run the start sentence, one per entry."""
+        data = json.loads(self.read('.claude', 'settings.json') or b'{}')
+        return sorted(event for event, entries in data.get('hooks', {}).items() for e in entries
+                      if 'start_sandbox_network.py' in json.dumps(e))
+
     def test_sandbox_guard_is_opt_in_kept_and_removed(self):
         own = {'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': 'my-own-hook'}]}
         settings = {'sandbox': {'enabled': True, 'excludedCommands': ['gh *']},
@@ -595,6 +601,7 @@ class InstallerTests(unittest.TestCase):
         code, out = self.install('--guards')
         self.assertEqual(code, 0, out)
         self.assertEqual(self.sandbox_entries(), [], 'plain --guards must not add it')
+        self.assertEqual(self.start_entries(), [], 'plain --guards must not add the sentence')
         code, out = self.install('--guards', 'frobnicate')
         self.assertEqual(code, 2, out)
         code, out = self.install('--guards', 'sandbox')
@@ -606,6 +613,7 @@ class InstallerTests(unittest.TestCase):
         hooks = json.loads(self.read('.claude', 'settings.json'))['hooks']['PreToolUse']
         self.assertEqual(hooks[0], own)
         self.assertNotIn(b'sandbox-network', self.read('.codex', 'hooks.json') or b'')
+        self.assertEqual(self.start_entries(), ['SessionStart', 'SubagentStart'])
         command = entries[0]['hooks'][0]['command']
         self.assertTrue(command.endswith(' || true'), command)
         if not WINDOWS:  # the entry runs, and a missing script passes instead of blocking
@@ -620,9 +628,23 @@ class InstallerTests(unittest.TestCase):
             code, out = self.install(*args)
             self.assertEqual(code, 0, out)
             self.assertEqual(len(self.sandbox_entries()), 1, out)
+            self.assertEqual(self.start_entries(), ['SessionStart', 'SubagentStart'], out)
         state_file = self.path('.agentic-github-flow', '.state', 'install.json')
         with open(state_file, encoding='utf-8') as f:
-            self.assertTrue(json.load(f)['sandbox_guard'])
+            state = json.load(f)
+        self.assertTrue(state['sandbox_guard'])
+        # an install from before the start sentence (#135): --update adds it, --uninstall takes all
+        record = state['claude_sandbox_hook']
+        state['claude_sandbox_hook'] = {'entry': record['entries']['PreToolUse'], 'made': [],
+                                        'created': False}
+        self.write(json.dumps(state).encode(), '.agentic-github-flow', '.state', 'install.json')
+        data = json.loads(self.read('.claude', 'settings.json'))
+        del data['hooks']['SessionStart'], data['hooks']['SubagentStart']
+        self.write(json.dumps(data).encode(), '.claude', 'settings.json')
+        code, out = self.install('--update')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.start_entries(), ['SessionStart', 'SubagentStart'], out)
+        self.assertEqual(len(self.sandbox_entries()), 1, out)
         code, out = self.install('--uninstall')
         self.assertEqual(code, 0, out)
         after = json.loads(self.read('.claude', 'settings.json'))

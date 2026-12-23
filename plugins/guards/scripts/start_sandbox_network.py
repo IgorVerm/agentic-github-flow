@@ -17,27 +17,27 @@ Usage as a hook: JSON on stdin. Test: `python3 tests/sandbox_network_guard.py`.
 import importlib.util
 import json
 import os
+import re
 import sys
 
 EVENTS = ("SessionStart", "SubagentStart")
 
 
+MAX_NAMED = 8  # entries the sentence spells out
+
+
 def sentence(guard) -> str:
-    patterns = guard.excluded_patterns()
-    groups = ("pr", "issue", "api", "run", "repo")
-    fit = [group for group in groups if guard.matches(f"gh {group} view 1", patterns)]
-    names = ["gh" if len(fit) == len(groups) else "gh " + "|".join(fit)] if fit else []
-    git = [sub for sub in ("push", "fetch", "pull", "ls-remote")
-           if guard.matches(f"git {sub} origin main", patterns)]
-    names = [f"`{name}`" for name in names]
-    names += [f"`git {'|'.join(git)}` (to an ssh remote)"] if git else []
-    if not names:
+    entries = [e for e in guard.excluded_patterns()
+               if re.match(r"(gh|git)\b", e) and not re.match(r"git\s+-", e)]
+    if not entries:
         return ""
-    return (f"In this setup {' and '.join(names)} leave the Bash sandbox only as "
-            "the single command of a call, with the sandbox left on; beside `cd`, a pipe, `$(...)`, "
-            "a redirection to a file or another command, or as `git -C`, they run inside it, where "
-            "~/.ssh and the gh login are hidden, and fail: that is the sandbox, not a missing key "
-            "or login.")
+    named = ", ".join(f"`{e}`" for e in entries[:MAX_NAMED]) + (
+        "" if len(entries) <= MAX_NAMED else ", and more")
+    return (f"In this setup a Bash call leaves the sandbox by itself only when every part of it "
+            f"matches an excluded command ({named}); beside `cd`, a pipe to another command, "
+            "`$(...)`, a redirection to a file or another command, or as `git -C`, a `gh` or git "
+            "ssh command runs inside, where ~/.ssh and the gh login are hidden, and fails: that is "
+            "the sandbox, not a missing key or login.")
 
 
 def main() -> int:

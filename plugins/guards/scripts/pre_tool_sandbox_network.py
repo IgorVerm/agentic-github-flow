@@ -101,12 +101,13 @@ refused, 1 to 4 whether or not the call asks to leave the sandbox:
 5. A call that did not ask to leave the sandbox and holds a gh command, or a git network command
    for an ssh remote, beside something that keeps it inside: a pipe, `$(...)`, a loop, a
    redirection, a wrapper, another command, the brace above (`judge_kept()`, #135). It names the
-   first such command that has a lone form, its input as `"<file>"` and, inside a loop, the loop's
-   variable as its first value, and says to run the other parts as separate calls in the same
-   order. A folder or a variable's value counts only where it is certain (`Shell`): not after a
-   branch, a loop, a function body or an `||` that set it. The replay over the transcripts
+   first such command that has a lone form, its input as `"<file>"` and a loop's variable, in the first
+   command of its body, as the loop's first value, and says to run the other parts as separate calls in the same
+   order. It does not follow the shell: a folder or a variable's value counts only from the `cd`s
+   and assignments the call starts with (`certain_start()`), and behind a later `cd` nothing is
+   named. The replay over the transcripts
    of 2026-11-01 to 2026-12-23 decided it, with the threshold that at least nine in ten of the
-   calls whose outcome shows failed: of 657 such calls 585 failed visibly, 44 discarded their
+   calls whose outcome shows failed: of 652 such calls 582 failed visibly, 42 discarded their
    errors, 28 showed no outcome and none was seen to work. Passed, because they work inside or were
    not measured: gh's help and version, a call that gives gh or git a login or configuration of its
    own (`GH_TOKEN=`, `GITHUB_TOKEN=`, `GIT_SSH_COMMAND=`, `HOME=`), a git remote that is a
@@ -170,6 +171,7 @@ tests/sandbox_network_guard.py`.
 """
 from __future__ import annotations
 
+import collections
 import fnmatch
 import functools
 import hashlib
@@ -404,19 +406,24 @@ def scan(text: str) -> list[dict]:
 
 
 def strip_comments(text: str) -> str:
-    """`text` without its unquoted `#` comments, which hold no command."""
-    out, quote_, i = [], "", 0
+    """`text` without its `#` comments, which hold no command; a `#` in quotes is text, also where
+    a `$(...)` in the quotes holds quotes of its own."""
+    out, stack, i = [], [], 0  # open contexts: ' " (
     while i < len(text):
-        c = text[i]
-        if c == "\\" and quote_ != "'":
+        c, top = text[i], stack[-1] if stack else "("
+        if c == "\\" and top != "'":
             out.append(text[i:i + 2])
             i += 2
             continue
-        if quote_:
-            quote_ = "" if c == quote_ else quote_
-        elif c in "\"'":
-            quote_ = c
-        elif c == "#" and (i == 0 or text[i - 1] in " \t\n;&|()"):
+        if top == "'":
+            if c == "'":
+                stack.pop()
+        elif c == '"' and top == '"' or c == ")" and stack and top == "(":
+            stack.pop()
+        elif c == '"' or c == "'" and top != '"' or c == "(" and (
+                top != '"' or text[i - 1:i] == "$"):
+            stack.append(c)
+        elif c == "#" and top == "(" and (i == 0 or text[i - 1] in " \t\n;&|()"):
             end = text.find("\n", i)
             i = len(text) if end < 0 else end
             continue
@@ -638,7 +645,10 @@ def assignments(tokens: list[Word]) -> dict[str, str | None]:
 def fill(word: Word, known: dict[str, str]) -> Word:
     """`$f`, `"$f"`, `${f}` for a variable assigned a literal earlier: the value instead."""
     m = re.fullmatch(r'"?\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?"?', word.raw)
-    return quote(known[m.group(1)]) if m and m.group(1) in known else word
+    if not m or m.group(1) not in known or (
+            word.raw[0] == "$" and re.search(r"[\s*?\[]|^$", known[m.group(1)])):
+        return word  # unquoted, bash would split or expand the value
+    return quote(known[m.group(1)])
 
 
 # --- what the sandbox excludes -----------------------------------------------------------------
@@ -727,12 +737,11 @@ def fits(text: str, patterns: list[str]) -> bool:
         return False
     if head[:1] == ["cd"]:
         return False
-    if head[:1] == ["git"]:
-        for word in head[1:]:
-            if word.split("=")[0] in GIT_WHERE_OPTS or word.startswith("-C"):
-                return False
-            if word in GIT_NETWORK:
-                break
+    at = 1
+    while head[:1] == ["git"] and at < len(head) and head[at].startswith("-"):  # git's own options
+        if head[at].split("=")[0] in GIT_WHERE_OPTS or head[at].startswith("-C"):
+            return False
+        at += 2 if head[at] in GIT_VALUE_OPTS else 1
     return matches(text, patterns)
 
 
@@ -1097,6 +1106,7 @@ def rewrite_gh(cmd: list[Word], directory: str, same: bool) -> list[Word]:
         raise Unsafe("gh with a leading flag")
     group = cmd[1].value
     sub = cmd[2].value if len(cmd) > 2 and not cmd[2].value.startswith("-") else None
+    sub = "create" if sub == "new" else sub  # gh's alias
     if (group, sub) in GH_FOLDER_BOUND or group in ("extension", "codespace", "gist"):
         raise Unsafe("gh acts on the folder")
     if group == "pr" and sub == "create" and (any(
@@ -1159,10 +1169,10 @@ def rewrite_gh(cmd: list[Word], directory: str, same: bool) -> list[Word]:
                 break
         if positional is None:
             raise Unsafe("gh api without an endpoint")
-        if any(re.search(r"\{(owner|repo|branch)\}", w.value) for i, w in enumerate(cmd)
+        if any(re.search(r"\{(owner|repo|branch)\}|/:(owner|repo|branch)\b", w.value) for i, w in enumerate(cmd)
                if i != positional):
             raise Unsafe("a placeholder outside the endpoint")
-        endpoint = cmd[positional].raw
+        endpoint = re.sub(r"(?<=/):(owner|repo|branch)\b", r"{\1}", cmd[positional].raw)
         if "{branch}" in endpoint:
             branch = git_out(directory, "branch", "--show-current")
             if not branch:
@@ -1579,6 +1589,14 @@ def rewrite_git(cmd: list[Word], directory: str, cwd: str, fetch_head: bool) -> 
         return [cmd[0], quote("-C"), quote(directory)] + cmd[1:]
 
 
+def same_branch(command: str, cmd: list[Word], new: list[Word], directory: str) -> None:
+    """Unsafe when the rewrite filled in the folder's branch and the call itself switches it."""
+    if re.search(r"\bgit\b[^;&|\n]*\b(switch|checkout|branch)\b|\bgh\s+pr\s+checkout\b", command):
+        branch = git_out(directory, "branch", "--show-current")
+        if branch in {w.value for w in new} - {w.value for w in cmd}:
+            raise Unsafe("the call switches the branch first")
+
+
 def rewrite(kind: str, cmd: list[Word], directory: str, cwd: str,
             fetch_head: bool = False) -> list[Word]:
     """The command as a lone call that does the same from `cwd`; Unsafe when there is none."""
@@ -1649,6 +1667,13 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None,
     return judge_kept(command, parts, cwd, patterns)
 
 
+def named_once(command: str):
+    """Tells of a name whether it stands once in the command, beside its uses as `$name`: only
+    then is its one assignment its value."""
+    counts = collections.Counter(re.findall(r"(?<![\w${])[A-Za-z_]\w*", command))
+    return lambda name: counts[name] == 1
+
+
 def judge_moved(command: str, parts: list[dict], cwd: str, patterns: list[str]) -> str | None:
     """Kinds 1 to 4 of the header: a call whose network commands all have a lone form that does
     the same, whether or not it asks to leave the sandbox."""
@@ -1671,9 +1696,9 @@ def judge_moved(command: str, parts: list[dict], cwd: str, patterns: list[str]) 
     found, known, lone_all, certain = [], {}, True, True
     chained = False  # the folder comes from a cd that ran only if what precedes it succeeded
     lost = False     # ... and that chain ended: the folder is not certain
+    grouped = False  # a `{ ...; }` began, which may not run
 
-    def once(name: str) -> bool:  # the name occurs nowhere but in its one assignment
-        return len(re.findall(r"(?<![\w${])" + re.escape(name) + r"(?!\w)", command)) == 1
+    once = named_once(command)
     try:
         for n, part in enumerate(rest):
             tokens = parse_part(part)
@@ -1681,8 +1706,9 @@ def judge_moved(command: str, parts: list[dict], cwd: str, patterns: list[str]) 
                 return None
             if chained and rest[n - 1]["op"] not in ("&&", "|"):
                 chained, lost = False, True
+            grouped = grouped or bool(tokens) and tokens[0].value == "{"
             if tokens and tokens[0].value in ("cd", "pushd", "popd"):  # a later cd moves on
-                if tokens[0].value != "cd" or part["op"] not in CD_OPS or (
+                if grouped or tokens[0].value != "cd" or part["op"] not in CD_OPS or (
                         n > 0 and rest[n - 1]["op"] not in CD_OPS):
                     raise Unsafe("a cd this hook cannot follow")
                 directory = cd_target([w.value for w in tokens], "" if lost else directory)
@@ -1697,7 +1723,7 @@ def judge_moved(command: str, parts: list[dict], cwd: str, patterns: list[str]) 
             # `&&`, `;` or a newline; only such an assignment, of a name used nowhere else, counts
             assigned_here = assignments(tokens)
             runs = certain and part["op"] not in ("|", "&")
-            if any(OWN_LOGIN.match(name + "=") for name in assigned_here):
+            if OWN_LOGIN.search(unquoted(part["text"])):
                 raise Unsafe("gh or git gets a login or configuration of its own")
             for name, value in assigned_here.items():
                 if value is None or not runs or not once(name):
@@ -1751,6 +1777,8 @@ def judge_moved(command: str, parts: list[dict], cwd: str, patterns: list[str]) 
                 filters.append(rest[k])
             new = prefix + (script_form or rewrite(kind, cmd, directory, cwd,
                                                    "FETCH_HEAD" in command))
+            if kind == "gh":
+                same_branch(command, cmd, new, directory)
             new = quote_braces(new)
             text = " ".join(w.raw for w in new[len(prefix):])
             ok = fits(text, patterns) and "`" not in text  # a backtick keeps it inside
@@ -1781,11 +1809,12 @@ def judge_moved(command: str, parts: list[dict], cwd: str, patterns: list[str]) 
 
 LEADERS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{"}
 KEPT_KINDS = {"gh", "git"}  # the kinds the replay measured (see the header)
-OPENS = {"if", "while", "until", "{", "for", "select", "case"}
-CLOSES = {"fi", "done", "esac", "}"}
 MOVES = re.compile(r"(^|[\s;&|)!])(cd|pushd|popd|eval)(\s|$)")
-# variables that give gh or git a login or configuration of its own, which a lone call would lose
-OWN_LOGIN = re.compile(r"\b(GH_[A-Z_]+|GITHUB_[A-Z_]+|GIT_[A-Z_]+|HOME|XDG_CONFIG_HOME)=")
+# variables that give gh or git a login or configuration of its own, set or unset
+OWN_LOGIN = re.compile(r"(?<![\w${])(GH_[A-Z_]+|GITHUB_[A-Z_]*TOKEN|GIT_[A-Z_]+|HOME|XDG_CONFIG_HOME)"
+                       r"(?=\+?=|\s|$)")
+HEREDOC_BODY = re.compile(r"(<<-?[ \t]*(['\"]?)(\w+)\2[^\n]*)\n(?:.*?\n)??[ \t]*\3(?=[\s)]|$)", re.S)
+MAX_NESTING = 8  # `$(...)` in `$(...)`: deeper ones are not read
 
 
 def unquoted(text: str) -> str:
@@ -1876,155 +1905,111 @@ def judge_kept(command: str, parts: list[dict], cwd: str, patterns: list[str]) -
     return reason(named, "brace" if alone else "chained", others) if named else None
 
 
-class Shell:
-    """What is certain of the shell while kind 5 reads a call part by part: its folder (None:
-    unknown) and the literal variables. What a part sets behind `&&` or `||` holds to the end of
-    that chain, what a branch, loop or function body sets to the end of that block; after it the
-    folder is unknown and the variable stays unfilled."""
-
-    def __init__(self, folder: str | None, known: dict[str, str]):
-        self.folder, self.known = folder, dict(known)
-        self.sure = True        # every part of the chain so far surely ran and succeeded
-        self.failed_cd = False  # the chain goes on only where a `cd` failed
-        self.chain: set = set()          # what this chain set unsurely; None stands for the folder
-        self.blocks: list[tuple[str, set]] = []  # (its first word, what its branch set)
-
-    def forget(self, names: set) -> None:
-        for name in names:
-            if name is None:
-                self.folder = None
-            else:
-                self.known.pop(name, None)
-        names.clear()
-
-    def step(self, before: str) -> None:
-        """Past the operator between two parts."""
-        if before in ("&&", "|"):
-            self.sure = self.sure and before == "&&"
-        elif before == "||":
-            self.forget(self.chain)
-            self.sure = False
+def certain_start(parts: list[dict], folder: str | None, once) -> tuple[list, str | None, dict]:
+    """The `cd`s and assignments a call starts with, the only ones that surely ran: the folder
+    each of them ran in, the folder after them (None: not certain) and the variables they set."""
+    ran, known, i = [], {}, 0
+    while i < len(parts):
+        op = parts[i]["op"]
+        try:
+            tokens = words(parts[i]["text"])
+        except Unparsed:
+            break
+        assigned = assignments(tokens)
+        if tokens and tokens[0].value == "cd":
+            ran.append(folder)
+            try:
+                folder = cd_target([w.value for w in tokens], folder or "")
+            except Unsafe:
+                return ran, None, known
+            if op == "||" and i + 1 < len(parts) and re.fullmatch(
+                    r"(exit|return)( \d+)?", parts[i + 1]["text"]):  # `cd <dir> || exit 1`
+                ran.append(None)
+                i += 1
+                op = parts[i]["op"]
+            if not os.path.isabs(folder) or not is_folder(folder) or op not in ("", *CD_OPS):
+                return ran, None, known
+        elif assigned and op in ("", *CD_OPS):
+            ran.append(folder)
+            known.update({n: v for n, v in assigned.items() if v is not None and once(n)})
+            if op == "&&" and None in assigned.values():  # `x=$(...) &&`: it may have failed
+                break
         else:
-            self.forget(self.chain)
-            self.sure, self.failed_cd = True, False
+            break
+        i += 1
+    return ran, folder, known
 
-    def note(self, name: str | None) -> None:
-        """`name` was set here (None: the folder)."""
-        if not self.sure:
-            self.chain.add(name)
-        if self.blocks:
-            self.blocks[-1][1].add(name)
 
-    def lose_folder(self) -> None:
-        self.folder = None
-        if self.blocks:
-            self.blocks[-1][1].add(None)
-
-    def branch(self) -> None:
-        if self.blocks:
-            self.forget(self.blocks[-1][1])
-
-    def close(self) -> None:
-        self.branch()
-        self.blocks = self.blocks[:-1]
+def is_folder(path: str) -> bool:
+    return os.path.isdir(path)
 
 
 def kept_commands(command: str, parts: list[dict], cwd: str, patterns: list[str]) -> list:
-    if re.search(r"(^|[\s;&|])(function\s+)?(gh|git)\s*\(\)|\balias\s", command) or \
-            any(OWN_LOGIN.search(unquoted(part["text"])) for part in parts):
-        return []  # gh or git is something else here, or has its own login or configuration
-    found = []
+    """The lone forms of the gh and git network commands in a call. It does not follow the shell:
+    a folder or a value counts only from the call's certain start, and after any later `cd` the
+    folder is unknown and nothing more is named; a function's body may never run."""
+    if re.search(r"(^|[\s;&|])(gh|git)\s*\(\)|\balias\s", command):
+        return []  # gh or git may be something else here
+    found, once = [], named_once(command)
 
-    def once(name: str) -> bool:  # the name occurs nowhere else but as `$name`
-        return len(re.findall(r"(?<![\w${])" + re.escape(name) + r"(?!\w)", command)) == 1
-
-    def walk(items: list[dict], folder: str | None, known: dict[str, str]) -> None:
-        shell = Shell(folder, known)
+    def walk(items: list[dict], folder: str | None, values: dict[str, str], depth: int) -> None:
+        if any(FUNCTION.match(part["text"]) or OWN_LOGIN.search(unquoted(part["text"]))
+               for part in items):
+            return
+        ran, folder, own = certain_start(items, folder, once)
+        known, looped = {**values, **own}, None
         for n, part in enumerate(items):
-            before = items[n - 1]["op"] if n else ";"
-            shell.step(before)
-            bodies = substitution_bodies(part["text"]) if "(" in part["text"] else []
+            text = HEREDOC_BODY.sub(r"\1", part["text"]) if "<<" in part["text"] else part["text"]
+            bodies = substitution_bodies(text) if "(" in text and depth < MAX_NESTING else []
             for body in bodies:
                 try:
-                    walk(scan(body), None if shell.failed_cd else shell.folder, shell.known)
+                    walk(scan(strip_comments(gg.strip_heredocs(body)[0])),
+                         ran[n] if n < len(ran) else folder, known, depth + 1)
                 except Unparsed:
                     pass
-            step(items, n, before, shell, bodies)
-
-    def step(items: list[dict], n: int, before: str, shell: Shell, bodies: list[str]) -> None:
-        part, bare = items[n], items[n]["text"]
-        for body in bodies:
-            bare = bare.replace(body, "")
-        moves = bool(MOVES.search(unquoted(bare)))
-        if shell.blocks and shell.blocks[-1][0] == "case" and bare.count(")") > bare.count("("):
-            shell.branch()  # the next pattern of a `case`
-        succeeds = False
-        try:
-            tokens = parse_part(part)
-        except (Unsafe, Unparsed):
-            tokens = []
-        while tokens and tokens[0].value in LEADERS:
-            word, tokens = tokens[0].value, tokens[1:]
-            if word in OPENS:
-                shell.blocks.append((word, set()))
-            elif word in ("else", "elif"):
-                shell.branch()
-        head = tokens[0].value if tokens else ""
-        if FUNCTION.match(bare):  # a function: its body may never run
-            if "{" in bare:
-                shell.blocks.append(("{", set()))
-        elif head in CLOSES:
-            shell.close()
-        elif head in OPENS:
-            shell.blocks.append((head, set()))
-            if head == "for" and len(tokens) > 3 and tokens[2].value == "in":
-                first = tokens[3]  # the command is named for the first value of the loop
-                if once(tokens[1].value) and not re.search(r"[$`*?\[{~]", first.raw):
-                    shell.known[tokens[1].value] = first.value
-                    shell.blocks[-1][1].add(tokens[1].value)
-        elif head == "cd" and before != "|" and part["op"] not in ("|", "&"):
-            moves = False
+                text = text.replace(f"({body})", "()")
+            if n < len(ran):
+                continue
+            if MOVES.search(unquoted(text)):
+                folder = None
+            if folder is None:
+                return
             try:
-                target = cd_target([w.value for w in tokens], shell.folder) if shell.folder \
-                    else None
-            except Unsafe:
-                target = None
-            if target is None:
-                shell.lose_folder()
-            else:
-                shell.folder, succeeds = target, True
-                shell.note(None)
-                shell.failed_cd = shell.failed_cd or part["op"] == "||"
-        elif assignments(tokens):
-            for name, value in assignments(tokens).items():
-                shell.known.pop(name, None)
-                if value is not None and once(name) and before != "|" \
-                        and part["op"] not in ("|", "&"):
-                    shell.known[name], succeeds = value, True
-                    shell.note(name)
-        elif tokens and not moves and not shell.failed_cd and shell.folder is not None:
-            name_command(items, n, tokens, shell)
-        if moves:
-            shell.lose_folder()
-        shell.sure = shell.sure and succeeds
+                tokens = parse_part(part)
+            except (Unsafe, Unparsed):
+                continue
+            while tokens and tokens[0].value in LEADERS:
+                tokens = tokens[1:]
+            if tokens:
+                name_command(items, n, tokens, folder, known)
+            known.pop(looped, None)
+            looped = None
+            if tokens and tokens[0].value == "for" and len(tokens) > 3 and tokens[2].value == "in":
+                name, first = tokens[1].value, tokens[3]
+                if once(name) and not re.search(r"[$`*?\[{~]", first.raw):  # the loop's first
+                    known[name], looped = first.value, name  # value, for its first command alone
 
-    def name_command(items: list[dict], n: int, tokens: list[Word], shell: Shell) -> None:
+    def name_command(items: list[dict], n: int, tokens: list[Word], folder: str,
+                     known: dict[str, str]) -> None:
         part = items[n]
         _, cmd, assigned = split_command(tokens)
-        cmd = [fill(w, shell.known) for w in cmd]
+        cmd = [fill(w, known) for w in cmd]
         kind = classify(cmd)
         if kind not in KEPT_KINDS or assigned or part["op"] == "&":
             return
-        fed = part["infile"] or part["heredoc"] or (n > 0 and items[n - 1]["op"] == "|")
+        fed = part["infile"] or part["heredoc"] and "<<" not in part["text"] or (
+            n > 0 and items[n - 1]["op"] == "|")
         try:
-            named = kept_form(kind, cmd, shell.folder, cwd, fed, "FETCH_HEAD" in command, patterns)
+            named = kept_form(kind, cmd, folder, cwd, fed, "FETCH_HEAD" in command, patterns)
+            if kind == "gh":
+                same_branch(command, cmd, named.words, folder)
         except (Unsafe, Unparsed):
             return
         named = named._replace(filtered=part["op"] == "|")
         if named.words not in [f.words for f in found]:
             found.append(named)
 
-    walk(parts, cwd, {})
+    walk(parts, cwd, {}, 0)
     return found
 
 
@@ -2040,11 +2025,13 @@ def kept_form(kind: str, cmd: list[Word], directory: str, cwd: str, fed: bool, f
         if len(cmd) > 1 and cmd[1].value in ("help", "version", "completion") or any(
                 w.value in ("--help", "-h", "--version") for w in cmd[1:]):
             raise Unsafe("gh's help works inside")
-        if fed:  # the input becomes a file
-            if not any(w.value == "-" and cmd[i - 1].value in ("--body-file", "-F", "--input")
-                       for i, w in enumerate(cmd)):
-                raise Unsafe("input that is not a file argument")
-            cmd = [quote("<file>") if w.value == "-" else w for w in cmd]
+        dashes = [i for i, w in enumerate(cmd) if w.value == "-"]  # alone it has no input
+        if any(cmd[i - 1].value not in ("--body-file", "-F", "--input", "--notes-file")
+               for i in dashes) or any(w.value.endswith("=-") for w in cmd) or (
+                fed and not dashes) or [w.value for w in cmd[1:3]] in (
+                ["secret", "set"], ["variable", "set"]):
+            raise Unsafe("input that is not a file argument")
+        cmd = [quote("<file>") if i in dashes else w for i, w in enumerate(cmd)]
         cmd, ticked = gh_backticks(cmd)
         same = os.path.realpath(directory) == os.path.realpath(cwd)
         if not same and any(globbed(w) for w in cmd):
@@ -2133,7 +2120,9 @@ def reason(found: list[Named], why: str, others: bool) -> str:
     if "title" in ticked:
         notes.append("Write the title in `'<title>'`, without backticks.")
     filtered = {named.words[0].value for named in found if named.filtered}
-    if "gh" in filtered:
+    if any(named.filtered and named.words[0].value == "gh" and len(named.words) > 2 and (
+            named.words[1].value == "api" or named.words[2].value in ("list", "view", "checks"))
+           for named in found):
         notes.append("Filter with `--jq`.")
     if "ssh" in filtered:
         notes.append("Filter on the ssh side.")

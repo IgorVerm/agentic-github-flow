@@ -253,6 +253,6 @@ local_<id>`). **With a `worktreePath`**: a new worktree on a branch from this ch
 no archive now. The route in full, the lists, an idle chat, a refused archive:
 method.md, the section of the same name.
 
-**The overview chat** hands over by that route, in place, on its standing issue, and reads the
-issue only with `overview_state.py`, never its thread; the rollover and the first start:
-method.md §8.
+**The overview chat** hands over by that route, without the lists, in place, on its standing
+issue, and reads the issue only with `overview_state.py`, never its thread; the rollover and the
+first start: method.md §8.

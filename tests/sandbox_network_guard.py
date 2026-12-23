@@ -415,6 +415,10 @@ def run_all(tmp):
          'gh issue view -R %s 5\n' % O),
         ('cd %s && echo "$(echo "a # b")" && gh pr list' % q, '    gh pr list -R %s\n' % O),
         ('cd %s && gh pr new --title t --body b' % q, 'gh pr new -R %s --head agent/x --title' % O),
+        # naming a branch does not switch it (third review of #270)
+        ('cd %s && git branch --show-current && gh pr view' % q, 'gh pr view agent/x -R %s\n' % O),
+        ('cd %s && git commit -m "new branch, no checkout" && gh pr create --title t --body b' % q,
+         'gh pr create -R %s --head agent/x --title t --body b\n' % O),
         # git network next to another network command: gh's lone form, the other counted
         ('cd %s && gh pr list && git push origin agent/x' % q,
          '    gh pr list -R %s\n    (and 1 more, with no form that leaves the sandbox)\n' % O),
@@ -582,7 +586,9 @@ def run_all(tmp):
         ('cd "%s" && gh api repos/example-org/x/pulls | python3 x.py' % plain,
          '    gh api repos/example-org/x/pulls\n'),
         # the order and the conditions of the call stay (review of #270, 1)
-        ('make test && gh pr merge 5 --squash', 'same order, each only if what it waited for succeeded'),
+        ('make test && gh pr merge 5 --squash', 'same order, each under the condition it had in the call'),
+        ('gh pr view agent/x 2>/dev/null || gh pr create --title t --body b --head agent/x',
+         'each under the condition it had in the call'),  # `||`: only if the first failed
         ('gh pr checks 5 | cat; gh pr merge 5', '    gh pr checks 5\n    gh pr merge 5\n'),
         # a folder counts where the cd surely ran, or in the chain behind it (3)
         # a variable no longer certain stays, with the note (4)
@@ -632,6 +638,8 @@ def run_all(tmp):
         'cd "%s/gone"; gh issue close 5 -R a/b | python3 x' % root,
         'cd %s && git switch -c new && gh pr create --title t --body b' % q,
         'cd %s && git checkout main; gh pr view | python3 x' % q,
+        'cd %s && git -C . switch -c new && gh pr create --title t --body b' % q,
+        'cd %s && git branch -m new && gh pr create --title t --body b' % q,
         'x="$(export GH_TOKEN=y; gh pr list)"; echo "$x"',
         'unset GITHUB_TOKEN && gh pr merge 5', 'cd %s && unset GITHUB_TOKEN && gh pr list' % q,
         'export GH_TOKEN; gh pr list | cat', 'f() {\ngh pr merge 5\n}\nls',

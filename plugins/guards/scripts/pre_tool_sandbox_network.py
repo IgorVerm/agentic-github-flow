@@ -1591,7 +1591,8 @@ def rewrite_git(cmd: list[Word], directory: str, cwd: str, fetch_head: bool) -> 
 
 def same_branch(command: str, cmd: list[Word], new: list[Word], directory: str) -> None:
     """Unsafe when the rewrite filled in the folder's branch and the call itself switches it."""
-    if re.search(r"\bgit\b[^;&|\n]*\b(switch|checkout|branch)\b|\bgh\s+pr\s+checkout\b", command):
+    if re.search(r"\bgit\s([^;&|\n]*\s)?(switch|checkout|branch\s+-[mM])(\s|$)|"
+                 r"\bgh\s+pr\s+checkout\b", unquoted(command)):
         branch = git_out(directory, "branch", "--show-current")
         if branch in {w.value for w in new} - {w.value for w in cmd}:
             raise Unsafe("the call switches the branch first")
@@ -2128,8 +2129,8 @@ def reason(found: list[Named], why: str, others: bool) -> str:
         notes.append("Filter on the ssh side.")
     head = f"Refused by the {REASON_MARKER}: {cause}, so it fails. Run as its own call, sandbox on:"
     if others:
-        notes.append("Other parts: own calls, same order, each only if what it waited for "
-                     "succeeded.")
+        notes.append("Other parts: own calls, same order, each under the condition it had in "
+                     "the call.")
     tail = " ".join(notes + ["If it still fails, report the command and its message, not a "
                              "missing key or login."])
 

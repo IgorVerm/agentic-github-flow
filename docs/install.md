@@ -351,8 +351,8 @@ It also refuses, naming the command to run alone (#135):
 - a call that asks to leave the sandbox (`dangerouslyDisableSandbox`) although every part of it
   matches an entry: the same call runs outside without the flag.
 
-Each refusal says to run the call's other parts as calls of their own, in the same order, each only
-if what it waited for succeeded. For these two it reads only the `cd`s and assignments a call starts
+Each refusal says to run the call's other parts as calls of their own, in the same order, each under
+the condition it had in the call. For these two it reads only the `cd`s and assignments a call starts
 with: behind a later `cd` it names nothing, and any other variable stays as `$name`.
 
 A call that asks to leave the sandbox and has no lone form passes; the person's permission mode

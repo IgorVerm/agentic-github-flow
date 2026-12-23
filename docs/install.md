@@ -147,7 +147,8 @@ always the same version. Tell the person what changed:
   (measured with 2.1.322): copy a template with `cat <file> > <copy>`. The rules name `~/.claude`,
   so a settings folder moved with `CLAUDE_CONFIG_DIR` is not covered.
 - With `--guards sandbox`, also: one `PreToolUse` entry in `~/.claude/settings.json` that runs the
-  sandbox-network guard from the clone.
+  sandbox-network guard from the clone, and one `SessionStart` and one `SubagentStart` entry that
+  run its start sentence.
 - With `--guards gcloud`, also: the Google Cloud ask and deny rules merged into
   `~/.claude/settings.json` like the others.
 - Overlays: one given as a git URL is cloned into `~/.agentic-github-flow/overlays/`; one given
@@ -242,6 +243,8 @@ a narrow entry instead, one fixed command at a path the sandbox cannot write.
   `-C <dir>` (`new_worktree.py -C <primary checkout> <task>`).
 - **`git -C <dir>` or `--git-dir`** on a network command: they never match, not even an exact
   entry.
+- **An unquoted `{` beside a quote** (transcripts, 2026-12-23): write
+  `gh api "repos/{owner}/{repo}/pulls" -q ".[0]"`, the endpoint in quotes.
 - **A backtick anywhere in the call**, even inside single quotes (measured 2026-11-30, #195):
   `gh issue comment <n> --body '… `code` …'` stays inside and fails on gh's configuration. Body
   text, which is Markdown, goes in through `--body-file <file>`, written outside the repository;
@@ -339,6 +342,29 @@ and `--git-dir` never match an entry either: when `<dir>` is the session's folde
 worktree of the same repository and the call names its remote and ref (`git -C <worktree> push
 origin <branch>`), the guard names the lone `git push origin <branch>`, which does the same from
 the session's own worktree.
+
+It also refuses, naming the command to run alone (#135):
+
+- a `gh` command, or a `git` network command for an ssh remote, beside a pipe, `$(...)`, a loop, a
+  redirection to a file or another command, when the call did not ask to leave the sandbox: there
+  it fails (the counts: the guard's header);
+- a call that asks to leave the sandbox (`dangerouslyDisableSandbox`) although every part of it
+  matches an entry: the same call runs outside without the flag.
+
+Each refusal says to run the call's other parts as calls of their own, in the same order, each under
+the condition it had in the call. For these two it reads only the `cd`s and assignments a call starts
+with: behind a later `cd` it names nothing, and any other variable stays as `$name`.
+
+A call that asks to leave the sandbox and has no lone form passes; the person's permission mode
+judges it.
+
+**A failure in the sandbox is not a missing key.** The sandbox hides `~/.ssh` and the gh login, so
+a chat inside it sees none. Each refusal says so, and so does one sentence that a start hook
+([`plugins/guards/scripts/start_sandbox_network.py`](../plugins/guards/scripts/start_sandbox_network.py))
+adds to each session and subagent, before the first call; that hook is a trial
+(`DESIGN_DECISIONS.md`, 2026-12-23). What a chat reports is the command that failed and its
+message. `Permission denied (publickey)` outside the sandbox has another cause, in the person's
+own ssh setup, which this guard does not touch.
 
 It does nothing until `sandbox.enabled` is true in `~/.claude/settings.json` and
 `excludedCommands` lists the network commands (for example `gh *`, `ssh *`, `git push *`), and

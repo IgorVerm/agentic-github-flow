@@ -18,14 +18,21 @@ sandbox* (#195). What matches was measured on Claude Code 2.1.317 (the backtick 
   file or a here-document, while `2>&1` does not;
 - `git -C <dir>` and `--git-dir` never match, not even an exact entry.
 
-**It refuses ("deny") only when it can name a lone call that does the same and matches an entry
-the user configured.** It never answers "allow" or "ask", so it cannot let anything run that
-would not run without it, and no other guard's answer is weakened: Claude Code takes the
-strictest answer of all hooks. It reads `sandbox.enabled` and `sandbox.excludedCommands` from the
-user's Claude Code settings (`$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`)
-and checks every rewrite with the client's matching rules (`matches()`); with the sandbox not
-enabled there, no entries, or on native Windows (no sandbox there; WSL2 counts as Linux), it does
-nothing. Four kinds of call are refused:
+- an unquoted `{` keeps a call inside when the call also holds a quote or an unquoted `[`
+  (`gh api repos/{owner}/{repo}/pulls -q ".[0]"`: 10 of 10 inside, 42 of 42 without them outside;
+  transcripts, 2026-12-23); in quotes the brace does no harm, so a named command quotes it.
+
+**It refuses ("deny") only when it can name a lone call that does the same and matches an entry the
+user configured.** Every refusal says that the sandbox hides `~/.ssh` and the gh login, so that a
+chat reports the failure as the sandbox's and never as a missing key (#135), and names one complete
+command in about 500 bytes; only a long command makes it longer. It never answers "allow" or "ask",
+so it cannot let anything run that would not run without it, and no other guard's answer is
+weakened: Claude Code takes the strictest answer of all hooks. It reads `sandbox.enabled` and
+`sandbox.excludedCommands` from the user's Claude Code settings
+(`$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`) and checks every rewrite with
+the client's matching rules (`matches()`); with the sandbox not enabled there, no entries, or on
+native Windows (no sandbox there; WSL2 counts as Linux), it does nothing. Six kinds of call are
+refused, 1 to 4 whether or not the call asks to leave the sandbox:
 1. `cd <dir> && ...` (also `;`, a newline, several `cd`s, a later literal `cd`, `$HOME`) whose
    remainder runs a network command:
    - gh: `-R owner/repo`, right after the subcommand, for the repository gh itself would pick in
@@ -91,9 +98,28 @@ nothing. Four kinds of call are refused:
    `-rbx`), with each subcommand's switches and value flags taken from its `--help`. A backtick
    left elsewhere in the call (`--jq`, `--search`) leaves no form that runs outside: then it
    passes.
+5. A call that did not ask to leave the sandbox and holds a gh command, or a git network command
+   for an ssh remote, beside something that keeps it inside: a pipe, `$(...)`, a loop, a
+   redirection, a wrapper, another command, the brace above (`judge_kept()`, #135). It names the
+   first such command that has a lone form, its input as `"<file>"` and a loop's variable, in the first
+   command of its body, as the loop's first value, and says to run the other parts as separate calls in the same
+   order. It does not follow the shell: a folder or a variable's value counts only from the `cd`s
+   and assignments the call starts with (`certain_start()`), and behind a later `cd` nothing is
+   named. The replay over the transcripts
+   of 2026-11-01 to 2026-12-23 decided it, with the threshold that at least nine in ten of the
+   calls whose outcome shows failed: of 652 such calls 582 failed visibly, 42 discarded their
+   errors, 28 showed no outcome and none was seen to work. Passed, because they work inside or were
+   not measured: gh's help and version, a call that gives gh or git a login or configuration of its
+   own (`GH_TOKEN=`, `GITHUB_TOKEN=`, `GIT_SSH_COMMAND=`, `HOME=`), a git remote that is a
+   local path or https, and ssh and scp (109 calls inside, 9 failed). A `git -C` or `cd` into
+   another repository has no faithful lone call from the session's folder and passes too.
+6. A call that asks to leave the sandbox (`dangerouslyDisableSandbox`) although every part matches
+   an entry (`runs_outside()`): it runs outside without the flag, so the same call is named
+   without it. Any other call that asks to leave and has no lone form under 1 to 4 passes: the
+   person's permission mode judges it.
 
-It passes, so the call runs as before, whenever a faithful lone call does not exist or cannot be
-shown to match:
+Kinds 1 to 4 do not refuse, and only 5 may, whenever a faithful lone call of the whole does not
+exist or cannot be shown to match:
 - the network command reads input (`< file`, a here-document or here-string, a pipe into it),
   writes output to a file, runs in the background (`&`), contains `$(...)` or a backtick (but
   see 4.), has a leading environment assignment or wrapper, or, after a `cd` to another folder,
@@ -120,12 +146,11 @@ shown to match:
 - input it cannot parse, or longer than MAX_INPUT characters. Such a long call is refused
   instead when it holds the fixed start of an entry with a middle `*`, which it could match
   only loosely.
-The rewrite drops `2>&1` and display-filter pipes, and the reason says what to use instead
-(`--jq`, filtering on the remote side, `--body-file`). It is a redirect, not a boundary: it does
-not see network commands started by scripts, `sh -c` strings or `ssh` remote commands, nor a
-`GH_REPO` the user's shell profile sets for Bash calls (then `-R` overrides it). An entry
-such as `rsync *` also matches local copies, which then run outside the sandbox; that is the
-entry's doing, and this guard does not change it.
+The rewrite drops `2>&1` and display-filter pipes, and the reason says what to use instead. It is a
+redirect, not a boundary: it does not see network commands started by scripts, `sh -c` strings or
+`ssh` remote commands, nor a `GH_REPO` the user's shell profile sets for Bash calls (then `-R`
+overrides it). An entry such as `rsync *` also matches local copies, which then run outside the
+sandbox; that is the entry's doing, and this guard does not change it.
 
 The user's settings, beside the personal-data guard's in
 `${XDG_CONFIG_HOME:-~/.config}/agentic-github-flow/`: `sandbox-scripts`, one absolute path pattern
@@ -139,12 +164,14 @@ Faults: a crash or an unreadable input passes the call (exit 0). Installed by
 `sh run-python.sh <this file> || true`, so a missing file or Python passes too.
 
 Usage as a hook: JSON on stdin. For tests:
-`pre_tool_sandbox_network.py --check '<command>' [--cwd <dir>]` prints the reason and exits 2,
-or exits 0; `--check -` reads the command from stdin (Windows refuses a command line over 32,767
-characters). Test: `python3 tests/sandbox_network_guard.py`.
+`pre_tool_sandbox_network.py --check '<command>' [--cwd <dir>] [--escape]` (`--escape`: the call
+asks to leave the sandbox) prints the reason and exits 2, or exits 0; `--check -` reads the command
+from stdin (Windows refuses a command line over 32,767 characters). Test: `python3
+tests/sandbox_network_guard.py`.
 """
 from __future__ import annotations
 
+import collections
 import fnmatch
 import functools
 import hashlib
@@ -246,6 +273,7 @@ RSYNC_LONG_FLAG = {"--archive", "--verbose", "--compress", "--recursive", "--del
 DISPLAY_FILTERS = {"head", "tail", "grep", "egrep", "fgrep", "rg", "cut", "wc", "sort", "uniq",
                    "tr", "cat", "less", "jq", "column", "nl", "fold"}  # not sed: it can write
 CONTROL = {"for", "while", "until", "if", "case", "select", "function"}
+FUNCTION = re.compile(r"function\s|[\w.-]+\s*\(\s*\)")  # the start of a definition
 WRAPPERS = {"time", "nohup", "command", "builtin", "exec"}
 ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 MAX_INPUT = 32_000  # characters; a longer command passes unjudged (the parsing is not linear)
@@ -375,6 +403,33 @@ def scan(text: str) -> list[dict]:
         raise Unparsed("unbalanced quote or substitution")
     close("")
     return [p for p in parts if p["text"]]
+
+
+def strip_comments(text: str) -> str:
+    """`text` without its `#` comments, which hold no command; a `#` in quotes is text, also where
+    a `$(...)` in the quotes holds quotes of its own."""
+    out, stack, i = [], [], 0  # open contexts: ' " (
+    while i < len(text):
+        c, top = text[i], stack[-1] if stack else "("
+        if c == "\\" and top != "'":
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        if top == "'":
+            if c == "'":
+                stack.pop()
+        elif c == '"' and top == '"' or c == ")" and stack and top == "(":
+            stack.pop()
+        elif c == '"' or c == "'" and top != '"' or c == "(" and (
+                top != '"' or text[i - 1:i] == "$"):
+            stack.append(c)
+        elif c == "#" and top == "(" and (i == 0 or text[i - 1] in " \t\n;&|()"):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 class Word(NamedTuple):
@@ -590,7 +645,10 @@ def assignments(tokens: list[Word]) -> dict[str, str | None]:
 def fill(word: Word, known: dict[str, str]) -> Word:
     """`$f`, `"$f"`, `${f}` for a variable assigned a literal earlier: the value instead."""
     m = re.fullmatch(r'"?\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?"?', word.raw)
-    return quote(known[m.group(1)]) if m and m.group(1) in known else word
+    if not m or m.group(1) not in known or (
+            word.raw[0] == "$" and re.search(r"[\s*?\[]|^$", known[m.group(1)])):
+        return word  # unquoted, bash would split or expand the value
+    return quote(known[m.group(1)])
 
 
 # --- what the sandbox excludes -----------------------------------------------------------------
@@ -669,6 +727,23 @@ def matches(text: str, patterns: list[str], strict: bool = False) -> bool:
 
 
 # --- rewriting one network command -------------------------------------------------------------
+
+def fits(text: str, patterns: list[str]) -> bool:
+    """`matches()` for a part the client can match at all: a `cd` and git with `-C`, `--git-dir`
+    or `--work-tree` never do, whatever the entry (measured)."""
+    try:
+        head = [w.value for w in words(text)]
+    except Unparsed:
+        return False
+    if head[:1] == ["cd"]:
+        return False
+    at = 1
+    while head[:1] == ["git"] and at < len(head) and head[at].startswith("-"):  # git's own options
+        if head[at].split("=")[0] in GIT_WHERE_OPTS or head[at].startswith("-C"):
+            return False
+        at += 2 if head[at] in GIT_VALUE_OPTS else 1
+    return matches(text, patterns)
+
 
 @functools.lru_cache(maxsize=256)  # one call can name the same folder hundreds of times
 def git_out(directory: str, *args: str) -> str:
@@ -1031,6 +1106,7 @@ def rewrite_gh(cmd: list[Word], directory: str, same: bool) -> list[Word]:
         raise Unsafe("gh with a leading flag")
     group = cmd[1].value
     sub = cmd[2].value if len(cmd) > 2 and not cmd[2].value.startswith("-") else None
+    sub = "create" if sub == "new" else sub  # gh's alias
     if (group, sub) in GH_FOLDER_BOUND or group in ("extension", "codespace", "gist"):
         raise Unsafe("gh acts on the folder")
     if group == "pr" and sub == "create" and (any(
@@ -1066,7 +1142,18 @@ def rewrite_gh(cmd: list[Word], directory: str, same: bool) -> list[Word]:
     cmd = gh_files(cmd, group, sub, directory)
     if group in GH_FOLDER_FREE:
         return cmd
+    named = group in GH_REPO_FLAG and gh_flag_value(cmd, "-R", "--repo")
+    headless = group == "pr" and sub == "create" and not gh_flag_value(cmd, "-H", "--head")
+    if named and not headless or (
+            group == "api" and len(cmd) > 2
+            and not re.search(r"\{\w+\}|/:\w", " ".join(w.value for w in cmd))):
+        return cmd  # the call names its repository itself, whatever the folder holds
     repo = gh_repo(directory)
+    if named:  # `gh pr create -R`: its head is still the folder's branch
+        if not repo or not any(re.fullmatch(r"(-R|--repo)?=?" + re.escape(repo), w.value, re.I)
+                               for w in cmd[3:]):
+            raise Unsafe("gh pr create -R for a repository the folder may be a fork of")
+        return cmd[:3] + [quote("--head"), quote(folder_branch(directory, repo))] + cmd[3:]
     if not repo:
         raise Unsafe("not certain which repository gh would pick in the folder")
     if group == "api":
@@ -1082,10 +1169,10 @@ def rewrite_gh(cmd: list[Word], directory: str, same: bool) -> list[Word]:
                 break
         if positional is None:
             raise Unsafe("gh api without an endpoint")
-        if any(re.search(r"\{(owner|repo|branch)\}", w.value) for i, w in enumerate(cmd)
+        if any(re.search(r"\{(owner|repo|branch)\}|/:(owner|repo|branch)\b", w.value) for i, w in enumerate(cmd)
                if i != positional):
             raise Unsafe("a placeholder outside the endpoint")
-        endpoint = cmd[positional].raw
+        endpoint = re.sub(r"(?<=/):(owner|repo|branch)\b", r"{\1}", cmd[positional].raw)
         if "{branch}" in endpoint:
             branch = git_out(directory, "branch", "--show-current")
             if not branch:
@@ -1103,8 +1190,6 @@ def rewrite_gh(cmd: list[Word], directory: str, same: bool) -> list[Word]:
         return cmd[:at] + [quote(repo)] + cmd[at:]
     if group not in GH_REPO_FLAG:
         raise Unsafe("unknown gh command")
-    if gh_flag_value(cmd, "-R", "--repo"):
-        return cmd
     at = 3 if sub else 2
     extra = []
     if group == "pr" and sub in GH_PR_SELECTOR and not gh_flags_and_positionals(cmd, at)[1]:
@@ -1112,7 +1197,7 @@ def rewrite_gh(cmd: list[Word], directory: str, same: bool) -> list[Word]:
             raise Unsafe("a change to the pull request of the folder's branch")
         extra.append(quote(folder_branch(directory, repo)))
     extra += [quote("-R"), quote(repo)]
-    if group == "pr" and sub == "create" and not gh_flag_value(cmd, "-H", "--head"):
+    if headless:
         extra += [quote("--head"), quote(folder_branch(directory, repo))]
     return cmd[:at] + extra + cmd[at:]
 
@@ -1504,6 +1589,15 @@ def rewrite_git(cmd: list[Word], directory: str, cwd: str, fetch_head: bool) -> 
         return [cmd[0], quote("-C"), quote(directory)] + cmd[1:]
 
 
+def same_branch(command: str, cmd: list[Word], new: list[Word], directory: str) -> None:
+    """Unsafe when the rewrite filled in the folder's branch and the call itself switches it."""
+    if re.search(r"\bgit\s([^;&|\n]*\s)?(switch|checkout|branch\s+-[mM])(\s|$)|"
+                 r"\bgh\s+pr\s+checkout\b", unquoted(command)):
+        branch = git_out(directory, "branch", "--show-current")
+        if branch in {w.value for w in new} - {w.value for w in cmd}:
+            raise Unsafe("the call switches the branch first")
+
+
 def rewrite(kind: str, cmd: list[Word], directory: str, cwd: str,
             fetch_head: bool = False) -> list[Word]:
     """The command as a lone call that does the same from `cwd`; Unsafe when there is none."""
@@ -1544,20 +1638,46 @@ def cd_target(tokens: list[str], directory: str) -> str:
     return absolute(target, directory)
 
 
-def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | None:
-    """The refusal reason for `command` run from `cwd`, or None when it passes."""
+def judge(command: str, cwd: str, patterns: list[str] | None = None,
+          escape: bool = False) -> str | None:
+    """The refusal reason for `command` run from `cwd`, or None when it passes. `escape`: the call
+    asks to leave the sandbox (`dangerouslyDisableSandbox`)."""
     patterns = excluded_patterns() if patterns is None else patterns
     if not patterns:
         return None
     if len(command) > MAX_INPUT:
         return long_input(command, patterns)
+    text = gg.strip_heredocs(command)[0]
     try:
-        parts = scan(gg.strip_heredocs(command)[0])
+        whole = scan(text)
     except Unparsed:
-        return None
-    loose = loose_match(parts, patterns)
+        whole = None
+    loose = loose_match(whole or [], patterns)  # with its comments, which an entry's `*` can span
     if loose:
         return loose
+    try:
+        parts = scan(strip_comments(text))
+    except Unparsed:
+        return None
+    if runs_outside(command, parts, patterns):
+        return needless_escape(command) if escape and whole and runs_outside(
+            command, whole, patterns) else None
+    found = judge_moved(command, parts, cwd, patterns)
+    if found or escape:  # no faithful lone form: the person's permission mode judges the escape
+        return found
+    return judge_kept(command, parts, cwd, patterns)
+
+
+def named_once(command: str):
+    """Tells of a name whether it stands once in the command, beside its uses as `$name`: only
+    then is its one assignment its value."""
+    counts = collections.Counter(re.findall(r"(?<![\w${])[A-Za-z_]\w*", command))
+    return lambda name: counts[name] == 1
+
+
+def judge_moved(command: str, parts: list[dict], cwd: str, patterns: list[str]) -> str | None:
+    """Kinds 1 to 4 of the header: a call whose network commands all have a lone form that does
+    the same, whether or not it asks to leave the sandbox."""
     directory, i = cwd, 0
     while i < len(parts):
         try:
@@ -1575,19 +1695,28 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | No
         return None
     had_cd, rest = i > 0, parts[i:]
     found, known, lone_all, certain = [], {}, True, True
+    chained = False  # the folder comes from a cd that ran only if what precedes it succeeded
+    lost = False     # ... and that chain ended: the folder is not certain
+    grouped = False  # a `{ ...; }` began, which may not run
 
-    def once(name: str) -> bool:  # the name occurs nowhere but in its one assignment
-        return len(re.findall(r"(?<![\w${])" + re.escape(name) + r"(?!\w)", command)) == 1
+    once = named_once(command)
     try:
         for n, part in enumerate(rest):
             tokens = parse_part(part)
-            if tokens and tokens[0].value in CONTROL:
+            if tokens and (tokens[0].value in CONTROL or FUNCTION.match(part["text"])):
                 return None
+            if chained and rest[n - 1]["op"] not in ("&&", "|"):
+                chained, lost = False, True
+            grouped = grouped or bool(tokens) and tokens[0].value == "{"
             if tokens and tokens[0].value in ("cd", "pushd", "popd"):  # a later cd moves on
-                if tokens[0].value != "cd" or part["op"] not in CD_OPS or (
+                if grouped or tokens[0].value != "cd" or part["op"] not in CD_OPS or (
                         n > 0 and rest[n - 1]["op"] not in CD_OPS):
                     raise Unsafe("a cd this hook cannot follow")
-                directory = cd_target([w.value for w in tokens], directory)
+                directory = cd_target([w.value for w in tokens], "" if lost else directory)
+                if not directory.startswith("/"):
+                    raise Unsafe("a relative cd from an uncertain folder")
+                lost = False
+                chained = chained or (n > 0 and rest[n - 1]["op"] == "&&" and not certain)
                 had_cd, lone_all = True, False
                 certain = certain and part["op"] in CD_OPS
                 continue
@@ -1595,6 +1724,8 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | No
             # `&&`, `;` or a newline; only such an assignment, of a name used nowhere else, counts
             assigned_here = assignments(tokens)
             runs = certain and part["op"] not in ("|", "&")
+            if OWN_LOGIN.search(unquoted(part["text"])):
+                raise Unsafe("gh or git gets a login or configuration of its own")
             for name, value in assigned_here.items():
                 if value is None or not runs or not once(name):
                     known.pop(name, None)
@@ -1616,7 +1747,11 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | No
             piped_in = n > 0 and rest[n - 1]["op"] == "|"
             if not kind:
                 lone_all = False
+                if MOVES.search(unquoted(part["text"])):  # `{ cd x`, `eval`, `command cd x`
+                    chained, lost = False, True
                 continue
+            if lost:
+                raise Unsafe("the folder is not certain")
             same = os.path.realpath(directory) == os.path.realpath(cwd)
             if part["op"] == "&":
                 raise Unsafe("a network command in the background")
@@ -1643,9 +1778,12 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | No
                 filters.append(rest[k])
             new = prefix + (script_form or rewrite(kind, cmd, directory, cwd,
                                                    "FETCH_HEAD" in command))
+            if kind == "gh":
+                same_branch(command, cmd, new, directory)
+            new = quote_braces(new)
             text = " ".join(w.raw for w in new[len(prefix):])
-            ok = matches(text, patterns) and "`" not in text  # a backtick keeps it inside
-            written_ok = (matches(" ".join(w.raw for w in cmd), patterns) and not filters
+            ok = fits(text, patterns) and "`" not in text  # a backtick keeps it inside
+            written_ok = (fits(" ".join(w.raw for w in cmd), patterns) and not filters
                           and not part["heredoc"] and not part["subst"] and not ticked)
             lone_all = lone_all and written_ok
             moved = kind == "git" and len(new) - len(prefix) < len(cmd)  # lost -C or --git-dir
@@ -1663,7 +1801,249 @@ def judge(command: str, cwd: str, patterns: list[str] | None = None) -> str | No
                            or (kind == "git" and moved) or ticked)
                    for kind, _, ok, _, written_ok, moved, ticked in found):
             return None
-    return reason(found, had_cd, directory)
+    return reason([Named(new, ok, filtered, ticked) for _, new, ok, filtered, _, _, ticked in found],
+                  "chained" if had_cd else "script" if any(f[0] == "script" for f in found)
+                  else "git", len(parts) > 1)
+
+
+# --- a network command the call keeps in the sandbox (kind 5) ----------------------------------
+
+LEADERS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{"}
+KEPT_KINDS = {"gh", "git"}  # the kinds the replay measured (see the header)
+MOVES = re.compile(r"(^|[\s;&|)!])(cd|pushd|popd|eval)(\s|$)")
+# variables that give gh or git a login or configuration of its own, set or unset
+OWN_LOGIN = re.compile(r"(?<![\w${])(GH_[A-Z_]+|GITHUB_[A-Z_]*TOKEN|GIT_[A-Z_]+|HOME|XDG_CONFIG_HOME)"
+                       r"(?=\+?=|\s|$)")
+HEREDOC_BODY = re.compile(r"(<<-?[ \t]*(['\"]?)(\w+)\2[^\n]*)\n(?:.*?\n)??[ \t]*\3(?=[\s)]|$)", re.S)
+MAX_NESTING = 8  # `$(...)` in `$(...)`: deeper ones are not read
+
+
+def unquoted(text: str) -> str:
+    """`text` with escaped characters and quoted strings left out."""
+    return re.sub(r"'[^']*'|\"[^\"]*\"", "", re.sub(r"\\.", "", text))
+
+
+def brace_trap(text: str) -> bool:
+    """An unquoted `{` beside a quote or an unquoted `[`: such a call stays inside (measured)."""
+    bare = unquoted(text)
+    return "{" in bare and ("'" in text or '"' in text or "[" in bare)
+
+
+def quote_braces(cmd: list[Word]) -> list[Word]:
+    """The command with a word holding a literal unquoted brace (`repos/{owner}/{repo}/pulls`)
+    in double quotes, where leaving it bare would keep the call inside."""
+    if not brace_trap(" ".join(w.raw for w in cmd)):
+        return cmd
+    return [Word(f'"{w.raw}"', w.value) if re.fullmatch(r"[^\s'\"\\$`!,]*\{[^\s'\"\\$`!,]*", w.raw)
+            and ".." not in w.raw else w for w in cmd]
+
+
+def runs_outside(command: str, parts: list[dict], patterns: list[str]) -> bool:
+    """Whether the client runs the whole call outside the sandbox by itself: every part matches
+    an entry and nothing in the call keeps it inside."""
+    return bool(parts) and "`" not in command and not brace_trap(command) and all(
+        fits(p["text"], patterns) and p["op"] != "&"
+        and not (p["outfile"] or p["infile"] or p["heredoc"] or p["subst"]) for p in parts)
+
+
+def needless_escape(command: str) -> str:
+    text = command.strip()
+    shown = f":\n    {text}" if len(text.encode()) <= 300 else ", unchanged."
+    return (f"Refused by the {REASON_MARKER}: every part of this call matches your "
+            f"`sandbox.excludedCommands`, so it runs outside the sandbox without "
+            f"`dangerouslyDisableSandbox`. Run the same call without that flag{shown}")
+
+
+def substitution_bodies(text: str) -> list[str]:
+    """The commands inside `$(...)` and `( ... )` of a part, outermost first."""
+    bodies, stack, quote_ = [], [], ""
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if quote_ == "'":
+            quote_ = "" if c == "'" else quote_
+        elif c == "\\":
+            i += 1
+        elif c == "'" and not (stack and stack[-1][1] == '"') and quote_ != '"':
+            quote_ = "'"
+        elif c == '"':
+            quote_ = "" if quote_ == '"' else '"'
+        elif c == "(" and (quote_ != '"' or text[i - 1:i] == "$"):
+            stack.append((i + 1, quote_))
+            quote_ = ""
+        elif c == ")" and stack:
+            start, quote_ = stack.pop()
+            if not stack:
+                bodies.append(text[start:i])
+        i += 1
+    return bodies
+
+
+def ssh_remote(cmd: list[Word], directory: str) -> bool:
+    """Whether a git network command certainly talks to a host over ssh, which the sandbox
+    never lets through (measured); a local path works inside, https was not measured."""
+    pairs, at = git_where(cmd)
+    folder = git_folder(directory, pairs)
+    urls, value, named = remote_urls(folder), False, None
+    for w in cmd[at + 1:]:  # the first word that is no option and no option's value
+        if value or w.value.startswith("-"):
+            value = not value and w.value in GIT_TAKES_VALUE
+        else:
+            named = w.value
+            break
+    chosen = list(urls.values()) if named is None else [urls.get(named, named)]
+    return bool(chosen) and all(u.startswith("ssh://") or (
+        "://" not in u and remote_operand(u)) for u in chosen)
+
+
+def judge_kept(command: str, parts: list[dict], cwd: str, patterns: list[str]) -> str | None:
+    """Kind 5: a call that did not ask to leave the sandbox and holds a gh or git network
+    command beside something that keeps it inside, where the replay saw it fail nearly always:
+    refused with the first such command that has a lone form, else passed."""
+    named = kept_commands(command, parts, cwd, patterns)
+    alone = len(parts) == 1 and matches(parts[0]["text"], patterns) and brace_trap(command)
+    others = len(parts) > 1 or any(p["subst"] for p in parts)
+    return reason(named, "brace" if alone else "chained", others) if named else None
+
+
+def certain_start(parts: list[dict], folder: str | None, once) -> tuple[list, str | None, dict]:
+    """The `cd`s and assignments a call starts with, the only ones that surely ran: the folder
+    each of them ran in, the folder after them (None: not certain) and the variables they set."""
+    ran, known, i = [], {}, 0
+    while i < len(parts):
+        op = parts[i]["op"]
+        try:
+            tokens = words(parts[i]["text"])
+        except Unparsed:
+            break
+        assigned = assignments(tokens)
+        if tokens and tokens[0].value == "cd":
+            ran.append(folder)
+            try:
+                folder = cd_target([w.value for w in tokens], folder or "")
+            except Unsafe:
+                return ran, None, known
+            if op == "||" and i + 1 < len(parts) and re.fullmatch(
+                    r"(exit|return)( \d+)?", parts[i + 1]["text"]):  # `cd <dir> || exit 1`
+                ran.append(None)
+                i += 1
+                op = parts[i]["op"]
+            if not os.path.isabs(folder) or not is_folder(folder) or op not in ("", *CD_OPS):
+                return ran, None, known
+        elif assigned and op in ("", *CD_OPS):
+            ran.append(folder)
+            known.update({n: v for n, v in assigned.items() if v is not None and once(n)})
+            if op == "&&" and None in assigned.values():  # `x=$(...) &&`: it may have failed
+                break
+        else:
+            break
+        i += 1
+    return ran, folder, known
+
+
+def is_folder(path: str) -> bool:
+    return os.path.isdir(path)
+
+
+def kept_commands(command: str, parts: list[dict], cwd: str, patterns: list[str]) -> list:
+    """The lone forms of the gh and git network commands in a call. It does not follow the shell:
+    a folder or a value counts only from the call's certain start, and after any later `cd` the
+    folder is unknown and nothing more is named; a function's body may never run."""
+    if re.search(r"(^|[\s;&|])(gh|git)\s*\(\)|\balias\s", command):
+        return []  # gh or git may be something else here
+    found, once = [], named_once(command)
+
+    def walk(items: list[dict], folder: str | None, values: dict[str, str], depth: int) -> None:
+        if any(FUNCTION.match(part["text"]) or OWN_LOGIN.search(unquoted(part["text"]))
+               for part in items):
+            return
+        ran, folder, own = certain_start(items, folder, once)
+        known, looped = {**values, **own}, None
+        for n, part in enumerate(items):
+            text = HEREDOC_BODY.sub(r"\1", part["text"]) if "<<" in part["text"] else part["text"]
+            bodies = substitution_bodies(text) if "(" in text and depth < MAX_NESTING else []
+            for body in bodies:
+                try:
+                    walk(scan(strip_comments(gg.strip_heredocs(body)[0])),
+                         ran[n] if n < len(ran) else folder, known, depth + 1)
+                except Unparsed:
+                    pass
+                text = text.replace(f"({body})", "()")
+            if n < len(ran):
+                continue
+            if MOVES.search(unquoted(text)):
+                folder = None
+            if folder is None:
+                return
+            try:
+                tokens = parse_part(part)
+            except (Unsafe, Unparsed):
+                continue
+            while tokens and tokens[0].value in LEADERS:
+                tokens = tokens[1:]
+            if tokens:
+                name_command(items, n, tokens, folder, known)
+            known.pop(looped, None)
+            looped = None
+            if tokens and tokens[0].value == "for" and len(tokens) > 3 and tokens[2].value == "in":
+                name, first = tokens[1].value, tokens[3]
+                if once(name) and not re.search(r"[$`*?\[{~]", first.raw):  # the loop's first
+                    known[name], looped = first.value, name  # value, for its first command alone
+
+    def name_command(items: list[dict], n: int, tokens: list[Word], folder: str,
+                     known: dict[str, str]) -> None:
+        part = items[n]
+        _, cmd, assigned = split_command(tokens)
+        cmd = [fill(w, known) for w in cmd]
+        kind = classify(cmd)
+        if kind not in KEPT_KINDS or assigned or part["op"] == "&":
+            return
+        fed = part["infile"] or part["heredoc"] and "<<" not in part["text"] or (
+            n > 0 and items[n - 1]["op"] == "|")
+        try:
+            named = kept_form(kind, cmd, folder, cwd, fed, "FETCH_HEAD" in command, patterns)
+            if kind == "gh":
+                same_branch(command, cmd, named.words, folder)
+        except (Unsafe, Unparsed):
+            return
+        named = named._replace(filtered=part["op"] == "|")
+        if named.words not in [f.words for f in found]:
+            found.append(named)
+
+    walk(parts, cwd, {}, 0)
+    return found
+
+
+def kept_form(kind: str, cmd: list[Word], directory: str, cwd: str, fed: bool, fetch_head: bool,
+              patterns: list[str]) -> "Named":
+    """The lone form of one network command of a call that stays inside; Unsafe when none."""
+    if kind == "git":
+        if fed or any(w.value in ("-h", "--help", "--get-url") for w in cmd[1:]) or not ssh_remote(
+                cmd, directory):
+            raise Unsafe("no network, or a remote that may work inside")
+        new, ticked = lone_git(cmd, directory, cwd, fetch_head), set()
+    else:
+        if len(cmd) > 1 and cmd[1].value in ("help", "version", "completion") or any(
+                w.value in ("--help", "-h", "--version") for w in cmd[1:]):
+            raise Unsafe("gh's help works inside")
+        dashes = [i for i, w in enumerate(cmd) if w.value == "-"]  # alone it has no input
+        if any(cmd[i - 1].value not in ("--body-file", "-F", "--input", "--notes-file")
+               for i in dashes) or any(w.value.endswith("=-") for w in cmd) or (
+                fed and not dashes) or [w.value for w in cmd[1:3]] in (
+                ["secret", "set"], ["variable", "set"]):
+            raise Unsafe("input that is not a file argument")
+        cmd = [quote("<file>") if i in dashes else w for i, w in enumerate(cmd)]
+        cmd, ticked = gh_backticks(cmd)
+        same = os.path.realpath(directory) == os.path.realpath(cwd)
+        if not same and any(globbed(w) for w in cmd):
+            raise Unsafe("a glob the shell would expand against another folder")
+        new = rewrite_gh(cmd, directory, same)
+    new = quote_braces(new)
+    text = " ".join(w.raw for w in new)
+    if "`" in text or brace_trap(text) or any(substituted(w) for w in new) or not fits(
+            text, patterns):
+        raise Unsafe("no form that runs outside")
+    return Named(new, True, False, ticked)
 
 
 def long_input(command: str, patterns: list[str]) -> str | None:
@@ -1701,67 +2081,82 @@ def loose_match(parts: list[dict], patterns: list[str]) -> str | None:
     return None
 
 
-def reason(found: list, had_cd: bool, directory: str) -> str:
-    ticked = set().union(*(f[6] for f in found))
-    backtick = ("a backtick anywhere in a call, even inside single quotes, keeps it in the "
-                "sandbox, where gh cannot read its configuration (docs/install.md, *Routine "
-                "commands under the sandbox*); this gh call has one in its "
-                + " and ".join(sorted(ticked)) + ".")
-    if had_cd:
-        why = ("a Bash call that starts with `cd` stays in the sandbox, where this network "
-               "command fails.") + (" Also, " + backtick if ticked else "")
-    elif ticked:
-        why = backtick[0].upper() + backtick[1:]
-    elif any(f[0] == "script" for f in found):
-        why = ("this script call does not match its excluded entry, so it stays in the "
-               "sandbox, where it cannot reach the network.")
+class Named(NamedTuple):
+    words: list     # the command to run instead
+    ok: bool        # it matches an entry
+    filtered: bool  # its output went through a pipe or to a file
+    ticked: set     # "body", "title": a backtick there kept the call inside
+
+
+HIDDEN = "the sandbox, which hides ~/.ssh and the gh login"
+MAX_REASON = 500  # bytes a refusal aims at; only the one command it must name can exceed it
+
+
+def reason(found: list[Named], why: str, others: bool) -> str:
+    """The refusal: why the call fails, the command to run (as many as fit, in the order of the
+    call), and with `others` that the call's other parts keep their order and conditions."""
+    ticked = set().union(*(f.ticked for f in found))
+    if ticked:
+        cause = f"a backtick, even in single quotes, keeps a call in {HIDDEN}"
+    elif why == "git":
+        cause = f"`git -C` and `--git-dir` keep a call in {HIDDEN}"
+    elif why == "script":
+        cause = f"this form of the script matches no excluded entry, which keeps it in {HIDDEN}"
+    elif why == "brace":
+        cause = f"an unquoted `{{` beside a quote or `[` keeps a call in {HIDDEN}"
     else:
-        why = ("`git -C <dir>` and `--git-dir` never match an excluded command, so this call "
-               "stays in the sandbox, where git cannot reach the remote. From your own "
-               "worktree the lone call does the same: worktrees of one repository share "
-               "branches, tags and remotes.")
-        if any(f[0] == "git" and any(w.value == "fetch" for w in f[1]) for f in found):
-            why += " A fetch fills FETCH_HEAD in your own worktree."
-    lines = [f"Refused by the {REASON_MARKER}: " + why
-             + " Run it as its own call; this form matches an entry of your "
-               "`sandbox.excludedCommands`, so it runs outside the sandbox as configured:"]
-    filtered, needs_value = False, False
-    for kind, new, ok, filters, *_, part_ticked in found:
-        line = "    " + " ".join(w.raw for w in new)
-        if not ok and "`" in line:
-            line += "   [a backtick keeps it in the sandbox]"
-        elif not ok:
-            line += ("   [matches no excluded command (`git -C` and `--git-dir` never do), so "
-                     "it runs inside the sandbox]")
+        cause = f"a `cd`, pipe, `$(...)`, file or other command keeps this call in {HIDDEN}"
+    lines, notes = [], []
+    for named in found:
+        line = "    " + " ".join(w.raw for w in named.words)
+        if not named.ok:
+            line += ("   [a backtick keeps it in the sandbox]" if "`" in line else
+                     "   [matches no excluded command: stays in the sandbox]")
         lines.append(line)
-        filtered = filtered or filters
-        needs_value = needs_value or any(
-            re.search(r"\$\{?(?!(HOME|USER|PATH|PWD)\b)[A-Za-z_]",
-                      re.sub(r"'[^']*'", "", w.raw)) for w in new)
-    lines.append("Put nothing else in that call: no `&&`, `cd`, pipe, file redirection, "
-                 "here-document or `$(...)`; `2>&1` is fine. Run the other parts as separate "
-                 "calls" + ("; they may keep their `cd`." if had_cd else "."))
-    if filtered:
-        lines.append("Its output went through a filter: read it whole, use gh's `--jq`, or "
-                     "filter ssh output on the remote side (`ssh host 'cmd | head'`).")
-    if needs_value:
-        lines.append("A variable in it has no value in a new call: put the value in literally "
-                     "(compute it in an earlier call).")
-    if any(w.value == "<file>" for _, new, *_ in found for w in new):
-        lines.append("Write the body with the Write tool and pass its path as `--body-file`.")
+    raws = [re.sub(r"'[^']*'", "", w.raw) for named in found for w in named.words]
+    if any(re.search(r"\$\{?(?!(HOME|USER|PATH|PWD)\b)[A-Za-z_]", raw) for raw in raws):
+        notes.append("Write a variable's value in literally.")
+    if any(w.value == "<file>" for named in found for w in named.words):
+        notes.append("Write the text to `<file>` with the Write tool.")
     if "title" in ticked:
-        lines.append("A title has no file option: write it yourself in place of `'<title>'`, "
-                     "without backticks, in single quotes.")
-    return "\n".join(lines)
+        notes.append("Write the title in `'<title>'`, without backticks.")
+    filtered = {named.words[0].value for named in found if named.filtered}
+    if any(named.filtered and named.words[0].value == "gh" and len(named.words) > 2 and (
+            named.words[1].value == "api" or named.words[2].value in ("list", "view", "checks"))
+           for named in found):
+        notes.append("Filter with `--jq`.")
+    if "ssh" in filtered:
+        notes.append("Filter on the ssh side.")
+    head = f"Refused by the {REASON_MARKER}: {cause}, so it fails. Run as its own call, sandbox on:"
+    if others:
+        notes.append("Other parts: own calls, same order, each under the condition it had in "
+                     "the call.")
+    tail = " ".join(notes + ["If it still fails, report the command and its message, not a "
+                             "missing key or login."])
+
+    def text(chosen: set[int]) -> str:  # in the order of the call, the left-out ones counted
+        left = [named.ok for i, named in enumerate(found) if i not in chosen]
+        more = [f"    (and {left.count(ok)} more, {what})" for ok, what in (
+            (True, "each its own call"),
+            (False, "with no form that leaves the sandbox")) if ok in left]
+        return "\n".join([head, *(lines[i] for i in sorted(chosen)), *more, tail])
+
+    chosen = {next((i for i, named in enumerate(found) if named.ok), 0)}
+    for i in range(len(found)):
+        if len(text(chosen | {i}).encode()) <= MAX_REASON:
+            chosen.add(i)
+    return text(chosen)
 
 
 def main(argv: list[str]) -> int:
     if len(argv) > 1 and argv[1] == "--check":
         if len(argv) < 3:
-            print("usage: pre_tool_sandbox_network.py --check '<command>'|- [--cwd <dir>]")
+            print("usage: pre_tool_sandbox_network.py --check '<command>'|- [--cwd <dir>] "
+                  "[--escape]")
             return 64
         cwd = argv[argv.index("--cwd") + 1] if "--cwd" in argv else os.getcwd()
-        found = judge(sys.stdin.read() if argv[2] == "-" else argv[2], cwd)
+        found = judge(sys.stdin.read() if argv[2] == "-" else argv[2], cwd,
+                      escape="--escape" in argv[3:])
         if found:
             print(found)
             return 2
@@ -1770,10 +2165,12 @@ def main(argv: list[str]) -> int:
         data = json.load(sys.stdin)
         if data.get("tool_name") != "Bash":
             return 0
-        command = (data.get("tool_input") or {}).get("command")
+        call = data.get("tool_input") or {}
+        command = call.get("command")
         if not isinstance(command, str):
             return 0
-        found = judge(command, data.get("cwd") or os.getcwd())
+        found = judge(command, data.get("cwd") or os.getcwd(),
+                      escape=call.get("dangerouslyDisableSandbox") is True)
     except Exception:  # a fault in this guard never blocks work
         return 0
     if found:

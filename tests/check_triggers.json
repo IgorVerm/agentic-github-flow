@@ -17,6 +17,7 @@
     "plugins/guards/scripts/run-python.sh", "plugins/guards/hooks/*",
     "tests/delete_guard_cases.py"],
   "tests/sandbox_network_guard.py": ["plugins/guards/scripts/pre_tool_sandbox_network.py",
+    "plugins/guards/scripts/start_sandbox_network.py",
     "plugins/guards/scripts/run-python.sh", "plugins/guards/hooks/*", "templates/pre-push",
     "tools/installer.py"],
   "tests/delete_guard_differential.py": ["plugins/guards/scripts/pre_tool_delete_guard.py",

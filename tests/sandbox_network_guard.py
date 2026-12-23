@@ -12,10 +12,14 @@ GitHub remotes. No command is run; the guard only reads the command and the repo
 BLOCK pairs a command with a line its refusal must contain: calls that escape the sandbox today
 (they stay inside, fail, and are retried outside) and must be turned away with the form that
 runs excluded. PASS lists calls it must leave alone: no faithful lone call exists, the call
-needs no network, or it is already in its excluded form. The end checks the cwd of the session
+needs no network, or it is already in its excluded form. KEPT (#135) lists calls refused because a
+network command in them fails inside the sandbox, and passed when they ask to leave it; FLAG the
+calls that ask to leave it. Every refusal is held to its size and to naming the sandbox, not a
+key, as the cause. The end checks the start sentence (start_sandbox_network.py), the cwd of the session
 itself, a sandbox that is off or has no entries, and the hook contract (JSON on stdin, "deny" or
 nothing on stdout, exit 0, never "allow" or "ask", never a block on a fault).
 """
+import concurrent.futures
 import json
 import os
 import shutil
@@ -26,6 +30,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, '..', 'plugins', 'guards', 'scripts', 'pre_tool_sandbox_network.py')
+START = os.path.join(os.path.dirname(HOOK), 'start_sandbox_network.py')
 HOOKS_JSON = os.path.join(HERE, '..', 'plugins', 'guards', 'hooks', 'hooks.json')
 TEMPLATE_PRE_PUSH = os.path.join(HERE, '..', 'templates', 'pre-push')
 
@@ -399,9 +404,24 @@ def run_all(tmp):
          'gh issue view -R %s 5' % O),
         ('cd %s && gh issue view 5 && cd ../other && gh pr list' % q,
          'gh pr list -R example-org/other'),
-        # git network next to another network command: listed, with a note and no escape advice
+        ('true && cd %s && gh issue view 5 | cat' % q, 'gh issue view -R %s 5\n' % O),
+        ('cd %s && gh pr create -R %s --title t --body b | cat' % (q, O),
+         '    gh pr create --head agent/x -R %s --title t --body b\n' % O),  # (5)
+        # an uncertain cd takes nothing from what precedes it, a `{ }` group nothing at all
+        ('cd %s && gh issue view 5 && cd ../other; git status' % q, 'gh issue view -R %s 5\n' % O),
+        ('cd %s && { echo a; echo b; } > b.md && gh issue comment 5 --body-file b.md' % q,
+         'gh issue comment -R %s 5 --body-file' % O),
+        ('cd "%s" && true && cd %s; cd %s; gh issue view 5' % (plain, q, q),
+         'gh issue view -R %s 5\n' % O),
+        ('cd %s && echo "$(echo "a # b")" && gh pr list' % q, '    gh pr list -R %s\n' % O),
+        ('cd %s && gh pr new --title t --body b' % q, 'gh pr new -R %s --head agent/x --title' % O),
+        # naming a branch does not switch it (third review of #270)
+        ('cd %s && git branch --show-current && gh pr view' % q, 'gh pr view agent/x -R %s\n' % O),
+        ('cd %s && git commit -m "new branch, no checkout" && gh pr create --title t --body b' % q,
+         'gh pr create -R %s --head agent/x --title t --body b\n' % O),
+        # git network next to another network command: gh's lone form, the other counted
         ('cd %s && gh pr list && git push origin agent/x' % q,
-         'git -C "%s" push origin agent/x   [matches no excluded command' % repo),
+         '    gh pr list -R %s\n    (and 1 more, with no form that leaves the sandbox)\n' % O),
         # ssh, scp, rsync: local paths absolute
         ("cd %s && ssh -o ConnectTimeout=5 box 'ls ~' | head" % q,
          "    ssh -o ConnectTimeout=5 box 'ls ~'\n"),
@@ -469,7 +489,7 @@ def run_all(tmp):
         # measured on Claude Code 2.1.322): the body goes through --body-file, without a cd too
         ("gh issue comment 5 --body 'a `x` b'",
          '    gh issue comment 5 --body-file "<file>"\n'),
-        ("gh issue comment 5 --body 'a `x` b'", 'Routine commands under the sandbox'),
+        ("gh issue comment 5 --body 'a `x` b'", 'a backtick, even in single quotes'),
         ('gh pr review 5 -b "see \\`x\\`" --approve',
          '    gh pr review 5 --body-file "<file>" --approve\n'),
         ("gh issue create --title t --body='a `x`' -l bug",
@@ -482,14 +502,14 @@ def run_all(tmp):
         ("gh issue edit 5 -t 'a `b`' --body '`c`'",
          '    gh issue edit 5 -t \'<title>\' --body-file "<file>"\n'),
         ("gh issue edit 5 -t 'a `b`'",
-         "in place of `'<title>'`, without backticks, in single quotes"),
+         "title in `'<title>'`, without backticks"),
         ("cd %s && gh issue comment 5 --body 'a `x`'" % q,
          '    gh issue comment -R %s 5 --body-file "<file>"\n' % O),
         ("cd %s && gh pr list && gh issue comment 5 --body 'a `x`' --jq '`'" % q,
-         '"<file>" --jq \'`\'   [a backtick keeps it in the sandbox]'),
+         '    gh pr list -R %s\n' % O),  # the form that runs outside comes first
         # ... and in a gh part the body rewrite did not touch (review of #227)
         ("gh issue comment 5 --body 'a `x`' && gh pr view 5 --jq '`'",
-         "    gh pr view 5 --jq '`'   [a backtick keeps it in the sandbox]\n"),
+         '    (and 1 more, with no form that leaves the sandbox)\n'),
         ("gh issue create -e --body 'a `x`'", '    gh issue create -e --body-file "<file>"\n'),
         # a short switch of the subcommand (gh 2.101.0 --help) that takes a value elsewhere
         ('gh pr review 5 -r -b "needs \\`x\\`"', '    gh pr review 5 -r --body-file "<file>"\n'),
@@ -531,19 +551,126 @@ def run_all(tmp):
         ('bash "%s/proj/../evil/tools/remote/run.sh" ' % root + 'a' * 32000,
          'longer than 32000 characters'),
     ]
+    # kind 5 (#135): refused as written, passed when the call asks to leave the sandbox
+    kept = [
+        ('gh issue view 5 | head', '    gh issue view 5\n'),
+        ("gh pr view 5 --json title | python3 -c 'pass'", '    gh pr view 5 --json title\n'),
+        ('gh pr diff 5 > out.txt', '    gh pr diff 5\n'),
+        ('gh pr view 5 2>/dev/null; true', '    gh pr view 5\n'),
+        ('x=$(gh pr view 5 --json state --jq .state); echo "$x"',
+         '    gh pr view 5 --json state --jq .state\n'),
+        ('echo "$(gh pr list -L 3)"', '    gh pr list -L 3\n'),
+        ('make test && gh pr checks 5', '    gh pr checks 5\n'),
+        ('for n in 12 13; do gh issue view $n; done', '    gh issue view 12\n'),
+        ('for n in 1 2; do [ $n = 2 ] && gh issue close $n; done', '    gh issue close $n\n'),
+        ('for n in $(seq 3); do gh issue view $n; done', "Write a variable's value in literally."),
+        ('if gh pr view 5; then echo yes; fi', '    gh pr view 5\n'),
+        ('timeout 60 gh pr checks 5 --watch', '    gh pr checks 5 --watch\n'),
+        ("gh issue comment 5 --body-file - <<'EOF'\nhi\nEOF",
+         '    gh issue comment 5 --body-file "<file>"\n'),
+        ('echo hi | gh issue comment 5 --body-file -',
+         '    gh issue comment 5 --body-file "<file>"\n'),
+        ("gh issue comment 5 --body 'a `x`' > out.txt", '    gh issue comment 5 --body-file'),
+        ('cd %s && gh pr list | python3 x.py' % q, '    gh pr list -R %s\n' % O),
+        ('cd %s && gh pr list | sort -o out.txt' % q, '    gh pr list -R %s\n' % O),
+        ("cd %s && gh pr view 5 | sed -n 's/a/b/w out.txt'" % q, 'gh pr view -R %s 5\n' % O),
+        ("cd %s && gh issue comment 5 --body-file - <<'EOF'\nhi\nEOF" % q,
+         'gh issue comment -R %s 5 --body-file "<file>"\n' % O),
+        ('cd %s && for n in 1 2; do gh issue view $n; done' % q, 'gh issue view -R %s 1\n' % O),
+        ('cd %s || exit 1; gh issue view 5' % q, 'gh issue view -R %s 5\n' % O),
+        ('cd %s && ( gh issue view 5 )' % q, 'gh issue view -R %s 5\n' % O),
+        ('cd %s && gh issue view 5 && cd - && gh pr list' % q, 'gh issue view -R %s 5\n' % O),
+        # the repository is named in the call: no need to know the folder's
+        ('cd "%s" && gh pr list -R example-org/x | python3 x.py' % plain,
+         '    gh pr list -R example-org/x\n'),
+        ('cd "%s" && gh api repos/example-org/x/pulls | python3 x.py' % plain,
+         '    gh api repos/example-org/x/pulls\n'),
+        # the order and the conditions of the call stay (review of #270, 1)
+        ('make test && gh pr merge 5 --squash', 'same order, each under the condition it had in the call'),
+        ('gh pr view agent/x 2>/dev/null || gh pr create --title t --body b --head agent/x',
+         'each under the condition it had in the call'),  # `||`: only if the first failed
+        ('gh pr checks 5 | cat; gh pr merge 5', '    gh pr checks 5\n    gh pr merge 5\n'),
+        # a folder counts where the cd surely ran, or in the chain behind it (3)
+        # a variable no longer certain stays, with the note (4)
+        ('if [ -f zz ]; then n=5; fi; gh issue close $n | cat', '    gh issue close $n\n'),
+        ('false && n=5; gh issue close $n | cat', '    gh issue close $n\n'),
+        ('for n in 1 2; do sleep 1; done; gh issue close $n', '    gh issue close $n\n'),
+        ('(n=5); gh issue close $n | cat', '    gh issue close $n\n'),
+        ('x=$(false) && n=5; gh issue close $n | cat', '    gh issue close $n\n'),
+        ('n=5; gh issue close $n | cat', '    gh issue close 5\n'),
+        ('true && n=5 && gh issue close $n | cat', '    gh issue close $n\n'),
+        # second review of #270: a value the shell would split, an input a lone call lacks, a
+        # body in the session's folder, a text that is no command
+        ("F='--state all'; gh pr list $F | cat", '    gh pr list $F\n'),
+        ('cat ids | while read n; do gh issue comment $n --body-file -; done',
+         '    gh issue comment $n --body-file "<file>"\n'),
+        ('cd %s && gh api repos/:owner/:repo/pulls | python3 x' % q, '    gh api repos/%s/pulls\n' % O),
+        ("gh pr create --title t --body \"$(cat <<'EOF'\nit's gh\nEOF\n)\"",
+         '    gh pr create --title t --body-file "<file>"\n'),
+        ('cd %s && x=$(gh pr view 5); cd "%s"; echo "$x"' % (q, plain), 'gh pr view -R %s 5\n' % O),
+        ('gh auth status | cat', 'fails. Run as its own call, sandbox on:\n    gh auth status\nOther'),
+        ("make x # it's; gh pr merge 5\ngh pr list", '    gh pr list\n'),  # (6)
+        ("cat > c.md <<'EOF'\nset GH_TOKEN=x\nEOF\ngh issue comment 5 --body-file c.md",
+         '    gh issue comment 5 --body-file c.md\n'),
+        # an unquoted brace beside a quote keeps even a lone call inside: named in quotes
+        ('gh api repos/{owner}/{repo}/pulls -q ".[0]"',
+         '    gh api "repos/{owner}/{repo}/pulls" -q ".[0]"\n'),
+    ]
     if repo.startswith(os.path.expanduser('~') + '/'):
         block.append(('cd "$HOME/%s" && gh issue view 3' % repo[len(os.path.expanduser('~')) + 1:],
                       'gh issue view -R %s 3' % O))
 
     passing = [
         # already a lone excluded call, or no network at all
-        'gh issue view 5', 'gh issue view 5 | head', 'ssh box uptime',
+        'gh issue view 5', 'ssh box uptime', 'gh api repos/{owner}/{repo}/pulls',
+        'gh api "repos/{owner}/{repo}/pulls" -q ".[0]"', 'gh pr view 5 2>&1; gh pr list',
+        # kind 5 leaves what works inside or was not measured (#135)
+        'gh pr view --help | head', 'gh --version; true', 'gh help api | head',
+        'export GH_CONFIG_DIR=/tmp/x; gh pr list | head', 'gh() { :; }; gh pr list | head',
+        'ssh box uptime | head', 'echo gh pr list | cat', "cat <<'EOF'\ngh pr list\nEOF",
+        # second review of #270: a here-document's text is no command, a folder whose cd failed
+        "git commit -m \"$(cat <<'EOF'\nFix it's\n\ngit push origin main is refused\nEOF\n)\"",
+        "git commit -m \"$(cat <<'EOF'\ngh pr merge 7 now runs alone\nEOF\n)\" && ls",
+        'cd %s || { echo no; gh issue close 5; exit 1; }' % q,
+        'if ! cd %s; then gh issue close 5; fi' % q, 'until cd %s; do gh issue close 5; done' % q,
+        'case $x in\n(a)\ncd %s\n;;\n(b)\ngh issue close 5\n;;\nesac' % q,
+        'if true; then cd %s; gh issue close 5; fi' % q,
+        'cd "%s/gone"; gh issue close 5 -R a/b | python3 x' % root,
+        'cd %s && git switch -c new && gh pr create --title t --body b' % q,
+        'cd %s && git checkout main; gh pr view | python3 x' % q,
+        'cd %s && git -C . switch -c new && gh pr create --title t --body b' % q,
+        'cd %s && git branch -m new && gh pr create --title t --body b' % q,
+        'x="$(export GH_TOKEN=y; gh pr list)"; echo "$x"',
+        'unset GITHUB_TOKEN && gh pr merge 5', 'cd %s && unset GITHUB_TOKEN && gh pr list' % q,
+        'export GH_TOKEN; gh pr list | cat', 'f() {\ngh pr merge 5\n}\nls',
+        'cd "%s" && gh pr new -R example-org/demo --title t --body b' % fork,
+        'cd "%s" && gh pr new --title t --body b' % fork, 'cat t | gh secret set FOO',
+        'cd %s && test -f x && { ls; cd "%s"; }; gh issue close 5' % (q, other_repo),
+        'gh version | head -1', 'git push -h | head', 'git ls-remote --get-url origin | cat',
+        'export GITHUB_TOKEN=x; gh pr list | head', 'cd %s && export GH_TOKEN=x; gh pr list' % q,
+        # a comment is no command (review of #270, 6)
+        'make test  # build first; git push origin agent/x later', '# later; gh pr merge 5\nls',
+        'ls # later (gh issue view 5)',
+        # the shell's folder is not certain: no repository is named (3), nor a head branch (5)
+        'cd %s || cd "%s"; gh issue close 5 | cat' % (q, other_repo),
+        'if [ -d x ]; then cd %s; else cd "%s"; fi; gh issue close 5' % (q, other_repo),
+        'true && cd %s; gh issue close 5' % q, 'f() { cd %s; }; gh issue close 5 | cat' % q,
+        'f() {\ncd %s\n}\ngh issue close 5' % q, 'ls | cd %s; gh issue close 5' % q,
+        'cd %s || gh issue close 5' % q, 'eval "cd %s"; gh issue close 5' % repo,
+        'case $x in\na)\ncd %s\n;;\nb)\ngh issue close 5\n;;\nesac' % q,
+        '{ cd %s; }; gh issue close 5' % q, 'cd %s && true && cd ../x; gh issue close 5' % q,
+        'while read d; do gh --version; cd %s; done; gh issue close 5' % q,
+        'cd "%s" && gh pr create -R example-org/demo --title t --body b' % fork,
+        # ... and what has no faithful lone form: no command is better than a wrong one
+        'cd "$X" && gh pr list | python3 x.py', 'gh issue close 5 --comment "$(cat c.md)"',
+        'cd %s && git fetch origin | python3 x.py' % q,
+        'git -C %s fetch origin 2>&1 | tail -3' % q,
         # #208: a body through a file, a body or title without a backtick, a backtick outside
         # gh, and -b/-t where they are not a body or title (a branch, an output template)
         'gh issue comment 5 --body-file b.md', "gh issue comment 5 --body 'plain text'",
         "gh pr create --title 'a b' --body x --head agent/x", "echo 'a `x`'",
         "git commit -m 'fix `x`'", "gh run list -b 'a`b'", "gh issue view 5 -t '{{.title}}`'",
-        "gh issue comment 5 --body 'a `x`' > out.txt", "gh issue comment 5 --body 'a `x`' --jq '`'",
+        "gh issue comment 5 --body 'a `x`' --jq '`'",
         "cd %s && gh pr view 5 --jq '`'" % q,  # no form runs outside: it keeps its backtick
         # another flag's value is not a body, in a group too (`-dm` ends in --milestone)
         "gh issue create --type '-b`x`' --body x", "gh pr create -dm '-b`x`' --body x",
@@ -579,30 +706,19 @@ def run_all(tmp):
         'cd %s && gh issue create --title "$(date)"' % q, 'cd %s && ssh box bash < run.sh' % q,
         'cd %s && gh secret set FOO < secret.txt' % q, 'cd %s && GH_TOKEN=x gh api user' % q,
         'cd %s && GH_REPO=a/b gh pr list' % q,
-        'cd %s && echo hi | gh issue comment 5 --body-file -' % q,
         "cd %s && ssh host bash -s <<'EOF'\nuptime\nEOF" % q,
-        "cd %s && gh issue comment 5 --body-file - <<'EOF'\nhi\nEOF" % q,
         'cd %s && gh issue comment 5 --body "$(cat <<\'EOF\'\nhi\nEOF\n)" && echo done' % q,
         'cd %s && gh issue comment 5 --body "$(cat <<\'EOF\'\nhi\nEOF\n)" > out.txt' % q,
         'cd "%s" && bash tools/remote/wait.sh l > "$TMPDIR/o"' % proj_wt,
         'cd "%s" && tools/remote/status.sh l | tee s.txt' % proj_wt,
-        'cd %s && gh pr list | python3 x.py' % q,
         'bash "%s/tools/remote/wait.sh" lane1 > /tmp/w.txt' % proj_wt,
         'bash "%s/tools/remote/wait.sh" lane1 $(git rev-parse HEAD)' % proj_wt,
         'cd %s && rsync -a --frobnicate x d/ host:x/' % q,
-        'cd %s && timeout 60 gh pr list' % q, 'cd %s && command gh pr list' % q,
-        'cd %s && exec gh pr list' % q, 'cd %s && gh api graphql -F owner={owner} -f query=q' % q,
-        'cd %s && gh pr list | sort -o out.txt' % q, "cd %s && gh pr list | sed -n 'w out.txt'" % q,
-        'cd %s && gh pr list | sort -uo out.txt' % q,
-        "cd %s && gh pr view 5 | sed -n 's/a/b/w out.txt'" % q,
+        'cd %s && gh api graphql -F owner={owner} -f query=q' % q,
         'cd %s && gh pr list &' % q,
         # globs: the shell would expand them against another folder (Fable audit finding 2)
         'cd %s && gh release create v1 dist/*' % q, 'cd %s && scp out/*.txt host:/tmp/' % q,
         'cd %s && rsync -a build/[ab] host:x/' % q, 'cd %s && gh release upload v1 dist/?.zip' % q,
-        # a second cd whose target is computed, or a later cd that cannot be followed
-        'cd %s && gh issue view 5 && cd "$X" && gh pr list' % q,
-        'cd %s && gh issue view 5 && cd - && gh pr list' % q,
-        'cd %s && gh issue view 5; pushd /tmp && gh pr list' % q,
         # ssh option values the rewrite cannot place
         'cd %s && ssh -o IdentityFile=k box uptime' % q,
         'cd %s && ssh -oIdentityFile=keys/k box uptime' % q,
@@ -651,12 +767,11 @@ def run_all(tmp):
         'cd %s && gh issue comment 5 -F "$TMPDIR/b.md"' % q,
         # loops, conditionals, other shapes
         'bash "%s/tools/remote/run.sh" lane1 -- \'cd /work/../x && ls\'' % proj_wt,
-        'cd %s && for n in 1 2; do gh issue view $n; done' % q,
         'cd %s && if true; then git push; fi' % q,
         'cd "$W" && gh issue view 5', 'cd - && gh issue view 5', 'cd && gh issue view 5',
-        'cd %s || exit 1; gh issue view 5' % q, 'echo cd %s && echo gh' % q,
+'echo cd %s && echo gh' % q,
         "cd %s && echo 'gh issue view 5'" % q, "cd %s && git commit -m 'git push later'" % q,
-        'cd %s && gh issue view "5' % q, 'cd %s && ( gh issue view 5 )' % q,
+        'cd %s && gh issue view "5' % q,
         "ssh host 'cat /a/../b'", 'scp %s/../x host:' % repo, "bash <<< 'gh pr list'",
     ]
 
@@ -670,8 +785,14 @@ def run_all(tmp):
                               text=True, env=env)
 
     failures = []
+    # the calls judged from `elsewhere` do not depend on each other: run a few at a time
+    wanted = [(c, ()) for c, _ in block + kept] + [(c, ()) for c in passing] + [
+        (c, ('--escape',)) for c, _ in kept]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        done = dict(zip(wanted, pool.map(
+            lambda item: run(['--check', item[0], '--cwd', elsewhere, *item[1]], full), wanted)))
     for command, expected in block:
-        result = run(['--check', command, '--cwd', elsewhere], full)
+        result = done[command, ()]
         if result.returncode != 2 or expected not in result.stdout:
             failures.append('BLOCK %r: rc %d, wanted %r in:\n%s%s' % (
                 command, result.returncode, expected, result.stdout, result.stderr))
@@ -679,11 +800,41 @@ def run_all(tmp):
             failures.append('BLOCK %r: the reason advises an escape:\n%s' % (command,
                                                                             result.stdout))
     for command in passing:
-        result = run(['--check', command, '--cwd', elsewhere], full)
+        result = done[command, ()]
         if result.returncode != 0:
             failures.append('PASS %r: rc %d:\n%s%s' % (command, result.returncode, result.stdout,
                                                       result.stderr))
-    checks = len(block) + len(passing)
+    # kind 5: refused as written, passed with the flag, since no lone form does the whole
+    for command, expected in kept:
+        result = done[command, ()]
+        if result.returncode != 2 or expected not in result.stdout:
+            failures.append('KEPT %r: rc %d, wanted %r in:\n%s%s' % (
+                command, result.returncode, expected, result.stdout, result.stderr))
+        flagged = done[command, ('--escape',)]
+        ticked = "'a `x`'" in command or 'repos/{owner}' in command
+        if flagged.returncode != 0 and not ticked:
+            failures.append('KEPT %r with the flag: %s' % (command, flagged.stdout))
+        block.append((command, expected))
+    # kind 6: every part matches an entry, so the flag is not needed; kinds 1 to 4 do not read it
+    for command, rc, expected in (
+            ('gh pr list', 2, 'without that flag:\n    gh pr list\n'),
+            ('gh pr list 2>&1; git push origin main', 2, 'without that flag:\n    gh pr list 2>&1;'),
+            ('gh issue create --title t --body "%s"' % ('x' * 600), 2, 'that flag, unchanged.'),
+            ('cd %s && gh pr list' % q, 2, 'gh pr list -R %s' % O),
+            ('python3 x.py', 0, ''), ('gh pr list && make', 0, ''), ('gh pr diff 5 > f', 0, ''),
+            ('gh issue close 5 --comment "$(cat c.md)"', 0, '')):
+        result = run(['--check', command, '--cwd', elsewhere, '--escape'], full)
+        if result.returncode != rc or expected not in result.stdout:
+            failures.append('FLAG %r: rc %d: %s' % (command, result.returncode, result.stdout))
+    # every refusal: about 500 bytes beyond a long command, and never a key as the cause
+    for command, _ in block:
+        text = done[command, ()].stdout.strip()
+        first = next((x for x in text.split('\n') if x.startswith('    ')), '')
+        if len(text.encode()) > max(500, 420 + len(first.encode())):
+            failures.append('BYTES %r: %d:\n%s' % (command[:80], len(text.encode()), text))
+        if 'longer than' not in text and 'loosely' not in text and not ('hides ~/.ssh' in text and 'not a missing key' in text):
+            failures.append('CAUSE %r: %s' % (command[:80], text))
+    checks = 2 * len(block) + len(kept) + 8 + len(passing)
 
     # the session's own folder: gh needs no -R, git and listed or unlisted scripts lose the cd
     same = ((repo, 'cd %s && gh issue view 3 | head' % q, '    gh issue view 3\n'),
@@ -714,6 +865,28 @@ def run_all(tmp):
             if result.returncode != 0:
                 failures.append('%s refused %r: %s' % (what, command, result.stdout))
         checks += len(sample)
+    # an entry that spans `cd` or `git -C` does not let one out: the lone form is still named, and
+    # the flag is not called needless (review of #270, 2)
+    wide = settings('claude-wide', ['gh *', 'git *', 'cd *', 'git -C *'])
+    for command, cwd, expected in (
+            ('git -C %s push origin agent/x' % q, repo, '    git push origin agent/x\n'),
+            ('cd %s && gh issue view 5' % q, elsewhere, '    gh issue view -R %s 5\n' % O)):
+        for flag in ((), ('--escape',)):
+            result = run(['--check', command, '--cwd', cwd, *flag], wide)
+            if result.returncode != 2 or expected not in result.stdout:
+                failures.append('wide entries %r %s: %s' % (command, flag, result.stdout))
+            checks += 1
+    for command in ('git commit -C HEAD~1 && git push origin main', 'git grep -C3 f; gh pr list'):
+        result = run(['--check', command, '--cwd', repo], wide)  # every part matches
+        if result.returncode != 0:
+            failures.append('wide entries, runs outside %r: %s' % (command, result.stdout))
+        checks += 1
+    for command in ('git -C %s push origin agent/x' % q, 'gh pr list # a `b`',
+                    'gh pr list # x | y > z'):  # no lone form, or not certainly outside
+        result = run(['--check', command, '--cwd', elsewhere, '--escape'], wide)
+        if 'without that flag' in result.stdout:
+            failures.append('wide entries, the flag %r: %s' % (command, result.stdout))
+        checks += 1
     # without the script entries no script call is refused
     for command in ('cd "%s" && tools/remote/status.sh lane2' % proj_wt,
                     '"%s/tools/remote/wait.sh" l' % proj_wt):
@@ -773,9 +946,36 @@ def run_all(tmp):
         failures.append('--check without a command')
     checks += 1 + len(passes) + 2
 
+    # the flag reaches the hook, and the sentence at the start of a session or subagent
+    result = hook({'tool_name': 'Bash', 'cwd': elsewhere, 'tool_input': {
+        'command': 'gh pr list', 'dangerouslyDisableSandbox': True}})
+    if 'without that flag' not in result.stdout:
+        failures.append('hook contract, the flag: %r' % result.stdout)
+    for event, claude, wanted in (('SessionStart', full, True), ('SubagentStart', full, True),
+                                  ('SessionStart', off, False), ('SessionStart', empty, False),
+                                  ('Stop', full, False)):
+        env = dict(os.environ, CLAUDE_CONFIG_DIR=claude)
+        result = subprocess.run([sys.executable, START], capture_output=True, text=True, env=env,
+                                input=json.dumps({'hook_event_name': event}))
+        out = json.loads(result.stdout)['hookSpecificOutput'] if result.stdout else {}
+        text = out.get('additionalContext', '')
+        if result.returncode or bool(text) != wanted or (wanted and (
+                out['hookEventName'] != event or '`git push *`' not in text
+                or 'not a missing key' not in text or text.count('. '))):
+            failures.append('start sentence, %s: %r' % (event, result.stdout))
+    checks += 6
+    # the sentence claims no more than the entries (review of #270)
+    narrow = settings('claude-narrow', ['gh pr *', 'git push *'])
+    result = subprocess.run([sys.executable, START], capture_output=True, text=True,
+                            env=dict(os.environ, CLAUDE_CONFIG_DIR=narrow),
+                            input=json.dumps({'hook_event_name': 'SessionStart'}))
+    if '(`gh pr *`, `git push *`)' not in result.stdout:
+        failures.append('start sentence, narrow entries: %r' % result.stdout)
+    checks += 1
+
     # the plugin does not wire it: it is opt-in through the installer (--guards sandbox)
     with open(HOOKS_JSON) as handle:
-        if 'pre_tool_sandbox_network.py' in handle.read():
+        if 'sandbox_network.py' in handle.read():
             failures.append('hooks.json wires the opt-in guard for everyone')
     checks += 1
 

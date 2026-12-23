@@ -261,7 +261,8 @@ this chat's own worktree (no new one: the successor works on the branch in fligh
 build output). The tool refuses unless the issue's newest claim comment names this chat's
 `local_<sessionId>` or worktree, and lets this chat stay in the worktree. A new claim comment
 names the new chat and that worktree. Exit 0 also notes the hand-over (`handover_note.py`);
-once the brief came back "delivered", this chat archives itself (`get_session "self"`, then
+once the brief came back "delivered" and the effort was checked (`issue-handover` step 5.6),
+this chat archives itself (`get_session "self"`, then
 `archive_session "self"`, reason `handed #<issue> over in place to local_<id>`), so nothing can
 wake it to work beside its successor: an archived chat takes no message. The archive leaves the
 worktree in place, since the app did not make it (no `worktreePath`; measured, #80), and the
@@ -308,9 +309,25 @@ What works, from Bash in a turn a notification began, with no click and no promp
   somewhere else" (CLI 2.1.292); measured again on 2026-11-17 (#80) it was delivered, both when
   the old chat itself started the successor and when another session did, so a hand-over before
   the branch is ready continues in the worktree in flight (`start_issue_chat.py --handover`);
+- the effort does not come along (#264, measured 2026-12-22, CLI 2.1.322, desktop app 2.1.354):
+  the opened chat answers on its model's default (`high` on `claude-opus-5-5`, `medium` on
+  `claude-opus-5-6` and `claude-fable-5-2`), and `claude --desktop` refuses `--effort`. So the
+  starting chat calls `set_session_effort` before the brief and proves the level after it
+  (`issue-handover` steps 5.5 and 5.6); every start by this route does the same: a hand-over in
+  place, an overview, a rollover;
 - `send_message` to `local_<sessionId>` with the brief came back "delivered; its turn has
   started"; the new chat then ran `set_session_title` and `move_sessions ["self"]` into the
   repository's section.
+
+**When the effort is not proven.** `start_issue_chat.py --check-effort` reads the field `effort`
+of the answers after the brief in the new chat's transcript; its header has the exit codes.
+`fail:` names the level they ran on: call `set_session_effort` once more, which counts from the
+chat's next turn, and tell the user; a later check still says `fail:`, since it compares every
+answer after the brief, but its `newest:` shows whether the correction took.
+`unsure:` mostly means no answer yet: run it once more. A
+refused `set_session_effort` is the user's or the classifier's decision: no other way round, and
+the brief still goes out. In each case the chat has, or gets, its brief and works on, so the
+hand-over goes on, and the report names the level asked and the level read.
 
 It needs the terminal CLI logged in with the user's own account (`claude auth login`;
 `claude auth status` shows `"loggedIn": true`) and, for an unattended chain, one narrow allow
@@ -443,13 +460,13 @@ its adapter skill's. Without supported tools, give the user the prepared brief.
 | `start_session` | starts a separate chat; `initiation: "user_asked"` starts it now; `"own_initiative"` only shows a card the user clicks | refused with `"user_asked"` in a turn the user did not type, so an issue chat uses it only for the card; `context: "fresh"` needs `prompt` (the brief) and `background` (at least 80 characters); `use_worktree: true` gives it its own worktree, cut from `source_branch`; a chat it starts for other work is a side chat, whose brief ends with the self-archive sentence (§4 *Side chats*) |
 | `detach_session` | moves a session this chat started to top level: no longer archived with it; cannot be undone | only for a session this chat started, or `"self"` when another session started this one; refused for a session the user placed and for one that shares another session's worktree |
 | `archive_session` | stops a session and by default removes its app-made worktree; `"self"` ends this conversation after the result; reversible from the Archived list | also archives its side sessions that share its worktree or have finished, without the guard checking them; refuses a session that is still working or has live background work, a pinned one, and one open on screen unless the user allowed it |
-| `get_session` | `"self"` or an id: `worktreePath`, `parentSessionId`, `detached`, `isRunning`, `model` | it reports no effort; a chat's own effort is in `$CLAUDE_EFFORT` of its Bash |
+| `get_session` | `"self"` or an id: `worktreePath`, `parentSessionId`, `detached`, `isRunning`, `model`, `effort` | `effort` is missing until it was set in the app; a chat's own effort is in `$CLAUDE_EFFORT` of its Bash |
+| `set_session_effort` | sets a session's effort from its next turn on; the result names the level that will apply | `session` is the target's `label` from `get_session`: without it auto mode gave no verdict on two calls (#264); the app may ask the user first, or in auto mode the classifier decides, unless an allow rule covers it |
 | `request_keep_awake` | keeps the machine from idle sleep; `until: "session_idle"` also covers follow-up turns until the session is idle for about 5 minutes | a closed lid still sleeps; in auto mode the classifier decides each call unless an allow rule covers it |
 
 Uncertain, so a chat stops and reports rather than guessing:
 
-- Whether the effort passed to `claude --bg` holds after the session moves to the desktop app
-  (`get_session` reports none). Never `claude rm` in this route: its help says it deletes a
+- Never `claude rm` in this route: its help says it deletes a
   background session "and its worktree when that is safe", which for a session started in a
   worktree it did not make is not measured. A failure takes the fallback of `issue-handover`
   step 5 and stops the archive.
@@ -473,7 +490,8 @@ path of the script in the installer's clone (`~/.agentic-github-flow/plugins/<pl
 where Claude Code loads the skills from), in each spelling the agents write it; the read-only
 scripts (`next_issue.py`, `overview_state.py`, `chat_archivable.py`, `waiting_prompt.py`, the
 core plugin's `overlap_check.py`) the same
-way; and `start_session`, `detach_session` and `request_keep_awake`; an allow rule for
+way; and `start_session`, `detach_session`, `set_session_effort` and `request_keep_awake`; an
+allow rule for
 `archive_session` only together with the guard hook; and, where the user grants the push of a
 chat's own task branch or switches automatic merging on, the core plugin's `push_branch.py`
 and `merge_pr.py` the same way (never `git push`, `gh pr merge` or `gh pr ready`
@@ -578,8 +596,9 @@ every repository that uses issue chats (`DESIGN_DECISIONS.md`, 2026-11-27, #168)
 *A hand-over before the branch is ready*, in place: (1) end its own live work (`issue-handover`);
 (2) bring the notes file up to date and post the `overview state:` comment; (3)
 `start_issue_chat.py --handover "<overview worktree>" "<title prefix>#<n> · overview <k+1>"` on the
-settings' model and effort; (4) the claim comment naming the new chat and the worktree; (5) the
-brief by `send_message`: the start of `issue-handover` step 5 (title, sidebar section, its
+settings' model and effort; (4) the claim comment naming the new chat and the worktree; (5)
+the effort and the brief (`issue-handover` steps 5.5 and 5.6) by `send_message`: the start of
+`issue-handover` step 5 (title, sidebar section, its
 worktree, the primary checkout only for the tools named above), then this section, the
 repository's overview document, `overview_state.py` as the one way to read the issue, and what
 the user is waiting on; (6) after "delivered", `get_session "self"` and

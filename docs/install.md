@@ -428,6 +428,8 @@ switches automatic merging on (below), allow the core plugin's two gates the sam
 "Bash(python3 ~/.agentic-github-flow/plugins/core/scripts/merge_pr.py *)"
 ```
 
+An allow rule for `mcp__ccd_session_mgmt__set_session_effort` lets a chat give the next one the
+effort the settings name; while it is refused, the next chat runs on its model's default (#264).
 An allow rule for `mcp__ccd_session_mgmt__archive_session` lets chats archive themselves without
 a click; the plugin's hook still denies any archive whose worktree is not clean and on GitHub
 (or, in local-main mode, landed). The automatic start of the next chat needs the Claude Code

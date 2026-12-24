@@ -52,7 +52,10 @@ user's request supplies it.
      on the issue: S in full, the branch, the worktree, the checks and the evidence paths, what
      is not covered, the `Efficient design:` and `Proposed Verified:` lines. Write nothing more
      to the branch.
-  2. **Look first:** in `list_threads`, any integrator of this issue. One at S: go to 4 with it.
+  2. **Look first:** in `list_threads`, any integrator of this issue. One at S: go to 4 with it;
+     if it had sent S back, first send it the URL of the new hand-over at S
+     (`send_message_to_thread`): in 4 only an acceptance after that message counts, with a new
+     `integrator accepted <S>:` comment.
      One at another commit: correct it to S with `send_message_to_thread` and go to 4, or stop it
      first; never run two.
   3. **Start it:** a fresh chat (`create_thread` as in *Create a fresh chat*, titled `<title

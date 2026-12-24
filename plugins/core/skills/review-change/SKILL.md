@@ -91,8 +91,9 @@ Fable 5.2`; the core rules' signature), without parentheses.
 
 In local-main mode there is no pull request and no script to run: the author hands over an
 exact commit S on the issue. Run steps 1, 3 and 4 on S (`git diff <landing>...S`); post the
-findings on the issue, signed `🤖 <agent> (review):` and naming S. Without any, or with one on the
-line alone (verified-line.md), land S yourself as §2 of `ship-change`'s `local-main.md` says.
+findings on the issue, signed `🤖 <agent> (review):` and naming S. Without any, or with
+only a line that verified-line.md lets you correct yourself, land S as §2 of `ship-change`'s
+`local-main.md` says; else S goes back.
 
 ## Gotchas
 

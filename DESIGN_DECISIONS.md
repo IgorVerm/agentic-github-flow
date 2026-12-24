@@ -519,7 +519,9 @@ decision point is twice the limit, at most 900k: measured, a 1M context window a
 compaction at about 967k–977k kept a 600k chat from reaching 1.2M; asked on #82, the maintainer
 chose "optie 1, plafond op 900k" (option 1, a ceiling at 900k). Measured before (issue
 #82): Fable building chats reached 190–280k before their first model code, so they handed over
-at 300k at or just after their first write. **Binds:** `context_limit.py`,
+at 300k at or just after their first write. **Since then (#267):** Claude Code 2.1.334 compacts at
+about 367k by default, before 600k and 900k; the values stand, the hook says when one is out of
+reach, and each person sets their own window (`docs/install.md`). **Binds:** `context_limit.py`,
 `start_issue_chat.py`, `skills/issue-handover/method.md` §1 and §4, `tests/context_limit.py`,
 `tests/start_issue_chat.py`. **Review by:** with the entry of 2026-11-17. **Detail:** issue #82.
 

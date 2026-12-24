@@ -36,13 +36,19 @@ The records live in ~/.cache/agentic-github-flow/context-limits (AGENTIC_GITHUB_
 replaces it), outside CLAUDE_PLUGIN_DATA, which start_issue_chat.py does not get.
 
 The decision point D is twice the limit, at most 900k (the maintainer, 2026-11-22: "optie 1,
-plafond op 900k"): 600k for a 300k chat, 900k for a 600k chat, below the automatic compaction
-at about 967k-977k that would otherwise come first (a limit above 900k is its own decision point).
+plafond op 900k"): 600k for a 300k chat, 900k for a 600k chat (a limit above 900k is its own
+decision point).
+
+Claude Code's own automatic compaction may come before L or D (#267): since 2.1.334 at about 367k
+unless the person set another window (docs/install.md, *Issue chats without a click*). The hook
+reads that window (compaction_point) and says a value the chat cannot reach; it changes neither
+the value nor anyone's settings. It reads the settings files once per session and at each note.
 
   PostToolUse, context >= L      note to the chat, again per further 25k: finish the step you
                                  are on and hand over, unless you judge you are close to a
                                  solution, then finish it first; at D the user decides.
                                  A subagent (agent_id): wrap up and report back now.
+  PostToolUse, first of a chat   where Claude Code compacts below L: a note that says so.
   PreToolUse, context >= D       main thread: refuse every tool but asking the user
   and no grant covering it       (AskUserQuestion, a blocked wrap_up), loading a skill, stopping
                                  a task, the desktop app's session and turn tools, ToolSearch,
@@ -59,7 +65,10 @@ at about 967k-977k that would otherwise come first (a limit above 900k is its ow
                                  with `origin.kind` "human" newer than the stop. A notification,
                                  another session's or a subagent's message ("task-notification",
                                  "peer") grants nothing (measured in transcripts, 2026-11-17).
-  context below L again          (compaction) notes, stop and grant are cleared.
+  context below L again          (compaction) notes, stop and grant are cleared, and the next
+                                 PostToolUse says so with the context as it is: the earlier note
+                                 lives on in the compaction's summary, in messages kept beside it
+                                 and in other chats, and compacted chats handed over on it (#267).
 
 It never blocks over its own failure (no transcript, unreadable state: pass). Deny is exit 2 with
 the reason on stderr; notes are JSON `additionalContext` on stdout. State lives per session (and
@@ -86,6 +95,10 @@ from question_label import chat_issue, state_dir  # noqa: E402
 
 DEFAULT_LIMIT = 300_000
 CEILING = 900_000      # the decision point: twice the limit, at most this (#82)
+# Claude Code's own automatic compaction (code.claude.com/docs/en/model-config.md, *Compaction near
+# 400K on a 1M model*, read 2026-12-24): the default window, the version it came with, and how far
+# below its window it runs ("about 367K" at 400K, "about 967K" at 1M).
+AUTO_WINDOW, AUTO_SINCE, COMPACTS_BELOW = 400_000, (2, 1, 334), 33_000
 RECORDS_ENV = "AGENTIC_GITHUB_FLOW_LIMIT_RECORDS"
 # `label `a`: `600k`` or `labels `a`, `b`: `600k``: the labels, then the colon and the count.
 LABEL_LIMIT = re.compile(r"labels?\s+((?:`[^`]+`[\s,]*(?:and\s+|or\s+)?)+?)\s*:\s*`?([^`;|]*)`?",
@@ -108,9 +121,8 @@ OPERATORS = {";", "&&", "||", "|", "&", "\n"}
 
 
 def decision_point(lim: int) -> int:
-    """Where the user decides whether a chat works on: twice the limit, at most CEILING, which
-    stays below Claude Code's automatic compaction (about 967k-977k with a 1M window, measured
-    2026-11-22), so a 600k chat reaches it."""
+    """Where the user decides whether a chat works on: twice the limit, at most CEILING, which a
+    600k chat reaches only when Claude Code's window is 1M (compaction_point)."""
     return min(2 * lim, max(CEILING, lim))
 
 
@@ -292,8 +304,60 @@ def context_now(path: str, sidechain: bool) -> int | None:
             return None
         u = m.get("usage") or {}
         return ((u.get("input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
-                + (u.get("cache_read_input_tokens") or 0))
+                + (u.get("cache_read_input_tokens") or 0)) or None  # 0: an API error's record
     return tail_records(path, want)
+
+
+def settings_file(path: str) -> dict:
+    """A Claude Code settings file, {} when missing or unreadable (a symlink is followed)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def set_window(top: str, model: str):
+    """The auto-compact window the user or the project set, in Claude Code's order: the variable,
+    then the project's local, the project's and the user's settings file, in each the model's own
+    entry (where /autocompact saves) before the general one. None: nothing set; False: automatic
+    compaction is off, or runs at a percentage this hook does not work out."""
+    env = os.environ
+    if any(env.get(name, "").lower() in ("1", "true", "yes", "on")
+           for name in ("DISABLE_AUTO_COMPACT", "DISABLE_COMPACT")) or \
+            env.get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"):
+        return False
+    user = env.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    files = [settings_file(path) for path in (os.path.join(top, ".claude", "settings.local.json"),
+                                     os.path.join(top, ".claude", "settings.json"),
+                                     os.path.join(user, "settings.json"))]
+    if next((f["autoCompactEnabled"] for f in files if "autoCompactEnabled" in f), True) is False:
+        return False
+    found = tokens(env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", ""))
+    for f in files:
+        own = f.get("modelSettings")
+        own = own.get(model) if isinstance(own, dict) else None
+        own = own.get("autoCompactWindow") if isinstance(own, dict) else None
+        found = found or own or f.get("autoCompactWindow")
+    return found if isinstance(found, int) else None
+
+
+def compaction_point(top: str, data: dict, path: str) -> int | None:
+    """About where Claude Code compacts this session by itself, None when it does not or that is
+    not known. Not seen: managed settings, the --autocompact flag, and the sessions the
+    documentation lists as running past the default window."""
+    newest = tail_records(path, lambda r: r if r.get("type") == "assistant" and
+                          "usage" in (r.get("message") or {}) else None) or {}
+    model = re.sub(r"(\[1m\]|-\d{8})+$", "", str((newest.get("message") or {}).get("model") or ""))
+    window = set_window(top, model)
+    if window is False:
+        return None
+    size = (data.get("context_window") or {}).get("context_window_size") or 1_000_000
+    if window is None:
+        version = tuple(int(n) for n in re.findall(r"\d+", str(newest.get("version") or ""))[:3])
+        window = AUTO_WINDOW if version >= AUTO_SINCE else size
+    return min(window, size) - COMPACTS_BELOW
 
 
 def human_answer_since(path: str, since: str) -> bool:
@@ -439,6 +503,7 @@ def main() -> int:
     if ctx < lim and any(key in state for key in ("noted", "stopped_at", "stopped_time", "granted_until")):
         for key in ("noted", "stopped_at", "stopped_time", "granted_until"):
             state.pop(key, None)  # compacted or cleared below the limit
+        state["fell"] = True
         save(spath, state)
 
     if event == "PreToolUse":
@@ -483,19 +548,43 @@ def main() -> int:
                                    f"at the decision point. Follow that answer: to hand over, or to "
                                    f"work on; working on is allowed until "
                                    f"{k(state['granted_until'])}, then ask again.")
+    if state.pop("fell", None):
+        save(spath, state)
+        if ctx < lim:
+            return note("PostToolUse", f"context limit: the context is {k(ctx)} now, after a "
+                                       f"compaction, below the limit ({k(lim)}). Whatever says this "
+                                       f"chat is past its limit (the summary, an earlier note, "
+                                       f"another chat) no longer holds: do not hand over for "
+                                       f"context, go on with the task, unless a successor has "
+                                       f"already started. A new note comes at the limit.")
+    if not sub and state.get("reach_checked") != lim:
+        state["reach_checked"] = lim
+        save(spath, state)
+        point = compaction_point(top, data, transcript)
+        if point and ctx < point <= lim:
+            return note("PostToolUse", f"context limit: this chat's limit ({k(lim)}) is out of reach: "
+                                       f"Claude Code compacts this session by itself at about "
+                                       f"{k(point)}. Say so in your next report to the user: "
+                                       f"`/autocompact` moves that point, HANDOFF.md holds the limit.")
     if ctx < lim or ctx < state.get("noted", 0) + STEP:
         return 0
     state["noted"] = ctx
     save(spath, state)
+    point = compaction_point(top, data, transcript)
+    early = point is not None and ctx < point <= hard
+    first = (f"Claude Code compacts this session by itself at about {k(point)}, before the "
+             f"{k(hard)} where " if early else f"at {k(hard)} ")
     if sub:
         return note("PostToolUse", f"context limit: this subagent's context is {k(ctx)}, past the "
-                                   f"limit ({k(lim)}). Wrap up and report back now; at {k(hard)} "
+                                   f"limit ({k(lim)}). Wrap up and report back now; {first}"
                                    f"its tools stop.")
     return note("PostToolUse", f"context limit: the chat for issue #{issue} is at {k(ctx)} context, "
                                f"past the limit ({k(lim)}); every further call re-reads it. Finish "
                                f"the step you are on and hand over (issue-handover), unless you "
-                               f"judge you are close to a solution: then finish that first. At "
-                               f"{k(hard)} the user decides whether this chat works on.")
+                               f"judge you are close to a solution: then finish that first. After "
+                               f"a compaction this note no longer holds. "
+                               f"{first[0].upper()}{first[1:]}the user decides whether this chat "
+                               f"works on.")
 
 
 if __name__ == "__main__":

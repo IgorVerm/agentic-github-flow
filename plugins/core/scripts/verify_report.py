@@ -26,7 +26,9 @@ says so. It prints Markdown on stdout, to paste into an issue comment:
              parsed by verified_line.py: how many name each kind (a body may name several), how
              many have no line or one that does not parse, and how many a reviewer disputed (a
              review comment with an item `Verified line disputed:`, verified_line.py's
-             disputed()).
+             disputed()). For a landing on local main the dispute is read from its issue's
+             comments, the landing comments left out; the line the author proposed in the
+             hand-over (`Proposed Verified: ...`, local-main.md §2) is not read.
   seconds    the runs of `fast` and `full` in verify.py's local record (record_path() there owns
              where it is and its header the format) dated in the period: runs, failed, median,
              longest and total seconds. The record is local, so it holds this machine's runs only.

@@ -32,8 +32,9 @@ occasion confirms what its author already believed.
    stays. It is a script that drives the product from outside, or, where it must be built with
    the code, a patch that adds it, never committed. It becomes a standing check only when it
    protects a critical system and passes the admission test.
-5. **Write the one `Verified:` line** in the pull request body, or the landing comment in
-   local-main mode, where whoever lands writes it: `Verified: <kind>: <evidence>`, the kind
+5. **Write the one `Verified:` line** in the pull request body, or in local-main mode the
+   landing comment (proposed in the hand-over when a reviewer lands it: `ship-change`,
+   `local-main.md` §2): `Verified: <kind>: <evidence>`, the kind
    `goal`, `tests`, `standing-check`, `run`, `seen`, or `none` with its reason; several joined
    by `;`. A check from step 4 is named by its comment's URL. Claim only what ran: where `full`
    is CI's, `tests: fast passed; full left to CI`. The format's owner, which checks

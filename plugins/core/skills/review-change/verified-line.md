@@ -6,10 +6,11 @@ line's format belongs to `verified_line.py`, the kinds of evidence and the admis
 
 1. **It parses.** With a pull request, run
    `python3 <plugin>/scripts/verified_line.py check --pr <n>`, which reads the pull request body
-   itself. If the body has no line, or the line fails the check, that is a finding. In local-main mode, where you land S, the author hands over evidence and no line:
-   you write the landing's one line into the landing comment (the `ship-change` skill's
-   `local-main.md` §2 steps 3 and 4) from that evidence, checked as 2 to 4 say, and run
-   `check --body-file <file>` on that comment's file before it lands.
+   itself. If the body has no line, or the line fails the check, that is a finding.
+   In local-main mode, where you land S, the line to check is `Proposed Verified:` in the
+   author's hand-over (the `ship-change` skill's `local-main.md` §2 step 1): a hand-over without
+   one, or one that would not parse without the word `Proposed`, is a finding too. Run
+   `check --body-file <file>` on your landing comment's file before it lands.
 2. **The evidence is real.** Rerun any cheap command the line names. Run a task check only from
    the issue comment the line names by URL. First check that the account that posted it is the
    account the change comes from (`gh pr view <n> --json author`, or the author of the hand-over
@@ -29,3 +30,15 @@ line's format belongs to `verified_line.py`, the kinds of evidence and the admis
    defect, and see the check fail.
 
 A finding about the line opens with `Verified line disputed:`, which the report counts.
+
+In local-main mode the outcome is one of two:
+
+- **Confirmed:** the proposed line, without `Proposed`, is the landing's line. You may add
+  evidence of what you ran yourself.
+- **Disputed:** before anything lands, post the finding on the issue in a comment of its own that
+  opens `🤖 <agent> (review): Findings at <S>`: the report counts no dispute that stands in the
+  landing comment or under another role. When the issue's check is not shown to be met, or the
+  author must do or show more, S goes back; the author's next hand-over carries a new proposed
+  line, and at an unchanged S only that line needs checking again. When only the line is wrong
+  and what you checked yourself shows that S meets the issue's check, land S with your corrected
+  line; the comment with the dispute stays.

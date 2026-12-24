@@ -51,8 +51,8 @@ The pull request body, the issue it closes with its comments, the repository's `
   where what changed would do and no bound is stated, is a finding.
 - **Verified line:** the body's `Verified:` line, checked against the diff as
   [verified-line.md](verified-line.md) says ([verified_line.py](../../scripts/verified_line.py)
-  owns the format). With a pull request, a missing, failing or unproven line is a finding;
-  in local-main mode you write it (verified-line.md step 1).
+  owns the format). A missing, failing or unproven line is a finding; in local-main mode the
+  line is the hand-over's `Proposed Verified:`.
 - **Overlap:** the body's `Overlap` line (the `ship-change` skill's step 5). A conflict it names
   that the change does not settle is a finding.
 - **Tests:** the checks the repository requires for this kind of change ran and pass (the
@@ -91,8 +91,9 @@ Fable 5.2`; the core rules' signature), without parentheses.
 
 In local-main mode there is no pull request and no script to run: the author hands over an
 exact commit S on the issue. Run steps 1, 3 and 4 on S (`git diff <landing>...S`); post the
-findings on the issue, signed `🤖 <agent> (review):` and naming S, or land S yourself as §2 of
-the `ship-change` skill's `local-main.md` says.
+findings on the issue, signed `🤖 <agent> (review):` and naming S. Without any, or with
+only a line that verified-line.md lets you correct yourself, land S as §2 of `ship-change`'s
+`local-main.md` says; else S goes back.
 
 ## Gotchas
 

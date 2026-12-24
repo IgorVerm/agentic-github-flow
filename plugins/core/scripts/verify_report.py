@@ -195,8 +195,8 @@ def repository(path: str, repo: str | None) -> str:
     return repo or origin_repo
 
 
-def gh_list(what: list, what_name: str) -> list:
-    """gh's JSON list for <what> (a `gh ... list` call), or Unreadable with the reason."""
+def gh_list(what: list, what_name: str, shape: type = list):
+    """gh's JSON list (or <shape>) for <what>, a gh call, or Unreadable with the reason."""
     command = gh_command()
     if command is None:
         raise Unreadable("needs gh")
@@ -209,12 +209,13 @@ def gh_list(what: list, what_name: str) -> list:
         found = json.loads(r.stdout) if r.returncode == 0 else None
     except ValueError:
         found = None
-    if not isinstance(found, list):
+    if not isinstance(found, shape):
         said = r.stderr.strip().splitlines()[0][:160] if r.stderr.strip() else \
             "no list in its answer"
         if not_asked(r.stderr):
             raise Unreadable("gh could not ask GitHub from here (a sandbox, signed out or no "
-                             f"network): run verify_report.py outside the sandbox; gh: {said}")
+                             f"network): run {os.path.basename(sys.argv[0])} outside the sandbox; "
+                             f"gh: {said}")
         raise Unreadable(f"cannot list {what_name}: gh: {said}")
     return found
 

@@ -472,14 +472,16 @@ where compaction runs at about 367K. A limit or decision point above that is nev
 hook says so in the chat and changes nothing. To move the point the person runs, in a session on
 the model the chats use:
 
-- `/autocompact 700k`, or another size from 100k up: compaction then runs about 33k below it
+- `/autocompact 700k`, or another size from 100k up to the model's own context window (a larger
+  one counts as that window): compaction then runs about 33k below it
   (at `1M`, about 967K). Claude Code saves it in the user settings for that model alone, so it
   holds in every project and is set again after a change of model. A larger window means longer
   requests, which use more tokens.
 - `/autocompact auto` to go back, `/autocompact` alone to see the window in force.
 
-For one repository, a `modelSettings` entry in its `.claude/settings.json` goes before the
-person's own: `{"modelSettings": {"claude-opus-5-6": {"autoCompactWindow": 700000}}}`. A chat left
+It has no effect while the variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, the repository's settings
+or managed settings set the window. For one repository, a `modelSettings` entry in its
+`.claude/settings.json` goes before the person's own: `{"modelSettings": {"claude-opus-5-6": {"autoCompactWindow": 700000}}}`. A chat left
 idle for about an hour can still be compacted from 200k up (the setting `idleCompaction`). Source:
 Claude Code's documentation, *Model configuration* (*Context window and auto-compaction*) and
 *Settings reference*, read 2026-12-24.

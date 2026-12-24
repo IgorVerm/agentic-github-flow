@@ -99,6 +99,8 @@ CEILING = 900_000      # the decision point: twice the limit, at most this (#82)
 # 400K on a 1M model*, read 2026-12-24): the default window, the version it came with, and how far
 # below its window it runs ("about 367K" at 400K, "about 967K" at 1M).
 AUTO_WINDOW, AUTO_SINCE, COMPACTS_BELOW = 400_000, (2, 1, 334), 33_000
+# The models with that default, each from this version on; their context window is 1M.
+AUTO_MODELS = {"fable": (0, 0), "sonnet": (5, 0), "haiku": (5, 5), "opus": (4, 7)}
 RECORDS_ENV = "AGENTIC_GITHUB_FLOW_LIMIT_RECORDS"
 # `label `a`: `600k`` or `labels `a`, `b`: `600k``: the labels, then the colon and the count.
 LABEL_LIMIT = re.compile(r"labels?\s+((?:`[^`]+`[\s,]*(?:and\s+|or\s+)?)+?)\s*:\s*`?([^`;|]*)`?",
@@ -321,15 +323,18 @@ def settings_file(path: str) -> dict:
 def set_window(top: str, model: str):
     """The auto-compact window the user or the project set, in Claude Code's order: the variable,
     then the project's local, the project's and the user's settings file, in each the model's own
-    entry (where /autocompact saves) before the general one. None: nothing set; False: automatic
-    compaction is off, or runs at a percentage this hook does not work out."""
+    entry (where /autocompact saves) before the general one. A linked worktree uses the main
+    checkout's local file, except on Windows. None: nothing set; False: automatic compaction is
+    off, or runs at a percentage this hook does not work out."""
     env = os.environ
     if any(env.get(name, "").lower() in ("1", "true", "yes", "on")
            for name in ("DISABLE_AUTO_COMPACT", "DISABLE_COMPACT")) or \
             env.get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"):
         return False
     user = env.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
-    files = [settings_file(path) for path in (os.path.join(top, ".claude", "settings.local.json"),
+    common = (git_out(top, "rev-parse", "--path-format=absolute", "--git-common-dir") or "").strip()
+    main = os.path.dirname(common) if os.path.basename(common) == ".git" and os.name != "nt" else top
+    files = [settings_file(path) for path in (os.path.join(main, ".claude", "settings.local.json"),
                                      os.path.join(top, ".claude", "settings.json"),
                                      os.path.join(user, "settings.json"))]
     if next((f["autoCompactEnabled"] for f in files if "autoCompactEnabled" in f), True) is False:
@@ -345,18 +350,27 @@ def set_window(top: str, model: str):
 
 def compaction_point(top: str, data: dict, path: str) -> int | None:
     """About where Claude Code compacts this session by itself, None when it does not or that is
-    not known. Not seen: managed settings, the --autocompact flag, and the sessions the
-    documentation lists as running past the default window."""
-    newest = tail_records(path, lambda r: r if r.get("type") == "assistant" and
-                          "usage" in (r.get("message") or {}) else None) or {}
-    model = re.sub(r"(\[1m\]|-\d{8})+$", "", str((newest.get("message") or {}).get("model") or ""))
+    not known (a model without a known window). Not seen: managed settings, the --autocompact
+    flag, the main checkout's settings.json in a worktree the desktop app made, and the sessions
+    the documentation lists as running past the default window."""
+    newest = tail_records(path, lambda r: r if r.get("type") == "assistant" and str(
+        (r.get("message") or {}).get("model") or "").startswith("claude-") else None)
+    if newest is None:
+        return None
+    model = re.sub(r"(\[1m\]|-\d{8})+$", "", newest["message"]["model"])
+    name = re.match(r"claude-([a-z]+)-(\d+)(?:-(\d+))?$", model)
+    tuned = bool(name and name.group(1) in AUTO_MODELS and
+                 (int(name.group(2)), int(name.group(3) or 0)) >= AUTO_MODELS[name.group(1)])
     window = set_window(top, model)
     if window is False:
         return None
-    size = (data.get("context_window") or {}).get("context_window_size") or 1_000_000
+    size = (data.get("context_window") or {}).get("context_window_size") or \
+        (1_000_000 if tuned else None)
+    if not size:
+        return None
     if window is None:
         version = tuple(int(n) for n in re.findall(r"\d+", str(newest.get("version") or ""))[:3])
-        window = AUTO_WINDOW if version >= AUTO_SINCE else size
+        window = AUTO_WINDOW if tuned and version >= AUTO_SINCE else size
     return min(window, size) - COMPACTS_BELOW
 
 
@@ -505,6 +519,9 @@ def main() -> int:
             state.pop(key, None)  # compacted or cleared below the limit
         state["fell"] = True
         save(spath, state)
+    elif ctx < state.get("noted", 0) - STEP:  # compacted, but still past the limit: note it anew
+        state.pop("noted")
+        save(spath, state)
 
     if event == "PreToolUse":
         if ctx < hard or ctx < state.get("granted_until", 0):
@@ -551,12 +568,13 @@ def main() -> int:
     if state.pop("fell", None):
         save(spath, state)
         if ctx < lim:
-            return note("PostToolUse", f"context limit: the context is {k(ctx)} now, after a "
-                                       f"compaction, below the limit ({k(lim)}). Whatever says this "
-                                       f"chat is past its limit (the summary, an earlier note, "
-                                       f"another chat) no longer holds: do not hand over for "
-                                       f"context, go on with the task, unless a successor has "
-                                       f"already started. A new note comes at the limit.")
+            return note("PostToolUse", f"context limit: the context is {k(ctx)} now, below the "
+                                       f"limit ({k(lim)}). Whatever says this chat is past its "
+                                       f"limit (a compaction's summary, an earlier note, another "
+                                       f"chat) no longer holds: do not hand over for context, go on "
+                                       f"with the task, unless the user asked for the hand-over or "
+                                       f"a successor has already started. A new note comes at the "
+                                       f"limit.")
     if not sub and state.get("reach_checked") != lim:
         state["reach_checked"] = lim
         save(spath, state)
@@ -564,8 +582,9 @@ def main() -> int:
         if point and ctx < point <= lim:
             return note("PostToolUse", f"context limit: this chat's limit ({k(lim)}) is out of reach: "
                                        f"Claude Code compacts this session by itself at about "
-                                       f"{k(point)}. Say so in your next report to the user: "
-                                       f"`/autocompact` moves that point, HANDOFF.md holds the limit.")
+                                       f"{k(point)}. Say so in your next report to the user; "
+                                       f"what moves that point: agentic-github-flow's "
+                                       f"docs/install.md. HANDOFF.md holds the limit.")
     if ctx < lim or ctx < state.get("noted", 0) + STEP:
         return 0
     state["noted"] = ctx

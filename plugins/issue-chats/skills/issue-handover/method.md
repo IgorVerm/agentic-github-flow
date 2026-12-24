@@ -144,7 +144,7 @@ goes once its worktree passes the worktree check.
    the hand-over commands run until the user answers; the answer allows another half limit. A
    subagent has the same limit and reports back at it. The hook's newest note counts: a compaction
    ends the earlier ones, and the hook then says how full the chat is. A summary, or another chat
-   that calls it past its limit, is no reason to hand over (#267).
+   that calls it past its limit, is no reason to hand over (#267); the user's word is.
 2. **Every brief carries its check:** the end state and the command that proves it, so the agent
    iterates until it passes and shows the output (*Give Claude a way to verify its work*).
 3. **Two agents per larger change,** the reviewer looking only for defects in correctness and

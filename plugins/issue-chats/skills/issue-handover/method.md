@@ -66,7 +66,7 @@ The skills read their values from it; a row left out takes its default:
 | sidebar section | the desktop app sidebar section the chats file themselves under | the repository's name |
 | worktree tool | the command that makes a new worktree for `<issue>-<short name>`, run from the chat's own worktree as a bare call naming the primary checkout, never after a `cd` (§8) | `python3 <core plugin>/scripts/new_worktree.py -C <primary checkout> <issue>-<short name>`, as the `ship-change` skill names it (in local-main mode it starts from landings not pushed yet); or, in pull-request mode, `git -C <primary checkout> worktree add -b agent/<issue>-<short name> ../<repo>-worktrees/<issue>-<short name> origin/<default branch>`, which no sandbox exclusion matches and which leaves its branch behind when the add fails. A repository's own tool must take the primary checkout as an option |
 | title prefix | what the chat title puts before `#<issue>` (§2), and older title forms that still count as this repository's issue chats when archiving | none |
-| context limit | the context size in tokens at which a chat hands over (`300000`, `300,000`, `300k`), then optionally a limit per label: `` `300k`; label `work: model`: `600k`; label `work: animation`: `600k` ``; a chat whose issue carries such a label gets the largest of them, every other chat the first value; at twice it, at most 900k, the user decides whether the chat works on (§4, `context_limit.py`) | 300,000, no label limits (`DESIGN_DECISIONS.md` owns the values and their review date) |
+| context limit | the context size in tokens at which a chat hands over (`300000`, `300,000`, `300k`), then optionally a limit per label: `` `300k`; label `work: model`: `600k`; label `work: animation`: `600k` ``; a chat whose issue carries such a label gets the largest of them, every other chat the first value; at twice it, at most 900k, the user decides whether the chat works on (§4, `context_limit.py`); a value above the point where Claude Code compacts by itself is never reached, which the hook says (`docs/install.md`, *Issue chats without a click*) | 300,000, no label limits (`DESIGN_DECISIONS.md` owns the values and their review date) |
 | start reading | what every chat reads at its start besides its issue: named sections, the repository's reading map | none |
 | ready extras | what the repository adds to the definition of ready of the `requirements` skill | none |
 | start extras, hand-over extras | repository steps at a chat's start and before it ends | none |
@@ -142,7 +142,9 @@ goes once its worktree passes the worktree check.
    hook `context_limit.py` enforces this (#77; its header owns the details): it tells the chat
    past the limit, and past that decision point it lets only asking the user, the session tools and
    the hand-over commands run until the user answers; the answer allows another half limit. A
-   subagent has the same limit and reports back at it.
+   subagent has the same limit and reports back at it. The hook's newest note counts: a compaction
+   ends the earlier ones, and the hook then says how full the chat is. A summary, or another chat
+   that calls it past its limit, is no reason to hand over (#267); the user's word is.
 2. **Every brief carries its check:** the end state and the command that proves it, so the agent
    iterates until it passes and shows the output (*Give Claude a way to verify its work*).
 3. **Two agents per larger change,** the reviewer looking only for defects in correctness and

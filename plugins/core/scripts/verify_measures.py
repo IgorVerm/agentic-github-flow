@@ -77,21 +77,24 @@ its dimension (sizes, or areas) while the hidden ones hold 1 to 4 landings toget
 
 Read only the span asked, from the before-period's start to --as-of: gh is asked for the pull
 requests merged, the issues closed (with their comments), the issues opened (without them) and
-the Actions runs created in it, and for the comments and events of an issue a landing names that
-those lists do not hold; git for the commits since then. An issue closed after --as-of is no
-landing yet.
+the Actions runs created in it, under the repository's name today, and for the comments and
+events of an issue a landing names that those lists do not hold; git for the commits since then.
+An issue is a landing only when it is closed at --as-of: one that landed and was reopened, and
+was still open then or closed again only later, drops out together with its reopening.
 
 Nothing is cut short in silence. GitHub returns at most CAP rows for one search or list of runs,
-whatever its total, and refuses a query that could reach too many nodes. So each list is asked
-for its total first, a span with more than SHARE rows is split in time, the parts are read in
-pages, READERS at a time, and the rows read must equal the total; a row with more nested rows
-than a page holds (NESTED: commits, files, comments, reviews) gets the rest in a call of its own,
-checked the same way. Whatever does not add up is an error, never a smaller count. --out holds
-under `read` how many pull requests merged and issues closed were read, in all and per period.
+whatever its total (which for runs stops at RUNS_CEILING), and refuses a query that could reach
+too many nodes. So each list is asked for its total first, a span with more than SHARE rows
+(RUNS_SHARE runs) is split in time, the parts are read in pages, READERS at a time, and the rows
+read must equal each part's total; a row with more nested rows than a page holds (NESTED:
+commits, files, comments, reviews) gets the rest in a call of its own, checked the same way.
+Whatever does not add up is an error, never a smaller count. --out holds under `read` how many
+pull requests merged and issues closed were read, in all and per period.
 
 Inside the Claude Code sandbox gh cannot read its configuration: run the script outside it.
 AGENTIC_GITHUB_FLOW_GH replaces gh (tests). Exit 0 with the file written and the aggregates
-printed, 2 on a usage error or what cannot be read, the reason on stderr.
+printed, 2 on a usage error or what cannot be read, the reason on stderr; an --out file of an
+earlier run then stays as it was.
 """
 from __future__ import annotations
 
@@ -118,6 +121,9 @@ CAP = 1000    # the rows GitHub returns at most for one search, or one list of r
 SHARE = 100   # the rows of one part: under CAP, and small enough to read parts side by side
 PAGE = 25     # the rows of one page of a search, each with its nested rows: 50 pull requests
               # took GitHub over its 10 seconds (HTTP 502), 25 about 2 seconds (measured, #275)
+LIGHT = 100   # the same for rows without nested rows, GitHub's most
+RUNS_SHARE = 500     # SHARE for the Actions runs, whose rows are light
+RUNS_CEILING = 2500  # where GitHub's count of runs created in a span stops (measured, #278)
 NESTED = 100  # the nested rows of one page, GitHub's most
 READERS = 4   # the gh or git calls that run at once
 TRIES = 3     # how often a call is made that GitHub answers with a 502, 503 or 504
@@ -529,22 +535,24 @@ def side_by_side(work, jobs: list) -> list:
         return list(pool.map(work, jobs))
 
 
-def spans(count, first, last) -> list:
+def spans(count, first, last, share: int, ceiling: int | None) -> list:
     """[(from, to, rows)]: <first> to <last> (whole seconds, both included) in parts of at most
-    SHARE rows by GitHub's own count, the empty ones left out. A single second is not split."""
+    <share> rows by GitHub's own count, the empty ones left out. A single second is not split.
+    From <ceiling> on GitHub's count stops, so it is not held against its halves."""
     n = count(first, last)
-    if n <= SHARE or first == last:
+    if n <= share or first == last:
         return [(first, last, n)] if n else []
     middle = first + datetime.timedelta(seconds=int((last - first).total_seconds()) // 2)
-    halves = spans(count, first, middle) + \
-        spans(count, middle + datetime.timedelta(seconds=1), last)
-    if sum(part[2] for part in halves) != n:
+    halves = spans(count, first, middle, share, ceiling) + \
+        spans(count, middle + datetime.timedelta(seconds=1), last, share, ceiling)
+    if (ceiling is None or n < ceiling) and sum(part[2] for part in halves) != n:
         raise Unreadable(f"GitHub counts {n} rows from {iso(first)} to {iso(last)} and another "
                          "number in its two halves: they changed meanwhile, run it again")
     return halves
 
 
-def whole(what: str, count, rows, key: str, first, last) -> list:
+def whole(what: str, count, rows, key: str, first, last, share: int,
+          ceiling: int | None = None) -> list:
     """Every row <rows>(from, to) lists between <first> and <last>, each once, or Unreadable."""
     def part(span: tuple) -> list:
         begin, end, n = span
@@ -555,7 +563,7 @@ def whole(what: str, count, rows, key: str, first, last) -> list:
                                                 "cut short or changed meanwhile, run it again"))
         return list(found.values())
     found = {}
-    for rows_of_part in side_by_side(part, spans(count, first, last)):
+    for rows_of_part in side_by_side(part, spans(count, first, last, share, ceiling)):
         found.update((row[key], row) for row in rows_of_part)
     return list(found.values())
 
@@ -621,15 +629,28 @@ def search(repo: str, what: str, words: str, day: str, kind: str, fields: str, n
 
     def rows(begin, end) -> list:
         lists = " ".join(nested_query(name, inner) for name, inner in nested.items())
+        page = PAGE if nested else LIGHT
         pages = graphql(
-            f"query($q:String!,$endCursor:String){{search(type:ISSUE,query:$q,first:{PAGE},"
+            f"query($q:String!,$endCursor:String){{search(type:ISSUE,query:$q,first:{page},"
             "after:$endCursor){pageInfo{hasNextPage endCursor} "
             f"nodes{{...on {kind[0].upper() + kind[1:]}{{{fields} {lists}}}}}}}}}",
             what, q=asked(begin, end))
         return [complete(repo, kind, node, nested) for page in pages
                 for node in (page.get("search") or {}).get("nodes") or [] if node]
 
-    return whole(what, count, rows, "number", first, last)
+    return whole(what, count, rows, "number", first, last, SHARE)
+
+
+def current_name(repo: str) -> str:
+    """The repository's name today: a search under a name it had before finds nothing, without
+    an error, where GitHub's other answers follow the rename."""
+    owner, _, name = repo.partition("/")
+    pages = graphql("query($owner:String!,$name:String!){repository(owner:$owner,name:$name)"
+                    "{nameWithOwner}}", f"the repository {repo}", owner=owner, name=name)
+    now = (pages[0].get("repository") or {}).get("nameWithOwner") if pages else None
+    if not now:
+        raise Unreadable(f"GitHub knows no repository {repo}")
+    return now
 
 
 def issue_row(issue: dict) -> dict:
@@ -647,13 +668,11 @@ def issue_row(issue: dict) -> dict:
 
 def issues_of(repo: str, first, as_of) -> dict:
     """{number: issue} of the issues closed in the span, with their comments, and of those opened
-    in it. Three lists that share no issue, in an order in which one that is closed or reopened
-    meanwhile is read twice, never missed; its row with comments is the one kept."""
+    in it, open or closed: an issue in both keeps its row with comments. The second list asks for
+    no state, so an issue closed or reopened while it is read cannot fall between two lists."""
     found = {}
-    for words, day, nested in (
-            ("is:issue is:closed", "closed", ISSUE_NESTED),
-            ("is:issue is:open", "created", {}),
-            (f"is:issue is:closed closed:>{iso(as_of)}", "created", {})):
+    for words, day, nested in (("is:issue is:closed", "closed", ISSUE_NESTED),
+                               ("is:issue", "created", {})):
         for row in search(repo, "issues", words, day, "issue", ISSUE_FIELDS, nested, first,
                           as_of):
             found.setdefault(row["number"], issue_row(row))
@@ -676,7 +695,7 @@ def runs_of(repo: str, first, last) -> list:
         pages = ask(["api", "--paginate", "--slurp", asked(begin, end, 100)], "Actions runs")
         return [run for page in pages for run in (page or {}).get("workflow_runs") or []]
 
-    return whole("Actions runs", count, rows, "id", first, last)
+    return whole("Actions runs", count, rows, "id", first, last, RUNS_SHARE, RUNS_CEILING)
 
 
 def of_issue(repo: str, number: int, what: str) -> list | None:
@@ -705,6 +724,7 @@ def collect(path: str, repo: str, t0, t1, length, second, as_of, areas, excluded
     split = Periods(t0, second, length, first) if second else None
     start = primary.before[0]
 
+    repo = current_name(repo)
     first_second, last_second = (t.replace(microsecond=0) for t in (start, as_of))
     if first_second > last_second:
         raise Unreadable(f"--as-of {iso(as_of)} is before the before-period's start {iso(start)}")
@@ -879,7 +899,7 @@ def summary(data: dict) -> str:
                                              for k, v in sorted(left.items())) + ".",
            "", "Defaults where the data leave a count open: " + "; ".join(DEFAULTS) + "."]
     if data["events_unread"]:
-        out.append(f"Issues whose events gh could not list, counted as never reopened: "
+        out.append(f"Numbers a landing names that no issue has, counted as never reopened: "
                    f"{masked(len(data['events_unread']), len(data['events_unread']))}.")
     out += aggregates(data, "period", "Primary split")
     if data["second_split"]:

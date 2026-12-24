@@ -25,7 +25,7 @@ reference with `Missed by:`, a candidate only `Missed by:` names, a reopen and a
 commits, findings items, a failed CI run, the control set, rework, strata, a landing on local
 main, and aggregates only on stdout with `<5` for a cell under 5 landings. Its reading (#275):
 more than 1,000 issues in the span, a query over the node limit, a row with more than 100
-commits or comments and more than 1,000 Actions runs are each read whole and once, and an answer
+commits or comments, more Actions runs than GitHub counts and a renamed repository are each read whole and once, and an answer
 that is cut off, or an issue's events that fail, is an error. No outcome data.
 """
 import datetime
@@ -153,6 +153,8 @@ if argv[1] == 'graphql':
     if once and not os.path.exists(once):
         open(once, 'w').close()
         refuse('gh: HTTP 502')
+    if 'nameWithOwner' in query:
+        out([{'data': {'repository': {'nameWithOwner': os.environ.get('STUB_NAME', 'o/r')}}}])
     sizes = [int(n) for n in re.findall(r'first:(\d+)', query)]
     if sizes[0] * (1 + sum(sizes[1:])) > int(os.environ.get('STUB_NODES', '500000')):
         refuse('gh: This query requests up to %d possible nodes which exceeds the maximum limit '
@@ -169,6 +171,8 @@ if argv[1] == 'graphql':
              for page in pages(held, int(size))])
     q = given['q']
     rows = [r for r in load('STUB_PRS' if 'is:pr' in q else 'STUB_ISSUES') if matches(r, q)]
+    if 'repo:%s ' % os.environ.get('STUB_NAME', 'o/r') not in q:
+        rows = []  # a name the repository had before: no rows and no error
     total = len(rows)
     if 'nodes' not in query:
         out([{'data': {'search': {'issueCount': total}}}])
@@ -184,7 +188,7 @@ if path.endswith('/actions/runs'):
         runs = [r for r in runs
                 if moment(m.group(1)) <= moment(r['created_at']) <= moment(m.group(2))]
     size = int(re.search(r'per_page=(\d+)', asked).group(1))
-    found = [{'total_count': len(runs), 'workflow_runs': page}
+    found = [{'total_count': min(len(runs), 2500), 'workflow_runs': page}
              for page in pages(runs[:1000], size)]
     out(found if '--slurp' in argv else found[0])
 if os.environ.get('STUB_REFUSE', '-') in path:
@@ -712,7 +716,7 @@ class Measures(unittest.TestCase):
         _, found, data = self.run_measures(issues=self.many_issues(1100))
         self.assertEqual([e['source'] for e in found['pr#10']['escape_candidates']],
                          ['issue#1000', 'issue#2099'])
-        # 18 and 23 of the class's own issues are closed too, 23 in the after-period
+        # 18 and 23 of the class's own issues are closed in the after-period too
         self.assertEqual(data['read']['closed_issues'],
                          {'all': 1102, 'before': 0, 'after': 1102})
         self.assertEqual(data['read']['merged_pull_requests'],
@@ -736,18 +740,19 @@ class Measures(unittest.TestCase):
         why = self.run_measures(prs=prs, exits=2, STUB_CUT='nested')
         self.assertIn('read 129 of 130 rows of the comments of #10', why)
 
-    def test_more_than_1000_runs(self):
+    def test_more_runs_than_github_counts(self):
+        # a list stops at 1,000 runs and its total at 2,500
         api = os.path.join(self.tmp, 'many-runs')
         shutil.copytree(self.api, api)
         six = next(p for p in self.pulls if p['number'] == 6)['commits'][0]['oid']
         first = datetime.datetime(2026, 3, 9, tzinfo=datetime.timezone.utc)
-        runs = [{'id': i, 'head_sha': six if i in (0, 1200) else 'f' * 40,
+        runs = [{'id': i, 'head_sha': six if i in (0, 2600) else 'f' * 40,
                  'conclusion': 'failure', 'created_at':
                  (first + datetime.timedelta(seconds=i)).strftime('%Y-%m-%dT%H:%M:%SZ')}
-                for i in range(1201)]
+                for i in range(2601)]
         self.write(os.path.join(api, 'repos_o_r_actions_runs.json'), [{'workflow_runs': runs}])
         _, found, _ = self.run_measures(api=api)
-        self.assertEqual(found['pr#6']['caught_candidates']['ci_failures'], [0, 1200])
+        self.assertEqual(found['pr#6']['caught_candidates']['ci_failures'], [0, 2600])
 
     def test_what_is_cut_off_or_refused_is_an_error(self):
         self.assertIn('read 13 of the 14 merged pull requests',
@@ -763,6 +768,20 @@ class Measures(unittest.TestCase):
         _, _, data = self.run_measures(STUB_FLAKY=os.path.join(self.tmp, 'flaky'))  # one 502
         self.assertIn(11, data['events_unread'])
         self.assertNotIn(18, data['events_unread'])
+
+    def test_a_renamed_repository_is_read_under_its_name_today(self):
+        _, _, data = self.run_measures(STUB_NAME='new/name')
+        self.assertEqual(data['read']['merged_pull_requests']['all'], 14)
+        self.assertEqual(data['repository'], 'new/name')
+
+    def test_an_issue_opened_in_the_span_is_read_in_any_state(self):
+        # open, closed in the span, closed after the report's day: each is a candidate
+        for closed in (None, at('03-20'), at('04-25')):
+            bug = {'number': 40, 'title': 'x', 'body': 'Caused by #10.', 'closedAt': closed,
+                   'labels': [{'name': 'bug'}], 'createdAt': at('03-19'), 'comments': []}
+            _, found, _ = self.run_measures(issues=self.issues + [bug])
+            self.assertEqual([e['source'] for e in found['pr#10']['escape_candidates']],
+                             ['issue#40'], closed)
 
     def test_commits_of_one_second_keep_their_order(self):
         # from a set they came in another order each run, and the commits after the first

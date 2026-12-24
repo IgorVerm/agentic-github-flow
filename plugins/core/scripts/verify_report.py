@@ -212,7 +212,8 @@ def gh_list(what: list, what_name: str, shape: type = list):
             "no list in its answer"
         if not_asked(r.stderr):
             raise Unreadable("gh could not ask GitHub from here (a sandbox, signed out or no "
-                             f"network): run verify_report.py outside the sandbox; gh: {said}")
+                             f"network): run {os.path.basename(sys.argv[0])} outside the sandbox; "
+                             f"gh: {said}")
         raise Unreadable(f"cannot list {what_name}: gh: {said}")
     return found
 

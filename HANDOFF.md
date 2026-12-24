@@ -102,7 +102,9 @@ Checked on 2026-11-29.
   items, failed CI runs), the control set, misses per stage, rework and size and area strata;
   one JSON file with a record per landing, to a path the caller names; aggregates on stdout,
   with `<5` for a cell under 5 landings (and for a cell that would give one away by
-  subtraction); the second split only in the file. Tested on stubs only.
+  subtraction); the second split only in the file. It reads GitHub in time windows and stops
+  with an error when a list does not add up to GitHub's own total (#275), as run on this
+  repository and the maintainer's game repository.
   `merge_pr.py` guards `## Verification` in two halves: the list of critical systems merges
   alone as an audit change, every other line on the maintainer's word. It holds removed checks
   by the row `removed checks` (`maintainer`, or `reviewer` with a critical or unknown trigger

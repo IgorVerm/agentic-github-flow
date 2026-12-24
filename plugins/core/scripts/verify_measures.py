@@ -48,8 +48,8 @@ Escape candidates (§3), per landing, each with its source and the signals that 
                hex digits); not a landing whose revert of it was ruled rework.
   missed-by    the same, named only in a `Missed by: <stage>` line. A candidate whose only signal
                is this one is counted apart (§3, vocabulary asymmetry).
-  reopen       the landing's issue reopened within W (gh's issue events; an issue gh cannot
-               list them for, such as a number no issue has, is named in `events_unread`).
+  reopen       the landing's issue reopened within W (GitHub's issue events; a number no issue
+               has is named in `events_unread`).
   bug issue    an issue opened within W, with a label holding `bug` or `defect`, whose title or
                body names the landing.
 Caught candidates (§3):
@@ -75,36 +75,63 @@ with fewer than 5 landings prints `<5` in every column, and so does the smallest
 its dimension (sizes, or areas) while the hidden ones hold 1 to 4 landings together, so that the
 `all` row minus the shown cells does not give them away.
 
-Read only the periods asked: gh is asked for the pull requests merged and the issues updated
-since the day before the before-period starts, for each counted issue's events, and for the
-Actions runs created since then; git for the commits since then. gh may list at most LIMIT of
-each (a list that reaches it is refused as cut short). Inside the Claude Code sandbox gh cannot
-read its configuration: run the script outside it. AGENTIC_GITHUB_FLOW_GH replaces gh (tests).
-Exit 0 with the file written and the aggregates printed, 2 on a usage error or what cannot be
-read, the reason on stderr.
+Read only the span asked, from the before-period's start to --as-of: gh is asked for the pull
+requests merged, the issues closed (with their comments), the issues opened (without them) and
+the Actions runs created in it, and for the comments and events of an issue a landing names that
+those lists do not hold; git for the commits since then. An issue closed after --as-of is no
+landing yet.
+
+Nothing is cut short in silence. GitHub returns at most CAP rows for one search or list of runs,
+whatever its total, and refuses a query that could reach too many nodes. So each list is asked
+for its total first, a span with more than SHARE rows is split in time, the parts are read in
+pages, READERS at a time, and the rows read must equal the total; a row with more nested rows
+than a page holds (NESTED: commits, files, comments, reviews) gets the rest in a call of its own,
+checked the same way. Whatever does not add up is an error, never a smaller count. --out holds
+under `read` how many pull requests merged and issues closed were read, in all and per period.
+
+Inside the Claude Code sandbox gh cannot read its configuration: run the script outside it.
+AGENTIC_GITHUB_FLOW_GH replaces gh (tests). Exit 0 with the file written and the aggregates
+printed, 2 on a usage error or what cannot be read, the reason on stderr.
 """
 from __future__ import annotations
 
+import concurrent.futures
 import datetime
 import json
 import os
 import re
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from landing import landing_ref  # noqa: E402
 from merge_pr import findings_rounds  # noqa: E402
 from review_verdict import verdict  # noqa: E402
-from verify_report import (LANDED, LANDED_AT, LIMIT, REVERTS, Unreadable, gh_list,  # noqa: E402
+from verify_report import (LANDED, LANDED_AT, REVERTS, Unreadable, gh_list,  # noqa: E402
                            git, landing_comments, repository, utc)
 
 W_DAYS = 14
 MIN_CELL = 5
 STAGES = ("author", "review", "gate-ci")
 SIZES = ("<=50", "51-300", ">300")
-PR_FIELDS = ("number,title,body,author,createdAt,mergedAt,mergeCommit,headRefName,commits,"
-             "comments,reviews,additions,deletions,files")
-ISSUE_FIELDS = "number,title,body,labels,createdAt,closedAt,comments"
+CAP = 1000    # the rows GitHub returns at most for one search, or one list of runs
+SHARE = 100   # the rows of one part: under CAP, and small enough to read parts side by side
+PAGE = 25     # the rows of one page of a search, each with its nested rows: 50 pull requests
+              # took GitHub over its 10 seconds (HTTP 502), 25 about 2 seconds (measured, #275)
+NESTED = 100  # the nested rows of one page, GitHub's most
+READERS = 4   # the gh or git calls that run at once
+TRIES = 3     # how often a call is made that GitHub answers with a 502, 503 or 504
+PERSON = "author{login __typename}"
+THREAD = {"comments": PERSON + " body createdAt",
+          "reviews": PERSON + " body state submittedAt"}
+PR_NESTED = dict(THREAD, files="path additions deletions",
+                 commits="commit{oid authoredDate committedDate messageHeadline messageBody}")
+ISSUE_NESTED = {"comments": THREAD["comments"]}
+PR_FIELDS = ("number title body " + PERSON + " createdAt mergedAt mergeCommit{oid} headRefName "
+             "additions deletions")
+ISSUE_FIELDS = ("number title body createdAt closedAt labels(first:100){totalCount nodes{name}} "
+                "timelineItems(first:100,itemTypes:REOPENED_EVENT){filteredCount "
+                "nodes{...on ReopenedEvent{createdAt}}}")
 CLAIM = re.compile(r"\A\s*\N{ROBOT FACE}[^\n(]*\([^)\n]*\):\s*(?:\*\*)?claim", re.I)
 BRANCH_ISSUE = re.compile(r"(?:\A|/)(\d+)-")
 CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b", re.I)
@@ -240,22 +267,26 @@ def from_issue(path: str, issue: dict, comment: dict, index: dict) -> dict | Non
     commits, files, lines = [], {}, 0
     if full:
         oldest = min((c["committed"] for c in index.values() if c["committed"]), default=None)
-        reached = set(git(path, "rev-list", *([f"--since={iso(oldest)}"] if oldest else []),
-                          full).stdout.split()) & set(index)
+        reached = git(path, "rev-list", "--reverse", "--topo-order",
+                      *([f"--since={iso(oldest)}"] if oldest else []), full).stdout.split()
         mark = f"(#{n})"
-        picked = [s for s in reached if mark in index[s]["subject"]]
+        picked = [s for s in reached if s in index and mark in index[s]["subject"]]
+        # by time; within one second a parent stays before its child
         picked.sort(key=lambda s: index[s]["committed"] or datetime.datetime.min
                     .replace(tzinfo=datetime.timezone.utc))
         for sha in picked:
             c = index[sha]
             commits.append({"oid": sha, "subject": c["subject"], "message": c["message"],
                              "authored": c["authored"], "committed": c["committed"]})
-            for row in git(path, "show", "--numstat", "--format=", sha).stdout.splitlines():
-                parts = row.split("\t")
-                if len(parts) == 3:
-                    changed = sum(int(x) for x in parts[:2] if x.isdigit())
-                    files[parts[2]] = files.get(parts[2], 0) + changed
-                    lines += changed
+        shown = git(path, "show", "--numstat", "--format=", *picked) if picked else None
+        if shown and shown.returncode != 0:
+            raise Unreadable("git show failed: " + shown.stderr.strip()[:200])
+        for row in shown.stdout.splitlines() if shown else []:
+            parts = row.split("\t")
+            if len(parts) == 3:
+                changed = sum(int(x) for x in parts[:2] if x.isdigit())
+                files[parts[2]] = files.get(parts[2], 0) + changed
+                lines += changed
     others = [c for c in issue.get("comments") or [] if c is not comment
               and not LANDED.match(str((c or {}).get("body") or ""))]
     author = comment.get("author") or {}
@@ -450,7 +481,7 @@ def escapes(landings: list, index: Index, commits: dict, issues: list, events: d
     # reopened issues
     for x in landings:
         for n in sorted(x["issues"]):
-            for e in events.get(n, []):
+            for e in events.get(n) or []:
                 moment = stamp(e.get("created_at"))
                 if e.get("event") == "reopened" and within(x, moment):
                     add(x, f"issue#{n} reopened", moment, "reopen")
@@ -466,17 +497,6 @@ def escapes(landings: list, index: Index, commits: dict, issues: list, events: d
                 add(x, f"issue#{issue.get('number')}", moment, "bug issue")
 
 
-def runs_of(raw: list) -> list:
-    """The workflow runs from `gh api --paginate --slurp .../actions/runs`."""
-    found = []
-    for page in raw:
-        if isinstance(page, dict):
-            found += [r for r in page.get("workflow_runs") or [] if isinstance(r, dict)]
-        elif isinstance(page, list):
-            found += [r for r in page if isinstance(r, dict)]
-    return found
-
-
 def events_of(raw: list) -> list:
     found = []
     for page in raw:
@@ -485,6 +505,190 @@ def events_of(raw: list) -> list:
         elif isinstance(page, dict):
             found.append(page)
     return found
+
+
+def missing(e: Unreadable) -> bool:
+    """Whether gh's answer was that the thing asked for does not exist."""
+    return bool(re.search(r"HTTP (?:404|410)\b", str(e)))
+
+
+def ask(what: list, what_name: str, shape: type = list):
+    """gh_list(), asked again when GitHub itself failed: every call here only reads."""
+    for left in range(TRIES - 1, -1, -1):
+        try:
+            return gh_list(what, what_name, shape)
+        except Unreadable as e:
+            if not left or not re.search(r"HTTP 50[234]\b", str(e)):
+                raise
+            time.sleep(1)
+
+
+def side_by_side(work, jobs: list) -> list:
+    """[work(job)] in the order of <jobs>, READERS at a time; the first error is raised."""
+    with concurrent.futures.ThreadPoolExecutor(READERS) as pool:
+        return list(pool.map(work, jobs))
+
+
+def spans(count, first, last) -> list:
+    """[(from, to, rows)]: <first> to <last> (whole seconds, both included) in parts of at most
+    SHARE rows by GitHub's own count, the empty ones left out. A single second is not split."""
+    n = count(first, last)
+    if n <= SHARE or first == last:
+        return [(first, last, n)] if n else []
+    middle = first + datetime.timedelta(seconds=int((last - first).total_seconds()) // 2)
+    halves = spans(count, first, middle) + \
+        spans(count, middle + datetime.timedelta(seconds=1), last)
+    if sum(part[2] for part in halves) != n:
+        raise Unreadable(f"GitHub counts {n} rows from {iso(first)} to {iso(last)} and another "
+                         "number in its two halves: they changed meanwhile, run it again")
+    return halves
+
+
+def whole(what: str, count, rows, key: str, first, last) -> list:
+    """Every row <rows>(from, to) lists between <first> and <last>, each once, or Unreadable."""
+    def part(span: tuple) -> list:
+        begin, end, n = span
+        found = {row[key]: row for row in rows(begin, end)}
+        if len(found) != n:
+            raise Unreadable(f"read {len(found)} of the {n} {what} from {iso(begin)} to "
+                             f"{iso(end)}: " + (f"GitHub returns at most {CAP}" if n > CAP else
+                                                "cut short or changed meanwhile, run it again"))
+        return list(found.values())
+    found = {}
+    for rows_of_part in side_by_side(part, spans(count, first, last)):
+        found.update((row[key], row) for row in rows_of_part)
+    return list(found.values())
+
+
+def graphql(query: str, what: str, **variables) -> list:
+    """The `data` of each page of a GraphQL query, which pages on $endCursor when it has one."""
+    given = [word for name, value in variables.items()
+             for word in ("-F" if isinstance(value, int) else "-f", f"{name}={value}")]
+    pages = ask(["api", "graphql", "--paginate", "--slurp", "-f", f"query={query}", *given],
+                what)
+    return [(page or {}).get("data") or {} for page in pages if isinstance(page, dict)]
+
+
+def nested_query(name: str, fields: str, after: str = "") -> str:
+    # pageInfo before the nodes: gh pages on the first one it meets
+    page = "pageInfo{hasNextPage endCursor} " if after else ""
+    return f"{name}(first:{NESTED}{after}){{totalCount {page}nodes{{{fields}}}}}"
+
+
+def complete(repo: str, kind: str, row: dict, nested: dict) -> dict:
+    """<row> with the lists of <nested> in place of GraphQL's connections, each whole."""
+    owner, _, name = repo.partition("/")
+    for field, fields in nested.items():
+        held = row.get(field) or {}
+        nodes, total = held.get("nodes") or [], held.get("totalCount")
+        if len(nodes) != total:
+            what = f"the {field} of #{row.get('number')}"
+            pages = graphql(
+                "query($owner:String!,$name:String!,$number:Int!,$endCursor:String){"
+                f"repository(owner:$owner,name:$name){{{kind}(number:$number){{"
+                + nested_query(field, fields, ",after:$endCursor") + "}}}",
+                what, owner=owner, name=name, number=row["number"])
+            lists = [((page.get("repository") or {}).get(kind) or {}).get(field) or {}
+                     for page in pages]
+            nodes = [node for page in lists for node in page.get("nodes") or []]
+            total = lists[-1].get("totalCount") if lists else None
+            if len(nodes) != total:
+                raise Unreadable(f"read {len(nodes)} of {total} rows of {what}")
+        row[field] = [node.get("commit") or {} for node in nodes] if field == "commits" \
+            else nodes
+    for one in [row] + [c for field in THREAD if field in nested for c in row[field]]:
+        if "author" in one:
+            who = one["author"] or {}  # null: a deleted account
+            one["author"] = {"login": who.get("login") or "",
+                             "is_bot": who.get("__typename") == "Bot"}
+    return row
+
+
+def search(repo: str, what: str, words: str, day: str, kind: str, fields: str, nested: dict,
+           first, last) -> list:
+    """Every pull request or issue (<kind>) <words> finds whose <day> qualifier (`merged`,
+    `closed`, `created`) lies between <first> and <last>."""
+    def asked(begin, end) -> str:
+        return f"repo:{repo} {words} {day}:{iso(begin)}..{iso(end)} sort:created-asc"
+
+    def count(begin, end) -> int:
+        pages = graphql("query($q:String!){search(type:ISSUE,query:$q,first:1){issueCount}}",
+                        what, q=asked(begin, end))
+        n = (pages[0].get("search") or {}).get("issueCount") if pages else None
+        if not isinstance(n, int):
+            raise Unreadable(f"cannot count {what}: no total in gh's answer")
+        return n
+
+    def rows(begin, end) -> list:
+        lists = " ".join(nested_query(name, inner) for name, inner in nested.items())
+        pages = graphql(
+            f"query($q:String!,$endCursor:String){{search(type:ISSUE,query:$q,first:{PAGE},"
+            "after:$endCursor){pageInfo{hasNextPage endCursor} "
+            f"nodes{{...on {kind[0].upper() + kind[1:]}{{{fields} {lists}}}}}}}}}",
+            what, q=asked(begin, end))
+        return [complete(repo, kind, node, nested) for page in pages
+                for node in (page.get("search") or {}).get("nodes") or [] if node]
+
+    return whole(what, count, rows, "number", first, last)
+
+
+def issue_row(issue: dict) -> dict:
+    """An issue as read, with its labels as a list and its reopenings as events."""
+    labels, again = issue.get("labels") or {}, issue.pop("timelineItems", None) or {}
+    for held, total, name in ((labels, "totalCount", "labels"),
+                              (again, "filteredCount", "reopenings")):
+        if len(held.get("nodes") or []) != held.get(total):
+            raise Unreadable(f"issue #{issue.get('number')} has more {name} than one page holds")
+    issue["labels"] = labels["nodes"]
+    issue["events"] = [{"event": "reopened", "created_at": e.get("createdAt")}
+                       for e in again["nodes"]]
+    return issue
+
+
+def issues_of(repo: str, first, as_of) -> dict:
+    """{number: issue} of the issues closed in the span, with their comments, and of those opened
+    in it. Three lists that share no issue, in an order in which one that is closed or reopened
+    meanwhile is read twice, never missed; its row with comments is the one kept."""
+    found = {}
+    for words, day, nested in (
+            ("is:issue is:closed", "closed", ISSUE_NESTED),
+            ("is:issue is:open", "created", {}),
+            (f"is:issue is:closed closed:>{iso(as_of)}", "created", {})):
+        for row in search(repo, "issues", words, day, "issue", ISSUE_FIELDS, nested, first,
+                          as_of):
+            found.setdefault(row["number"], issue_row(row))
+    return found
+
+
+def runs_of(repo: str, first, last) -> list:
+    """Every Actions run created between <first> and <last>."""
+    def asked(begin, end, size: int) -> str:
+        return (f"repos/{repo}/actions/runs?created={iso(begin)}..{iso(end)}"
+                f"&per_page={size}")
+
+    def count(begin, end) -> int:
+        page = ask(["api", asked(begin, end, 1)], "Actions runs", dict)
+        if not isinstance(page.get("total_count"), int):
+            raise Unreadable("cannot count the Actions runs: no total in gh's answer")
+        return page["total_count"]
+
+    def rows(begin, end) -> list:
+        pages = ask(["api", "--paginate", "--slurp", asked(begin, end, 100)], "Actions runs")
+        return [run for page in pages for run in (page or {}).get("workflow_runs") or []]
+
+    return whole("Actions runs", count, rows, "id", first, last)
+
+
+def of_issue(repo: str, number: int, what: str) -> list | None:
+    """The rows of repos/<repo>/issues/<number>/<what>, or None when no issue has the number."""
+    try:
+        return events_of(ask(["api", "--paginate", "--slurp",
+                              f"repos/{repo}/issues/{number}/{what}?per_page=100"],
+                             f"the {what} of issue #{number}"))
+    except Unreadable as e:
+        if missing(e):
+            return None
+        raise
 
 
 def collect(path: str, repo: str, t0, t1, length, second, as_of, areas, excluded) -> dict:
@@ -500,34 +704,35 @@ def collect(path: str, repo: str, t0, t1, length, second, as_of, areas, excluded
     primary = Periods(t0, t1, length, first)
     split = Periods(t0, second, length, first) if second else None
     start = primary.before[0]
-    day = (start - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
 
-    pulls = gh_list(["pr", "list", "-R", repo, "--state", "merged", "--search",
-                     f"merged:>={day}", "--limit", str(LIMIT), "--json", PR_FIELDS],
-                    "merged pull requests")
-    issues = gh_list(["issue", "list", "-R", repo, "--state", "all", "--search",
-                      f"updated:>={day}", "--limit", str(LIMIT), "--json", ISSUE_FIELDS],
-                     "issues")
-    for what, got in (("pull requests", pulls), ("issues", issues)):
-        if len(got) >= LIMIT:
-            raise Unreadable(f"gh listed {LIMIT} {what}, the limit: ask a shorter period")
-    issues = [i for i in issues if isinstance(i, dict)]
+    first_second, last_second = (t.replace(microsecond=0) for t in (start, as_of))
+    if first_second > last_second:
+        raise Unreadable(f"--as-of {iso(as_of)} is before the before-period's start {iso(start)}")
+    pulls = search(repo, "merged pull requests", "is:pr is:merged", "merged", "pullRequest",
+                   PR_FIELDS, PR_NESTED, first_second, last_second)
+    by_issue = issues_of(repo, first_second, last_second)
+    issues = list(by_issue.values())
 
-    landings = [from_pull(p) for p in pulls if isinstance(p, dict)]
-    for issue in issues:
-        found = landing_comments(issue)
-        if found and issue.get("closedAt"):
-            landings.append(from_issue(path, issue, found[-1], commits))
+    landings = [from_pull(p) for p in pulls]
+    landed = [(i, landing_comments(i)[-1]) for i in issues
+              if i.get("closedAt") and landing_comments(i)]
+    landings += side_by_side(lambda one: from_issue(path, *one, commits), landed)
     landings = [x for x in landings if x["landed"] and x["landed"] <= as_of]
     landings.sort(key=lambda x: x["landed"])
-    by_issue = {i.get("number"): i for i in issues}
+
+    # an issue a landing names that no list above holds with its comments, for its claim
+    merged = {p["number"] for p in pulls}
+    named = sorted({n for x in landings for n in x["issues"]
+                    if "comments" not in by_issue.get(n, {})} - merged)
+    claims = dict(zip(named, side_by_side(lambda n: of_issue(repo, n, "comments"), named)))
 
     for x in landings:
         started = [c["authored"] for c in x["commits"] if c.get("authored")]
         for n in x["issues"]:
-            for c in (by_issue.get(n) or {}).get("comments") or []:
-                if CLAIM.match(str((c or {}).get("body") or "")) and stamp(c.get("createdAt")):
-                    started.append(stamp(c.get("createdAt")))
+            for c in claims.get(n) or (by_issue.get(n) or {}).get("comments") or []:
+                moment = stamp(c.get("createdAt") or c.get("created_at"))
+                if CLAIM.match(str(c.get("body") or "")) and moment:
+                    started.append(moment)
         x["started"] = min(started) if started else None
         x["period"] = primary.of(x["started"], x["landed"])
         x["period_second"] = split.of(x["started"], x["landed"]) if split else None
@@ -545,19 +750,12 @@ def collect(path: str, repo: str, t0, t1, length, second, as_of, areas, excluded
 
     counted_issues = sorted({n for x in landings if x["status"] == "counted"
                              for n in x["issues"]})
-    events, unread = {}, []
-    for n in counted_issues:
-        try:
-            events[n] = events_of(gh_list(["api", "--paginate", "--slurp",
-                                           f"repos/{repo}/issues/{n}/events?per_page=100"],
-                                          f"the events of issue #{n}"))
-        except Unreadable as e:
-            if "outside the sandbox" in str(e):
-                raise
-            unread.append(n)  # no such issue (a branch number that names none): no reopen
-    runs = runs_of(gh_list(["api", "--paginate", "--slurp",
-                            f"repos/{repo}/actions/runs?created=%3E%3D{day}&per_page=100"],
-                           "Actions runs"))
+    asked = [n for n in counted_issues if n not in by_issue]
+    events = {n: by_issue[n]["events"] for n in counted_issues if n in by_issue}
+    events.update(zip(asked, side_by_side(lambda n: of_issue(repo, n, "events"), asked)))
+    # no such issue (a branch number that names none): no reopen
+    unread = [n for n in asked if events[n] is None]
+    runs = runs_of(repo, first_second, last_second)
     index = Index(landings)
     escapes(landings, index, commits, issues, events)
     failed = {}
@@ -587,6 +785,13 @@ def collect(path: str, repo: str, t0, t1, length, second, as_of, areas, excluded
             "control": x["status"] == "counted" and items == 0 and not found,
         })
     window = {"before": primary.before, "after": primary.after}
+    read = {}
+    for what, times in (("merged_pull_requests", [stamp(p["mergedAt"]) for p in pulls]),
+                        ("closed_issues", [stamp(i["closedAt"]) for i in issues
+                                           if "comments" in i])):
+        read[what] = {"all": len(times)}
+        for name, (begin, end) in window.items():
+            read[what][name] = sum(1 for t in times if begin <= t < end)
     return {"repository": repo, "as_of": iso(as_of), "w_days": W_DAYS,
             "length_days": length.days,
             "transition": {"start": iso(t0), "end": iso(t1)},
@@ -594,6 +799,7 @@ def collect(path: str, repo: str, t0, t1, length, second, as_of, areas, excluded
             "after": {"start": iso(window["after"][0]), "end": iso(window["after"][1])},
             "second_split": ({"transition_end": iso(second), "after": {
                 "start": iso(split.after[0]), "end": iso(split.after[1])}} if split else None),
+            "read": dict(read, start=iso(first_second), end=iso(last_second)),
             "events_unread": unread, "landings": out}
 
 

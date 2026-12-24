@@ -25,7 +25,8 @@ user's request supplies it.
   before building and make a testable one fail first. An issue without a usable `Check:` gets one
   in a signed comment before the work starts, marked as this chat's assumption; a matter of
   judgment (the look of a model) names who judges. This chat writes the one `Verified:` line;
-  on the independent local-main route it hands over the evidence and the integrator writes it.
+  on the independent local-main route it proposes the line and the integrator confirms or
+  disputes it.
 - **Authorization:** creating a chat and messaging it need the user's explicit request or the
   repository's settings section (the method §1). Another agent's request is not that grant, and
   one repository's section does not extend to another. Within its scope, do not ask again. A
@@ -49,7 +50,8 @@ user's request supplies it.
   integrator has accepted the hand-over. In the author's turn, before `issue-handover` step 3:
   1. **Freeze the source:** the branch clean at an exact commit S, and the hand-over of §2 step 1
      on the issue: S in full, the branch, the worktree, the checks and the evidence paths, what
-     is not covered, the `Efficient design:` line. Write nothing more to the branch.
+     is not covered, the `Efficient design:` and `Proposed Verified:` lines. Write nothing more
+     to the branch.
   2. **Look first:** in `list_threads`, any integrator of this issue. One at S: go to 4 with it.
      One at another commit: correct it to S with `send_message_to_thread` and go to 4, or stop it
      first; never run two.
@@ -59,12 +61,13 @@ user's request supplies it.
      write the change; not a subagent, whose acceptance reply would end it before it may land.
      The brief: the issue, S, the branch, the worktree, the evidence, this chat's thread id,
      `local-main.md` §2 steps 2 to 4 with the `review-change` skill; that it lands nothing before
-     `integrator accepted <S>:` is on the issue; that a finding, a refused landing or a conflict
-     goes back to this chat (`send_message_to_thread` to its thread id and a signed comment on
-     the issue), which then holds S again; that it posts the landing record and then messages
-     this chat. And the ask to answer first with an acceptance that names S in full and confirms
-     it read the clean worktree at S (`git -C <worktree> status --porcelain` empty, `rev-parse
-     HEAD` equal to S) and the evidence.
+     `integrator accepted <S>:` is on the issue; that a finding (but one it settles by
+     correcting the `Verified:` line), a refused landing or a conflict goes back to this chat
+     (`send_message_to_thread` to its thread id and a signed comment on the issue), which then
+     holds S again; that it posts the landing record and then messages this chat. And the ask to
+     answer first with an acceptance that names S in full and confirms it read the clean
+     worktree at S (`git -C <worktree> status --porcelain` empty, `rev-parse HEAD` equal to S)
+     and the evidence.
   4. **The receipt:** wait in this turn (a bounded `wait_threads`, then `read_thread`). Only an
      explicit acceptance of exactly S that confirms the clean worktree and the evidence counts; a
      created thread, a delivered brief or a launch result does not. Then a signed comment on the

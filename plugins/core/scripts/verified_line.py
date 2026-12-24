@@ -6,9 +6,10 @@ Usage: python3 verified_line.py check --body-file <file|->
 
 Whoever lands writes the line: the author in the pull request body (the ship-change skill's
 step 4), in local-main mode the lander in the landing comment (local-main.md §1; on the
-independent route the reviewer, from the author's evidence); the verify skill says which
-evidence to choose, and the review-change skill's step 4 checks it. One line per landing,
-never per commit:
+independent route the author proposes it in the hand-over as `Proposed Verified: ...`, which
+is no line to this script, and the reviewer lands it confirmed or corrected, §2); the verify
+skill says which evidence to choose, and the review-change skill's step 4 checks it. One line
+per landing, never per commit:
 
   Verified: <kind>: <evidence>[; <kind>: <evidence>]...
 

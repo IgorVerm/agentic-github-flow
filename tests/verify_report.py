@@ -11,7 +11,8 @@ verify.py's record is written by hand in the git common directory. The report co
 the findings rounds and approvals per pull request, the `Verified:` kinds, and the fast and full
 seconds of the period only; for a repository that lands on local main, the stub's closed issues
 with landing comments (the newest is the landing, the older form counted as not parsing, the
-landing comment no findings round, with a commit only landings at commits of the period) give
+landing comment no findings round, a line proposed in the hand-over no second line, a dispute on
+the issue counted, with a commit only landings at commits of the period) give
 the same counts without a pull request; with --since as a date or as a commit (a commit a
 merge brought in stands for that merge); it asks gh only for the period, and refuses what it
 cannot read. No network.
@@ -272,7 +273,9 @@ class Report(unittest.TestCase):
                  'checks: fast passed; overlap: none; efficient design: holds'
         issues = [
             {'number': 10, 'closedAt': LATE, 'comments': [
-                comment('author', f'{ROBOT} Claude (implementer): handed over at {sha}'),
+                # the author's proposed line (#274) is no second line of the landing
+                comment('author', f'{ROBOT} Claude (implementer): handed over at {sha}\n\n'
+                                  'Proposed Verified: seen: a screenshot\n'),
                 comment('reviewer', f'{ROBOT} Claude (review): Findings at {sha}\n\n'
                                     '1. Verified line disputed: the evidence is another check.\n'),
                 comment('reviewer', f'{ROBOT} Claude (review): Findings at {sha}\n\n1. a bug\n'),
@@ -299,7 +302,10 @@ class Report(unittest.TestCase):
         return path
 
     def test_landings_on_local_main_without_pull_requests(self):
-        r = self.run_report('--since', '2026-01-15', prs=False, issues=self.landing_issues())
+        sys.path.insert(0, os.path.join(ROOT, 'plugins', 'core', 'scripts'))
+        from verified_line import lines
+        issues = self.landing_issues()
+        r = self.run_report('--since', '2026-01-15', prs=False, issues=issues)
         self.assertEqual(r.returncode, 0, r.stderr)
         out = r.stdout
         self.assertIn(': 8 commits, 0 pull requests merged, 4 landings on local main (issues '
@@ -310,6 +316,10 @@ class Report(unittest.TestCase):
         self.assertIn('2 of 4 reviewed; 1 with at least one findings round, 0 with three or '
                       'more; 2 findings rounds in all.', local)
         self.assertIn('| #10 | 2 | 0 | goal, tests | yes |', local)
+        # one line among all of #10's comments: what the landing claims, not what was proposed
+        with open(issues, encoding='utf-8') as f:
+            ten = json.load(f)[0]['comments']
+        self.assertEqual(sum(len(lines(c['body'])) for c in ten), 1)
         # #11: the newest landing comment is the landing
         self.assertIn('| #11 | 0 | 1 | run |  |', local)
         self.assertIn('| #12 | 0 | 0 | does not parse |  |', local)

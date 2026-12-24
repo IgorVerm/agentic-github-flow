@@ -64,10 +64,13 @@ The issue stays open, assigned to you, until the push.
 
 1. **The author** hands over a clean branch at an exact commit S on the issue, with its
    evidence (what was checked, the commands and their results, a task check's comment URL),
-   what is not covered and the `Efficient design:` line, and stops writing to it. It writes
-   no `Verified:` line: the reviewer writes the landing's one line.
+   what is not covered, the `Efficient design:` line and one line
+   `Proposed Verified: <kind>: <evidence>`, and stops writing to it. That is the landing's line
+   (§1) as the author would have it, plain at the start of its line; with `Proposed` before it
+   no script takes it for the landing's own.
 2. **The reviewer,** a fresh session or subagent that did not write the change, reviews the diff
-   and the evidence of S with the `review-change` skill. What affects correctness or the stated
+   and the evidence of S with the `review-change` skill, and confirms or disputes the proposed
+   line as its `verified-line.md` says. What affects correctness or the stated
    requirements goes back to the author; a new author commit needs a new review.
 3. **It lands S.** `git fetch origin` first. Before each `promote_main.py` call below it writes
    step 4's record, naming the commit that call lands, to a file outside the repository and
@@ -88,8 +91,8 @@ The issue stays open, assigned to you, until the push.
 4. **It records** on the issue through that call, which posts the file once it landed:
    §1's landing comment, signed by the reviewer, with the landing branch's commit
    before, S, which commit each check covered, the efficient design result as checked, and
-   the landing's one `Verified:` line, written by the reviewer from the author's evidence and
-   what it ran itself. The author posts no second landing comment.
+   the landing's one `Verified:` line: the author's proposed line where the reviewer confirmed
+   it, else the reviewer's corrected one. The author posts no second landing comment.
 
 ## 3. When the landing branch moved: reusing evidence
 

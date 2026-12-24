@@ -108,7 +108,7 @@ A row of the repository's `## Issue chats settings` (the method's §1), owned he
    `verify` skill is the chat's: it sees the check pass on the imported commits itself, since
    Codex's report is a claim; posts the check Codex made on the issue, on this route only now,
    because Codex cannot post before its fix; runs `verify.py`; and writes the `Verified:` line,
-   or on the independent local-main route hands over the evidence for the reviewer's line.
+   or on the independent local-main route proposes it in the hand-over.
    The review route of `ship-change` does not change: the chat that ran Codex is not the
    independent reviewer of the branch.
 

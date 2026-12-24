@@ -3,6 +3,26 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Local-main: the author proposes the `Verified:` line, the integrator judges it, 2026-12-24
+
+**Decision (the maintainer),** on #274, through the overview chat, chosen there by button:
+"Bewijs laten controleren (Recommended)" (have the evidence checked). On the independent
+local-main route the integrator wrote the landing's line and landed it, so nobody checked it,
+while reviewers of pull requests did find faults in the author's line. This changes the ruling
+of 2026-12-05 on #226 (below, *One `Verified:` line per landing, in local-main mode the
+lander's*) in who proposes and who judges; one parsable line per landing, in the landing
+comment, stays. **What** (the form is the implementer's, on #274, not the maintainer's words):
+the hand-over carries `Proposed Verified: <kind>: <evidence>`, which `verified_line.py` does
+not read as a line. The integrator lands it as confirmed, or posts `Verified line disputed:` in
+a review comment of its own on the issue, where `verify_report.py` counts it. Then S goes back
+to the author, or, when only the line was wrong, lands with the integrator's corrected line.
+The small-change route, without a second reader, stays as it was, and so does the rule for new
+standing checks. **Rejected:** a plain `Verified:` line in the hand-over (two parsable lines
+per landing again); a dispute only in the landing comment (not counted). **Binds:**
+`ship-change` `local-main.md` §2, `review-change` step 4 and `verified-line.md`, `verify` step
+5, `issue-handover` step 2, the `codex-issue-chats` and `codex-worker` skills. **Detail:**
+issue #274.
+
 ## The sandbox-network guard refuses what fails inside, and says it at the start, 2026-12-23
 
 **Decision (the maintainer),** on #123, 2026-11-22, on a precise refusal, a sentence at the start
@@ -156,7 +176,8 @@ landing comment that `promote_main.py` reads and that is posted on the issue, pl
 of its line, in the form `verified_line.py` parses. **Rejected:** teaching `verified_line.py`
 the bullet form. **Binds:** `ship-change` `local-main.md` §1 (the comment's form, the owner) and
 §2, `verify` step 5, `review-change` step 4 and `verified-line.md`, `ship-change` step 1's
-review routes, `issue-handover` step 2.
+review routes, `issue-handover` step 2. Changed on 2026-12-24 (above): on the independent route
+the author proposes the line.
 **Detail:** issue #226.
 
 ## A gh body with a backtick: refused by the sandbox-network guard, 2026-12-01

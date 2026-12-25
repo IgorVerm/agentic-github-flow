@@ -19,6 +19,12 @@ settings files, and leave a file of the same name in a repository checkout alone
 below reads the rules the way Claude Code documents them. Claude Code 2.1.322 itself gave the same
 answer for the ten paths tried (seven denied, three not; the Write tool in a temporary home,
 2026-12-20, on #249).
+
+`gh api` (#282): the git guard hook judges it, because an ask rule for a field also stops a pure
+read and nothing can take an ask back. So no ask or deny rule may match a call of
+tests/gh_api_cases.py's READS, but for those in READS_ASKED, the known cost; the rules and the
+hook together stop every one of its WRITES; and the rules alone stop its NET, for a call the hook
+never saw.
 """
 import importlib.util
 import json
@@ -33,6 +39,12 @@ _spec = importlib.util.spec_from_file_location(
 _installer = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_installer)
 REACHES = _installer.REACHES_COMMIT  # owner: the installer, which also reports them
+
+sys.path.insert(0, HERE)
+import claude_git_rules as together  # noqa: E402 (the client's rule matching, and the git guard)
+import gh_api_cases as gh  # noqa: E402
+
+READS_ASKED = ('mutation', '-X POST')  # texts in a read that a rule for a hook that is away stops
 
 HOME = '/me'
 REPO = HOME + '/work/repo'  # where the session works
@@ -106,6 +118,16 @@ def main():
     findings += [f'an edit of {p} is denied' for p in EDIT_PASSES
                  if edit_denied(p, rules['deny'])]
     print(f'edits: {len(EDIT_DENIED)} paths to deny, {len(EDIT_PASSES)} to leave alone')
+    both = rules['ask'] + rules['deny']
+    for command in gh.READS:
+        hits = [r for r in both if together.rule_matches(r, command)]
+        if hits and not any(text in command for text in READS_ASKED):
+            findings.append(f'a gh api read is stopped by {hits}: {command}')
+    findings += [f'a gh api write is not stopped: {c}' for c in gh.WRITES
+                 if together.decide(c, rules) == 'allow']
+    findings += [f'without the hook a gh api write is not stopped: {c}' for c in gh.NET
+                 if not any(together.rule_matches(r, c) for r in both)]
+    print(f'gh api: {len(gh.READS)} reads, {len(gh.WRITES)} writes, {len(gh.NET)} by rules alone')
     gcloud = {k: v for k, v in policy.get('gcloud', {}).items() if k != 'description'}
     if set(gcloud) != {'ask', 'deny'}:
         findings.append('gcloud must hold exactly ask and deny, found %s' % sorted(gcloud))

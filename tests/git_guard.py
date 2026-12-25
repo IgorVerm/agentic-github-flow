@@ -8,9 +8,13 @@ BLOCK lists commands the core rules' §Git forbids, in the spellings the Codex p
 messages that merely mention a forbidden command, which must pass. The hook contract (JSON on
 stdin, exit 2 to block) is exercised for one case of each kind. Under `--claude` (Claude Code,
 #33) ASK lists what the user approves per call (exit 3 with --check, "ask" on stdout as a hook),
-CLAUDE_PASS commits whose message names an asked command, and every BLOCK stays blocked.
+CLAUDE_PASS commits whose message names an asked command, and every BLOCK stays blocked. The
+`gh api` calls (#282) are tests/gh_api_cases.py's: READS pass and WRITES ask.
 """
-import json, os, subprocess, sys, time
+import importlib.util, json, os, subprocess, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gh_api_cases as gh  # noqa: E402
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plugins', 'guards', 'scripts',
                     'pre_tool_git_guard.py')
@@ -548,6 +552,14 @@ for command in ASK:
 for command in CLAUDE_PASS:
     if run_claude(command).returncode != 0:
         failures.append('WRONGLY STOPPED (--claude): ' + command)
+for command in gh.WRITES:
+    if run_claude(command).returncode != 3:
+        failures.append('NOT ASKED (--claude): ' + command)
+    if run(command).returncode != 0:
+        failures.append('without --claude a gh api call is not the guard\'s: ' + command)
+for command in gh.READS:
+    if run_claude(command).returncode != 0:
+        failures.append('WRONGLY ASKED (--claude): ' + command)
 for command in ALLOW:
     # some of these ask under --claude (a push, --amend); none is blocked
     if run_claude(command).returncode == 2:
@@ -571,7 +583,32 @@ if subprocess.run([sys.executable, HOOK, '--claude'], input=json.dumps(event), c
                   text=True).returncode != 2:
     failures.append('hook contract (--claude): the terminal tool is judged like Bash')
 
+# a fault while judging asks about a gh api call that may write, and only about that (#282)
+spec = importlib.util.spec_from_file_location('git_guard_module', HOOK)
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+
+
+def faulty(command):
+    raise RuntimeError('a fault in the guard')
+
+
+guard.check_ask = faulty
+argv, sys.argv = sys.argv, [HOOK, '--claude', '--check', '']
+for command, code in (("gh api x -f a=b", 3), ('gh api user', 0), ('git status', 0)):
+    sys.argv[3] = command
+    if guard.main() != code:
+        failures.append('a fault in the guard must exit %d for: %s' % (code, command))
+sys.argv = argv
+# many calls the reader cannot read, each with a quote that does not close
+started = time.time()
+many = subprocess.run([sys.executable, HOOK, '--claude'], capture_output=True, text=True, input=json.dumps(
+    {'tool_input': {'command': 'echo `x`; ' + 'gh api "x; ' * 2800}}))
+if '"ask"' not in many.stdout or time.time() - started > 3:
+    failures.append('2,800 unreadable gh api calls must ask within 3 s (took %.1f s)'
+                    % (time.time() - started))
+
 if failures:
     print('\n'.join(failures)); sys.exit(1)
-print('OK: %d blocked, %d allowed, %d asked (--claude), hook contract holds'
-      % (len(BLOCK), len(ALLOW), len(ASK)))
+print('OK: %d blocked, %d allowed, %d asked (--claude), gh api: %d reads pass and %d other calls ask, '
+      'hook contract holds' % (len(BLOCK), len(ALLOW), len(ASK), len(gh.READS), len(gh.WRITES)))

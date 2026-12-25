@@ -58,7 +58,9 @@ Verified: <kind>: <evidence>
 
 It holds one `Verified:` line per landing (the `verify` skill's step 5), plain at the start of
 its line, no bullet or bold: the form [verified_line.py](../../scripts/verified_line.py) parses.
-The issue stays open, assigned to you, until the push.
+Beside it stands a `Check open:` line for each part of an issue's `Check:` that the landing does
+not show, for each issue it names (the `verify` skill's step 6). The issue stays open, assigned
+to you, until the push, and after it while a part is open (§5).
 
 ## 2. Independent review: the reviewer lands it
 
@@ -67,7 +69,8 @@ The issue stays open, assigned to you, until the push.
    what is not covered, the `Efficient design:` line and one line
    `Proposed Verified: <kind>: <evidence>`, and stops writing to it. That is the landing's line
    (§1) as the author would have it, plain at the start of its line; with `Proposed` before it
-   no script takes it for the landing's own.
+   no script takes it for the landing's own. Each part of the `Check:` not shown is a line
+   `Proposed Check open: ...` in the same way.
 2. **The reviewer,** a fresh session or subagent that did not write the change, reviews the diff
    and the evidence of S with the `review-change` skill, and confirms or disputes the proposed
    line as its `verified-line.md` says. What affects correctness or the stated
@@ -92,7 +95,8 @@ The issue stays open, assigned to you, until the push.
    §1's landing comment, signed by the reviewer, with the landing branch's commit
    before, S, which commit each check covered, the efficient design result as checked, and
    the landing's one `Verified:` line: the author's proposed line where the reviewer confirmed
-   it, else the reviewer's corrected one. The author posts no second landing comment.
+   it, else the reviewer's corrected one; and a `Check open:` line for each part still not
+   shown. The author posts no second landing comment.
 
 ## 3. When the landing branch moved: reusing evidence
 
@@ -128,7 +132,8 @@ branch until the user decides; a correction after a landing is a new change or `
    means stop and go back to 1.
 5. Verify: `git ls-remote origin refs/heads/<landing>` equals `git rev-parse <landing>`.
 6. The `cleanup-merged` skill: the sweep of landed worktrees and branches, the landed remote task
-   branches, and closing each landed issue with its landing commit.
+   branches, and closing each landed issue with its landing commit, except one with an open part
+   of its `Check:`, which stays open.
 7. Report the pushed commit and what the cleanup removed and kept.
 
 ## 6. Undo a landing

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the `Verified:` line of a landing: the one owner of its format.
+"""Read the `Verified:` line of a landing and its `Check open:` lines: the owner of both formats.
 
 Usage: python3 verified_line.py check --body-file <file|->
        python3 verified_line.py check --pr <n> [-C <checkout>] [-R <owner>/<repo>]
@@ -30,13 +30,28 @@ exactly one. The kinds, in lower case:
 Several kinds are joined by `;`. A `;` that is not followed by a kind and a colon stays part of
 the evidence. Every kind needs evidence after its colon.
 
-A reviewer who finds the line's evidence not real, not fitting the change, or proving another
-check than the issue's says so in a findings item that opens with `Verified line disputed:`
-(disputed() finds it in a review comment; the report counts those).
+A part of an issue's `Check:` that the landing does not show stands beside that line, one line
+per part, so a landing with several issues names the issue of each (#283):
 
-  check   prints each kind and its evidence, and the task-check URLs, and exits 0; exits 1
-          with the reason when the body has no line, more than one, or one that does not
-          parse; exits 2 on a usage error, a body that is not UTF-8, or a pull request whose
+  Check open: #<n>: <part>; can show it: <who or what>
+
+It too starts at the beginning of a line outside a fence; one that is malformed, or stands as a
+bullet, bold, indented or in another case, does not parse, so that no open part is missed.
+Without an open part there is no line, and a body from before the form parses as it did. With
+one, `goal` speaks for the parts that were shown. An open part holds back the closing of its
+issue, never the landing: the body says `Refs #<n>`, merge_pr.py refuses a merge that would
+close it, and the cleanup-merged skill's step 4 says when the issue may close. In a hand-over the
+line reads `Proposed Check open: ...`, which is no line to this script.
+
+A reviewer who finds the line's evidence not real, not fitting the change, or proving another
+check than the issue's, or a part of that check neither shown nor named open, says so in a
+findings item that opens with `Verified line disputed:` (disputed() finds it in a review comment;
+the report counts those).
+
+  check   prints each kind and its evidence, the task-check URLs and the open parts, and
+          exits 0; exits 1 with the reason when the body has no line, more than one, or one that
+          does not parse, or when a closing keyword in it (outside code) names an issue with an
+          open part; exits 2 on a usage error, a body that is not UTF-8, or a pull request whose
           body cannot be read.
 
 The body is --body-file (`-` reads stdin), read as UTF-8, or with --pr the body of pull request
@@ -55,6 +70,8 @@ import re
 import subprocess
 import sys
 
+OPEN_PREFIX = "Check open:"
+OPEN_FORM = "`Check open: #<n>: <part>; can show it: <who or what>`"
 KINDS = ("goal", "tests", "standing-check", "run", "seen", "none")
 PREFIX = "Verified:"
 FENCE = re.compile(r"\A\s{0,3}(`{3,}|~{3,})(.*)\Z")
@@ -65,11 +82,20 @@ SPLIT = re.compile(rf"\s*;\s*(?=(?:{_KIND_ALT})\s*:)")
 COMMENT_URL = re.compile(
     r"https://github\.com/[\w.-]+/[\w.-]+/issues/\d+#issuecomment-\d+")
 STANDING = re.compile(r"\A(.*?\S)\s+fails when\s+(\S.*)\Z", re.S)
+OPEN = re.compile(r"\A#(\d+):\s*(\S.*?)\s*;\s*can show it:\s*(\S.*)\Z")
+# a line meant as one: any case, indented, a list item or bold
+OPEN_MEANT = re.compile(r"\A\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*|__)?check open(?:\*\*|__)?\s*:",
+                        re.I)
+CODE_SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
+# GitHub's closing keywords, before `#n`, `GH-n`, `owner/repo#n` or an issue's URL
+CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+"
+                    r"(?:(?:[\w.-]+/[\w.-]+)?#|GH-|https://github\.com/[\w.-]+/[\w.-]+/issues/)"
+                    r"(\d+)\b", re.I)
 DISPUTED = re.compile(r"^\s*(?:\d+[.)]\s*)?(?:\*\*)?Verified line disputed:", re.M)
 
 
-def lines(body: str | None) -> list:
-    """The `Verified:` lines of <body> outside fenced code blocks, without the prefix."""
+def unfenced(body: str | None) -> list:
+    """The lines of <body> outside fenced code blocks."""
     found, fence = [], None
     for line in (body or "").splitlines():
         m = FENCE.match(line)
@@ -80,9 +106,39 @@ def lines(body: str | None) -> list:
             elif mark[0] == fence[0] and len(mark) >= len(fence) and not m.group(2).strip():
                 fence = None
             continue
-        if fence is None and line.startswith(PREFIX):
-            found.append(line[len(PREFIX):].strip())
+        if fence is None:
+            found.append(line)
     return found
+
+
+def lines(body: str | None) -> list:
+    """The `Verified:` lines of <body> outside fenced code blocks, without the prefix."""
+    return [l[len(PREFIX):].strip() for l in unfenced(body) if l.startswith(PREFIX)]
+
+
+def open_parts(body: str | None) -> list:
+    """[(issue number, part of its Check, who or what can show it), ...] of the `Check open:`
+    lines of <body>; ValueError when a line meant as one does not parse."""
+    found = []
+    for line in unfenced(body):
+        if not OPEN_MEANT.match(line):
+            continue
+        m = OPEN.match(line[len(OPEN_PREFIX):].strip()) if line.startswith(OPEN_PREFIX) else None
+        if not m:
+            raise ValueError(f"{line.strip()[:80]!r} is not {OPEN_FORM}, plain at the start of "
+                             "a line; without an open part leave it out")
+        found.append((str(int(m.group(1))), m.group(2), m.group(3)))
+    return found
+
+
+def closes(text: str | None) -> set:
+    """The numbers of the issues a closing keyword in <text> names, whatever their repository."""
+    return {str(int(n)) for n in CLOSES.findall(text or "")}
+
+
+def body_closes(body: str | None) -> set:
+    """closes() of a pull request body, whose code blocks and code spans close nothing."""
+    return closes(CODE_SPAN.sub("", "\n".join(unfenced(body))))
 
 
 def parse_line(text: str) -> list:
@@ -116,13 +172,15 @@ def parse_line(text: str) -> list:
 
 def parse(body: str | None) -> list:
     """The one `Verified:` line of <body>, parsed; ValueError when it is missing, doubled or
-    does not parse."""
+    does not parse, or when a `Check open:` line beside it does not."""
     found = lines(body)
     if not found:
         raise ValueError("no `Verified:` line: one per landing, at the start of a line")
     if len(found) > 1:
         raise ValueError(f"{len(found)} `Verified:` lines: one per landing")
-    return parse_line(found[0])
+    items = parse_line(found[0])
+    open_parts(body)
+    return items
 
 
 def task_checks(items: list) -> list:
@@ -215,14 +273,21 @@ def main(argv: list) -> int:
     if body is None:
         return 2
     try:
-        items = parse(body)
+        items, left = parse(body), open_parts(body)
     except ValueError as e:
         print(f"verified_line: {e}", file=sys.stderr)
+        return 1
+    early = sorted({n for n, _, _ in left} & body_closes(body), key=int)
+    if early:
+        print(f"verified_line: the body closes #{', #'.join(early)}, whose Check has an open "
+              "part: write `Refs` in place of the closing keyword", file=sys.stderr)
         return 1
     for kind, evidence in items:
         print(f"{kind}: {evidence}")
     for url in task_checks(items):
         print(f"task check: {url}")
+    for n, part, who in left:
+        print(f"open: #{n}: {part} (can show it: {who})")
     return 0
 
 

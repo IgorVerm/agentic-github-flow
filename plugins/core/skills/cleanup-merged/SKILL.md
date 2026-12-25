@@ -40,10 +40,16 @@ the scripts read it themselves.
    so a commit someone pushed after the merge is never lost. A refusal: leave the branch and
    tell the user. The `pre-push` template allows the deletion on the same terms.
 4. **The issue.** `gh issue view <n> --json state,labels`. A closing keyword in the pull request closed
-   it at the merge. Still open and fully resolved: close it with a signed comment naming the pull
-   request and the merge commit, or in local-main mode
-   `Landed in <landing sha>; verified on remote <landing> at <remote tip>.` with what landed and
-   the checks. Resolved in part: comment what remains and leave it open.
+   it at the merge. Before you close one, look for `Check open: #<n>: …` lines in its comments
+   (`gh issue view <n> --comments`) and in the pull request body; a landing comment that says in
+   prose that a part of the `Check:` was not run or looked at counts as one. Each must have a
+   later signed comment that shows that part, or that quotes the maintainer dropping it. If not,
+   the issue stays open and assigned (`gh issue reopen <n>` when a keyword closed it): post a
+   signed comment with the lines still open, and where only the user can show the part, ask them
+   there, with the question label. Still open and fully resolved: close it with a signed comment
+   naming the pull request and the merge commit, or in local-main mode `Landed in <landing sha>;
+   verified on remote <landing> at <remote tip>.` with what landed and the checks. Resolved in
+   part: comment what remains and leave it open.
    Record in that signed comment each branch the sweep printed as DELETED that had a remote
    copy or belongs to that issue, with its head SHA: the SHA is the way back until git prunes
    the commit. Branches that existed only locally and belong to no such issue are not

@@ -130,7 +130,9 @@ line `Verified: <kind>: <evidence>` (the `verify` skill's step 5 chooses the evi
 [verified_line.py](../../scripts/verified_line.py) owns the format, and
 `python3 <plugin>/scripts/verified_line.py check --body-file <file>` exits 0 when it parses), and
 `Closes #<n>` for the issue it finishes (a closing keyword is right here: the merge is the
-verified publication). Draft or ready: draft while an independent review is still open.
+verified publication). An issue with a part of its `Check:` not shown gets a `Check open:` line
+(the `verify` skill's step 6) and `Refs #<n>` instead. Draft or ready: draft while an
+independent review is still open.
 
 ## 5. The overlap check
 

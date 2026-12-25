@@ -20,6 +20,9 @@ evidence, `none` without a reason or beside another kind, and a standing check w
 defect it fails on or the test that fails are refused, with a message that names the colon
 when a kind stands without one; `check --pr` reads the body through gh; the task-check URLs and
 a reviewer's dispute are found; the landing comment local-main.md prescribes parses (#226).
+And its `Check open:` line (#283): each open part is given with its issue and who can show it, a
+line that is malformed or stands as a bullet, bold or indented is refused, a body without one
+parses as before, and `check` refuses a body that closes an issue whose part is open.
 Offline: no network, no real gh.
 """
 import importlib.util
@@ -310,6 +313,67 @@ class VerifiedLine(unittest.TestCase):
         body = blocks[0].replace('<kind>: <evidence>', 'tests: python3 tests/run_all.py, passed')
         body = re.sub(r'<[^>]+>', 'x', body)
         self.assertEqual(vl.parse(body), [('tests', 'python3 tests/run_all.py, passed')])
+
+    def test_open_parts_are_given_per_issue(self):
+        body = self.body('Verified: goal: the export of #12 opens; tests: fast passed\n'
+                         'Check open: #12: the page at 375 px; can show it: the maintainer, on a '
+                         'phone\n'
+                         'Check open: #14: the nightly run; twice; can show it: the next night')
+        self.assertEqual(vl.open_parts(body), [
+            ('12', 'the page at 375 px', 'the maintainer, on a phone'),
+            ('14', 'the nightly run; twice', 'the next night')])
+        self.assertEqual([k for k, _ in vl.parse(body)], ['goal', 'tests'])
+        # a body from before the form, a hand-over's proposal, a fenced example and prose
+        for old in (self.body('Verified: tests: ran'), '', None,
+                    'Proposed Check open: #12: the page; can show it: a phone\n',
+                    '```\nCheck open: #12: x\n```\n', '`Check open:` is the new line.\n',
+                    'What is not covered: a check open: to all.\n'):
+            with self.subTest(old=old):
+                self.assertEqual(vl.open_parts(old), [])
+
+    def test_an_open_part_that_cannot_be_read_is_refused(self):
+        for line in ('Check open:', 'Check open: none', 'Check open: the page at 375 px',
+                     'Check open: #12', 'Check open: #12: the page at 375 px',
+                     'Check open: #12: the page; can show it:', 'Check open: #12: ; can show it: x',
+                     '- Check open: #12: the page; can show it: a phone',
+                     '**Check open:** #12: the page; can show it: a phone',
+                     '- **Check open**: #12: the page; can show it: a phone',
+                     '  Check open: #12: the page; can show it: a phone',
+                     'check open: #12: the page; can show it: a phone'):
+            body = self.body('Verified: tests: ran\n' + line)
+            for read in (vl.open_parts, vl.parse):
+                with self.subTest(line=line, read=read.__name__):
+                    with self.assertRaises(ValueError) as e:
+                        read(body)
+                    self.assertIn('`Check open: #<n>: <part>; can show it: <who or what>`',
+                                  str(e.exception))
+
+    def test_closing_keywords(self):
+        for text, issues in (
+                ('Closes #12', {'12'}), ('fixes: #12 and RESOLVED acme/tool#13', {'12', '13'}),
+                ('close https://github.com/acme/tool/issues/12.', {'12'}), ('Fix GH-12', {'12'}),
+                ('Closes #12, #13', {'12'}), ('this does not close #12', {'12'}),
+                ('Refs #12', set()), ('a fix (#12)', set()), ('unresolved #12', set()),
+                ('closes the gap of #12', set()), ('', set()), (None, set())):
+            with self.subTest(text=text):
+                self.assertEqual(vl.closes(text), issues)
+
+    def test_check_refuses_a_body_that_closes_an_open_part(self):
+        def run(last):
+            body = self.body('Verified: tests: ran\nCheck open: #12: the page; can show it: a phone'
+                             '\n\n' + last)
+            return subprocess.run([sys.executable, LINE_TOOL, 'check', '--body-file', '-'],
+                                  capture_output=True, text=True, input=body, encoding='utf-8')
+        for last in ('Refs #12', 'Closes #13', '`Closes #12` waits for the phone.',
+                     '```\nCloses #12\n```'):
+            with self.subTest(last=last):
+                r = run(last)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stdout.splitlines(),
+                                 ['tests: ran', 'open: #12: the page (can show it: a phone)'])
+        r = run('Closes #12')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('closes #12, whose Check has an open part', r.stderr)
 
     def test_a_task_check_lives_on_the_issue(self):
         pull = 'https://github.com/acme/tool/pull/7#issuecomment-99'

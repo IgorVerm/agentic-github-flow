@@ -39,6 +39,13 @@ occasion confirms what its author already believed.
    by `;`. A check from step 4 is named by its comment's URL. Claim only what ran: where `full`
    is CI's, `tests: fast passed; full left to CI`. The format's owner, which checks
    a body: [verified_line.py](../../scripts/verified_line.py).
+6. **Go through the issue's `Check:` part by part.** Show what can be shown here. Each part this
+   landing does not show gets a line of its own beside the `Verified:` line, plain at the start
+   of its line, per issue when the landing has several:
+   `Check open: #<n>: <part>; can show it: <who or what>`. "Not run" in prose does not count.
+   An open part never holds back the landing; it holds back the closing: that issue gets
+   `Refs #<n>`, no closing keyword, and stays open until the `cleanup-merged` skill's step 4
+   lets it close.
 
 ## Which checks are kept, in every repository
 

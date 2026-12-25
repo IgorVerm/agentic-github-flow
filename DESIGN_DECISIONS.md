@@ -3,6 +3,25 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## An open part of the `Check:` holds back the closing, not the landing, 2026-12-25
+
+**Decision (the maintainer),** on #283, through the overview chat, chosen there by button:
+"Beide starten (Recommended)" (start both), on the proposal that an issue does not close while a
+part of its `Check:` is open and that the evidence names that part. Measured over two days of
+landings in one repository in local-main mode: at least 9 of 40 `Verified:` lines did not show
+the issue's own `Check:`; 6 of the 9 said so in prose, and nothing acted on it. **What** (the
+form is the implementer's, on #283, not the maintainer's words): one line per open part beside
+the `Verified:` line, `Check open: #<n>: <part>; can show it: <who or what>`, owned by
+`verified_line.py`. `merge_pr.py` refuses a merge that would close that issue, whatever the
+verification gate says. In local-main mode the `cleanup-merged` skill holds the close: whether a
+later comment shows the part is a reading of prose, so no script decides it. A landing without
+the line has no open part known, so earlier ones parse as before. **Rejected:** refusing the
+landing or the push over an open part; a kind of its own inside the `Verified:` line (it could
+not name the issue of a landing with several); reading "not run" in prose with a script; a
+second fixed line for a part shown later. **Binds:** `verify` step 6, `ship-change` step 4,
+`local-main.md` §1, §2 and §5, `cleanup-merged` step 4, `review-change` `verified-line.md`,
+`codex-issue-chats`. **Detail:** issue #283.
+
 ## Local-main: the author proposes the `Verified:` line, the integrator judges it, 2026-12-24
 
 **Decision (the maintainer),** on #274, through the overview chat, chosen there by button:

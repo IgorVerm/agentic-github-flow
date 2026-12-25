@@ -265,13 +265,14 @@ class PushLanding(unittest.TestCase):
         self.commit(other, files, 'someone else')
         self.git(other, 'push', '-q', 'origin', 'main')
 
-    def merge_and_land(self, keep_own=False):
-        """origin's main merged into the task branch and landed, without a landing comment."""
+    def merge_and_land(self, keep_own=False, slipped_in=None):
+        """origin's main merged into the task branch and landed, without a landing comment;
+        <slipped_in>: files the merge commit itself changes, against both parents."""
         self.git(self.task, 'merge', '-q', '--ff-only', 'main')
         self.git(self.task, 'fetch', '-q', 'origin')
-        self.git(self.task, 'merge', '-q', '--no-edit', *(['-s', 'ours'] if keep_own else []),
-                 'origin/main')
-        sha = self.git(self.task, 'rev-parse', 'HEAD')
+        self.git(self.task, 'merge', '-q', '--no-commit', '--no-ff',
+                 *(['-s', 'ours'] if keep_own else []), 'origin/main')
+        sha = self.commit(self.task, slipped_in or {}, "Merge remote-tracking branch 'origin/main'")
         self.git(self.repo, 'merge', '-q', '--ff-only', sha)
         return sha
 
@@ -466,12 +467,35 @@ class PushLanding(unittest.TestCase):
                 ({'HANDOFF.md': handoff(ROWS + ON + "| merge on the user's word | `app.txt` |\n")},
                  "against origin's commit: HANDOFF.md: §Standing permissions")):
             with self.subTest(text=text):
+                self.setUp()
                 self.elsewhere(files)
                 self.land()
                 sha = self.merge_and_land(keep_own=True)
                 self.gh['issues']['7'].append(self.comment(sha))
                 self.assertRefused(text, alone='HANDOFF.md' not in files)
+
+    def test_what_a_merge_commit_changes_itself(self):
+        # a landing of a merge commit alone, proven, whose merge holds more than its parents
+        ci = '.github/workflows/ci.yml'
+        for files, text in (
+                ({ci: 'on: pull_request\n'}, "word: %s (" % ci),  # origin just gained another one
+                ({'plugins/core/scripts/landing.py': 'x\n'},
+                 'word: plugins/core/scripts/landing.py ('),
+                ({'HANDOFF.md': handoff(ROWS + ON + '| landing branch | `main` |\n')},
+                 ': HANDOFF.md: \N{SECTION SIGN}Standing permissions, \N{SECTION SIGN}Landing'),
+                ({'tests/a.py': 'x = 1\n'}, 'removes checks: tests/a.py'),
+                (None, None)):  # the same merge without a change of its own goes out
+            with self.subTest(files=files):
                 self.setUp()
+                self.land()
+                self.elsewhere({ci: 'on: push\n'})
+                sha = self.merge_and_land(slipped_in=files)
+                self.gh['issues']['7'].append(self.comment(sha))
+                if files:
+                    r = self.assertRefused(text)
+                    self.assertIn('%s (#7)' % sha[:10], r.stdout)  # the landing itself is proven
+                else:
+                    self.assertPushes()
 
     def test_the_critical_list_beside_other_work(self):
         def text(patterns):

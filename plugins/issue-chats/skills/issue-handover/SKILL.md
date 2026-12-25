@@ -31,7 +31,7 @@ user's yes for this push, typed in this chat, or without asking under a standing
 the user's word, or through `merge_pr.py` where the user switched automatic merging on in the
 repository (`ship-change` step 8). In local-main mode (`ship-change` step 1) the chat lands its
 own work on local main instead, as the `ship-change` skill's `local-main.md` says, and the push
-of the landing branch waits for the user's word in any chat; steps 2, 6 and 7 below say what
+of the landing branch follows its §5 (the user's word or `push_landing.py`); steps 2, 6 and 7 say what
 changes.
 
 **Never archive this chat** while any of these holds: in pull-request mode, its pull request is
@@ -194,8 +194,8 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    turn: this chat waits for the yes and does not archive now. **When step 2 already pushed
    under a grant,** tell the user the pull request in place of the ask and go on with step 7 in this
    turn. **In local-main mode** tell the user what
-   landed (the commits and checks; the landing branch now holds unpushed landings, pushed on
-   their word in any chat) in place of the ask, and go on with step 7 in this turn.
+   landed (the commits and checks; what `local-main.md` §5 pushed or leaves to their
+   word in any chat) in place of the ask, and go on with step 7 in this turn.
 7. **Push, see the pull request through, and archive,** in the turn of the user's yes (or, after
    a push under a grant, in the turn of step 6):
    1. **Push** as `ship-change` step 7 says, unless step 2 did, and a signed comment on the

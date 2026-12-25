@@ -2,8 +2,8 @@
 
 Read with [SKILL.md](SKILL.md); `<landing>` and `<plugin>` are as defined there. Landing means
 the commit is on the local landing branch of the primary checkout. Pushing that branch is a
-separate step and needs the user's word (§5). Nothing is rebased, squashed or forced to make a
-landing work. Commits name the issue as `(#n)` without a closing keyword: the issue is closed
+separate step and needs the user's word, unless the repository switched automatic pushing on
+(§5). Nothing is rebased, squashed or forced to make a landing work. Commits name the issue as `(#n)` without a closing keyword: the issue is closed
 after the push is verified, by the `cleanup-merged` skill.
 
 Between pushes the local landing branch is ahead of origin's: `new_worktree.py` and the overlap
@@ -113,7 +113,26 @@ A landed commit is "landed, awaiting push": never call it pushed or published. R
 landings, branches and worktrees at the end of a session. Failed or abandoned work stays on its
 branch until the user decides; a correction after a landing is a new change or `git revert`.
 
-## 5. Push the landing branch, on the user's word
+## 5. Push the landing branch
+
+**Automatic pushing switched on** (`landing.py --explain` says `automatic push: on`: the row
+`automatic push` | `on` in `HANDOFF.md` §Landing settings, which only the user sets, off when
+missing): right after each landing whoever landed runs, as a call of its own,
+`python3 <plugin>/scripts/push_landing.py` in its worktree
+([push_landing.py](../../scripts/push_landing.py), whose header owns the conditions). Every
+outgoing commit needs a landing comment, so a landing with `--no-issue` waits for the user.
+- Exit 0: pushed and verified, or nothing to push. Go on with 6 and 7 below.
+- Exit 1: it names each reason, and nothing went out: one landing held back holds the push.
+  Origin ahead: 1 below. Anything else: ask the user as in 3, with the reasons; their yes covers
+  the range, pushed as in 4.
+- Exit 2: nothing was judged or pushed. GitHub not read (the sandbox): run it again as a call of
+  its own; else report the reason.
+- Exit 3: pushed, but origin does not show the commit: stop and report.
+
+Never fall back to a bare `git push` without the user's yes.
+
+**Otherwise, on the user's word:**
+
 
 1. `git fetch origin`. `origin/<landing>` must be an ancestor of the local `<landing>`
    (`git merge-base --is-ancestor origin/<landing> <landing>`). If not, someone else pushed:

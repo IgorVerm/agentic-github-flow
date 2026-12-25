@@ -36,7 +36,9 @@ step 1): a chat's task ends when its work has *landed* on the local landing bran
 lands it). Whoever lands posts the landing comment, once; the chat hands over and archives
 itself in that same turn: its commits are on local main, where the primary checkout keeps
 them, so the archive loses nothing.
-The push of the landing branch stays the user's word, given in any chat (`local-main.md` §5);
+The push of the landing branch stays the user's word, given in any chat, unless the repository
+switched automatic pushing on: then whoever lands pushes through `push_landing.py`
+(`local-main.md` §5);
 its cleanup closes the landed issues.
 
 ## 1. The settings section switches it on
@@ -513,9 +515,9 @@ core plugin's `overlap_check.py`) the same
 way; and `start_session`, `detach_session`, `set_session_effort` and `request_keep_awake`; an
 allow rule for
 `archive_session` only together with the guard hook; and, where the user grants the push of a
-chat's own task branch or switches automatic merging on, the core plugin's `push_branch.py`
-and `merge_pr.py` the same way (never `git push`, `gh pr merge` or `gh pr ready`
-themselves). Never a broad allow, and every ask and deny
+chat's own task branch or switches automatic merging or pushing on, the core plugin's
+`push_branch.py`, `merge_pr.py` and `push_landing.py` the same way (never `git push`,
+`gh pr merge` or `gh pr ready` themselves). Never a broad allow, and every ask and deny
 rule stays. A rule or a sandbox exclusion never names the copy under `~/.claude/plugins/cache/`:
 its folder names the version, so an update silently breaks it; `install.sh --update` names each
 one left. The installation guide of this repository, `docs/install.md`, has the rule's form.

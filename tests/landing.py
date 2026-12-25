@@ -460,6 +460,17 @@ class Landing(unittest.TestCase):
         r = self.run_tool(solo(), args=('-C', self.repo))
         self.assertNotIn('automatic merge', r.stdout)
 
+    def test_automatic_push_is_off_unless_its_own_row_says_on(self):
+        self.assertEqual(self.mode(solo()), 'local main')
+        self.assertIn('automatic push: off', self.out)
+        for name, value, shown in (('automatic push', '`on`', 'on'), ('automatic push', 'yes', 'off'),
+                                   ('automatic merge', '`on`', 'off')):
+            with self.subTest(name=name, value=value):
+                self.commit({'HANDOFF.md': settings([('landing', 'pull request'), (name, value)])})
+                self.publish('main')
+                self.assertEqual(self.mode(solo()), 'pull request')
+                self.assertIn('automatic push: %s' % shown, self.out)
+
     def test_the_verification_gate_is_off_unless_the_row_names_a_mode(self):
         self.assertEqual(self.mode(solo()), 'local main')
         self.assertIn('verification gate: off', self.out)  # no section

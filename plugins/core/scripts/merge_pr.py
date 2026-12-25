@@ -119,7 +119,7 @@ EXCLUDED = (
     "rules/core.md", "AGENTS.md", "*/AGENTS.md", "AGENTS.override.md", "*/AGENTS.override.md",
     "CLAUDE.md", "*/CLAUDE.md",
     "*/merge_pr.py", "*/landing.py", "*/review_verdict.py", "*/push_branch.py", "*/push_paths.py",
-    "*/verified_line.py", "*/repo_trust.py",
+    "*/push_landing.py", "*/landing_comment.py", "*/verified_line.py", "*/repo_trust.py",
     "plugins/guards/*", "*/settings.json", "*/settings.local.json", ".claude/*", ".codex/*",
     "*.claude-plugin/*", "*.codex-plugin/*", ".agents/*",  # but see MANIFESTS
     "hooks/*", "plugins/*/hooks/*", "hooks.json", "*/hooks.json", "templates/pre-push",
@@ -281,6 +281,23 @@ def verification_cell(text: str | None, name: str) -> str | None:
         if len(cells) >= 2 and cells[0].replace("`", "").strip().lower() == name:
             return cells[1]
     return None
+
+
+def name_status(path: str, before: str, after: str) -> tuple | None:
+    """(the changed paths, both sides of a rename; [(status, old, new)]) between two commits, or
+    None when git cannot list them."""
+    names = git(path, "diff", "--name-status", "-z", "--find-renames", before, after)
+    if not before or names.returncode != 0:
+        return None
+    parts = [p for p in names.stdout.split("\0") if p]
+    changed, entries, j = [], [], 0
+    while j < len(parts):
+        n = 2 if parts[j][:1] in ("R", "C") else 1
+        pair = parts[j + 1:j + 1 + n]
+        changed += pair
+        entries.append((parts[j], pair[0], pair[-1]))
+        j += 1 + n
+    return changed, entries
 
 
 def items(value: str | None) -> list:
@@ -694,18 +711,11 @@ def main(argv: list) -> int:
         reasons.append(why)
 
     merge_base = git(path, "merge-base", base_ref, head).stdout.strip()
-    names = git(path, "diff", "--name-status", "-z", "--find-renames", merge_base, head)
-    if not merge_base or names.returncode != 0:
+    listed = name_status(path, merge_base, head)
+    if listed is None:
         reasons.append("cannot list the changed paths")
     else:
-        parts = [p for p in names.stdout.split("\0") if p]
-        changed, entries, j = [], [], 0
-        while j < len(parts):
-            n = 2 if parts[j][:1] in ("R", "C") else 1
-            pair = parts[j + 1:j + 1 + n]
-            changed += pair
-            entries.append((parts[j], pair[0], pair[-1]))
-            j += 1 + n
+        changed, entries = listed
         held = sorted({p for p in changed if excluded(p, extra)
                        and not version_only(path, merge_base, head, p)})
         if held:

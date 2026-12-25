@@ -43,9 +43,9 @@ occasion confirms what its author already believed.
    landing does not show gets a line of its own beside the `Verified:` line, plain at the start
    of its line, per issue when the landing has several:
    `Check open: #<n>: <part>; can show it: <who or what>`. "Not run" in prose does not count.
-   An open part never holds back the landing; it holds back the closing: that issue gets
-   `Refs #<n>`, no closing keyword, and stays open until the `cleanup-merged` skill's step 4
-   lets it close.
+   An open part never holds back the landing; it holds back the closing: a pull request body
+   names that issue with `Refs #<n>`, no closing keyword, and it stays open until the
+   `cleanup-merged` skill's step 4 lets it close.
 
 ## Which checks are kept, in every repository
 

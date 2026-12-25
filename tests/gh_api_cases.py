@@ -1,5 +1,8 @@
 """The `gh api` calls the git guard's --claude mode passes and asks about (#282).
 
+Protects: none: the cases of tests/git_guard.py and tests/claude_permissions.py, which name what
+  they protect
+
 READS are provably reads and pass; WRITES write, or are not provably a read, and ask. NET are the
 writes the policy's own ask rules still catch when the hook does not run. tests/git_guard.py runs
 the hook on READS and WRITES; tests/claude_permissions.py checks the policy's rules against all
@@ -47,6 +50,8 @@ READS = [
     # text about a write that runs nothing
     'git commit -m "gh api -X POST repos/octo/demo/issues is asked"', "echo ok # gh api -X POST x",
     "gh issue comment 7 --body 'use gh api x -f a=b'",
+    'gh api -X=GET rate_limit', 'gh api -- rate_limit', 'gh issue list --label api',
+    'gh "$S" list --limit 5',
     "cat > notes.md <<'EOF'\nRun gh api -X POST repos/octo/demo/issues -f title=x\nEOF",
     "git commit -F - <<'EOF'\nThe rule for gh api * -f * is gone\nEOF",
     # another command's flags are not this call's
@@ -71,6 +76,12 @@ WRITES = [
     "gh api graphql -f query='{viewer{login}'", "gh api graphql -f query='{a(b:\"x){id}}'",
     "gh api graphql -f query='\"\"\"text\"\"\" {viewer{login}}'", "gh api graphql -f query='{a)}'",
     "gh api graphql -f query='#\r\"\"\"\n%s\n#\"\"\"\n{a}'" % MUTATION,
+    "gh api graphql -f query='{a} # x\r%s'" % MUTATION, "gh api graphql -f query='[a]'",
+    "gh api graphql -f query='query Q mutation{a}'", "gh api graphql -f query='query \"x\" {a}'",
+    "gh api graphql -f query='{a} query B'",
+    # an option gh does not list, alone or before one it does
+    'gh api x -Z', 'gh api x -Z --jq .a', 'gh api x --new --jq .a', 'gh api x --new -q .a',
+    'gh api x -X',
     "gh api graphql -f query='fragment f on User{id}'", "gh api graphql -f query=''",
     # the query is computed, comes from a file, or is there twice
     'gh api graphql -f query="$q"', 'gh api graphql -f query="$(cat q.graphql)"',
@@ -116,7 +127,8 @@ WRITES = [
     "echo 'gh api -X POST x' | sh", "printf 'gh api x -f a=b' | bash -s", "bash <<< 'gh api -X POST x'",
     "bash <<'EOF'\ngh api -X POST x\nEOF", "cat <<EOF\n$(gh api x -f a=b)\nEOF",
     "bash -c \"$(cat <<'EOF'\ngh api x -f a=b\nEOF\n)\"",
-    "cat > x.sh <<'EOF'\ngh api -X POST x\nEOF\nsh x.sh", "cat > x <<'EOF'\ngh api -X POST x\nEOF\n./x",
+    "cat > x <<'EOF'\ngh api -X POST x\nEOF\nA=b ./x", "cat > x <<'EOF'\ngh api -X POST x\nEOF\ntime ./x",
+    "cat > x.sh <<'EOF'\ngh api -X POST x\nEOF\nsh x.sh","cat > x <<'EOF'\ngh api -X POST x\nEOF\n./x",
 ]
 
 NET = [

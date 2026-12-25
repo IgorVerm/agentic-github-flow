@@ -1,5 +1,5 @@
 {
-  "description": "Claude Code ask and deny rules that the agentic-github-flow installer merges into ~/.claude/settings.json with --guards. Deny beats ask beats allow; never add an allow rule for git push.",
+  "description": "Claude Code ask and deny rules that the agentic-github-flow installer merges into ~/.claude/settings.json with --guards. Deny beats ask beats allow; never add an allow rule for git push. The gh api ask rules are the net under the git guard, which judges every gh api call (pre_tool_git_guard.py, #282).",
   "permissions": {
     "ask": [
       "Bash(git push*)",

@@ -67,10 +67,22 @@ plugin's hooks.json runs it for Bash and for the terminal tool (`mcp__*__run_in_
 which gets no permission rules. tests/claude_git_rules.py checks the rules and this mode
 together against the rules as they stood before #33, each in some fifty spellings.
 
-How it fails in Claude Code, where the `git -C` spellings now rest on this hook alone: a missing
-script makes Python exit 2, which blocks every Bash call; a crash before main() (a broken
-import) exits 1, which Claude Code lets through unchecked. Errors inside main() pass on purpose
-(below); a fault inside the Reader does not: the text is then uncertain and goes to net().
+`gh api` (`--claude`, #282): a call that is certain to be a read passes, any other asks. A read
+is: no method, field or `--input`; `-X GET` in any spelling; or `graphql` with one literal query
+that holds only queries and fragments (graphql_reads). So a field without a method (a POST), a
+mutation or subscription anywhere in the text, a computed query, a value from a file, an option
+gh does not list and a method-override header ask; behind `xargs` or `find`, and in text the
+Reader is not certain of, any method, field or `--input` asks (gh_net). The ask rules left in
+the policy file (a spelled-out POST, PATCH or PUT, `graphql …mutation`, `--input`) are the net
+under a hook that did not run; the deny rules for DELETE stand apart from this and come first.
+Not seen: a call from another program's code (`subprocess.run(['gh', 'api', …])` in Python), one
+in a script file written earlier, one through `ssh`, and gh commands other than `api`.
+
+How it fails in Claude Code, where the `git -C` spellings, and a `gh api` write that the narrow
+rules do not spell, rest on this hook alone: a missing script makes Python exit 2, which blocks every Bash call; a crash before main() (a broken
+import) exits 1, which Claude Code lets through unchecked; so does no Python 3.8 or later, or a
+hook past its 10 s. Errors inside main() pass on purpose (below), except on a `gh api` call that
+may write, which asks; a fault inside the Reader does not: the text is then uncertain and goes to net().
 Dropping the rules and wiring `--claude` ship together, in one plugin version.
 
 pre_tool_personal_data.py and pre_tool_delete_guard.py reuse its older shell parsing
@@ -1411,8 +1423,6 @@ def graphql_reads(text):
         if kind == 'skip':
             continue
         if kind == 'open':
-            if not inside and (tok == '[' or tok == '(' and not header):
-                return False
             if not inside and tok == '{' and not header:
                 queries += 1  # `{ … }` alone is a query
             inside.append({'(': ')', '{': '}', '[': ']'}[tok])
@@ -1772,7 +1782,9 @@ def judge(text, depth=0, lenient=False):
 
 def runs_file(cmd):
     """True when a command runs a shell, or a program by its path (`./x.sh`)."""
-    words = [w for w in cmd.words if base(w) not in LEADING and not SETS.fullmatch(w)][:1]
+    words = [w for w in cmd.words if base(w) not in LEADING and not SETS.fullmatch(w)]
+    if words and command_name(words[0]) not in WRAPPERS:
+        words = words[:1]  # behind a wrapper (`timeout 5 ./x.sh`) any word may be the program
     return any('/' in w or command_name(w) in ALL_SHELLS | SOURCES for w in words)
 
 

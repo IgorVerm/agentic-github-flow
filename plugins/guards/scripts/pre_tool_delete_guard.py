@@ -40,10 +40,14 @@ command (or a `run_in_terminal` call) that:
   `rm -rf ${CLEAN:-~+}` in a repository ask);
 - deletes recursively a repository or worktree root (a folder holding `.git`, or one directly
   holding such folders) or a `.git` folder; worktrees go through the cleanup-merged skill;
-- deletes what `xargs` or GNU `parallel` hands over, or hands it to a shell: the command
-  xargs runs (the word after its options, and the next one too after an option the guard does
-  not know) names a delete program or a shell (`… | xargs rm`,
-  `xargs -n1 dirname | xargs rm -rf`, `xargs -i rm -rf {}`, `xargs -I{} sh -c '…'`);
+- deletes what `xargs` or GNU `parallel` hands over: the command xargs runs (the word after its
+  options, and the next one too after an option the guard does not know) names a delete program
+  (`… | xargs rm`, `xargs -n1 dirname | xargs rm -rf`, `xargs -i rm -rf {}`);
+- hands what `xargs` reads to a shell that may run it as commands: `xargs sh`, a name pasted into
+  the script (`xargs -I{} sh -c 'cat {}'`), a computed script, or a script that names a delete or
+  runs one of its arguments (`sh -c '"$1"' _`). A literal script that uses the names as arguments
+  only is judged as any `sh -c` (`xargs -I{} sh -c 'cat "$1"' _ {}` passes), and `xargs bash x.sh`
+  as `bash x.sh` (#282; judge_xargs_shell);
 - runs `find … -delete` or `find … -exec rm` (also `-exec sh -c '…rm…'`, `-exec sudo rm`) from a
   folder outside a git worktree and the temporary folders;
 - starts a shell that reads its commands from a pipe (`echo … | sh`) while the command names a
@@ -105,7 +109,8 @@ with links resolved. On Windows, Git Bash paths (`/c/Users/…`, `/cygdrive/c/�
 or `C:/…` are read as the same drive paths; on every system WSL's `/mnt/<letter>/…` is also
 judged as that Windows drive.
 
-Not seen: deletes by a script file or program the command starts (`python3 x.py`,
+Not seen: deletes by a script file or program the command starts (`python3 x.py`, `bash x.sh`,
+also when xargs starts it for each name,
 `shutil.rmtree` in `python -c`), `rsync --delete`, `mv` over a folder, `dd`, `diskutil`, a
 remote command run through `ssh`, text written into a running shell, a link the same command
 creates before deleting through it, a computed command name whose text names no delete and
@@ -1158,17 +1163,16 @@ def xargs_options(args):
 
 # --- xargs with a shell (#282) -------------------------------------------------------------
 XARGS_SHELLS = set(gg.SHELLS)  # csh, tcsh and fish read a script by rules of their own
-SHELL_FLAG = re.compile(r'[-+][A-Za-z]*')
+SHELL_FLAG = re.compile(r'[-+][A-Za-z]+')
 PLAIN_NAME = re.compile(r'[A-Za-z0-9_./+@%-]+|\[\[?')  # a command name that is what it says
 # commands that run one of their arguments, or read one as shell text
-RUNS_ARGUMENT = SHELLS | {'eval', '.', 'source', 'su', 'trap', 'xargs', 'parallel', 'ssh', 'sudo',
-                          'doas', 'env', 'alias', 'function', 'repeat', 'coproc', 'let', 'declare',
-                          'typeset', 'watch', 'busybox', 'script', 'case'}
+RUNS_ARGUMENT = SHELLS | WRAPPERS | {
+    'eval', '.', 'source', 'su', 'trap', 'xargs', 'parallel', 'ssh', 'alias', 'function', 'repeat',
+    'coproc', 'let', 'declare', 'typeset', 'watch', 'case'}
 # wrappers that run what stands after their numbers and these options
 SIMPLE_WRAPPERS = {'timeout', 'gtimeout', 'nice', 'nohup', 'time', 'command', 'exec', 'builtin'}
 WRAPPER_ARGUMENT = re.compile(r'-[nkp]|-?\d+(\.\d+)?[smhd]?')
 ARITHMETIC_PLAIN = re.compile(r'[\w\s+*/%.-]*', re.A)
-NAMES_TWICE = re.compile(r'\w\s+\w', re.A)
 CLOCK = r'\$\(date [\w\s+%-]*\)'  # the one `$(…)` a sum may hold: no name can change it
 # expansions that evaluate a value as arithmetic or as a prompt, and so run a `$(…)` inside it
 EVALUATES = re.compile(r'\$\[|\$\{[^}]*(\[|@P|:[^-+=?}]*\$)|\(\(|\w\[[^]]*\$[^]]*\]\+?=')
@@ -1206,8 +1210,7 @@ def without_arithmetic(script):
     these replaced by 0; any other stays, and asks: a name read as arithmetic can run a command."""
     def plain(m):
         inner = re.sub(CLOCK, '0', m.group()[3:-2])
-        if not m.group().startswith('$((') or not ARITHMETIC_PLAIN.fullmatch(inner) or \
-                NAMES_TWICE.search(inner):
+        if not m.group().startswith('$((') or not ARITHMETIC_PLAIN.fullmatch(inner):
             return m.group()
         for name in re.findall(r'[A-Za-z_]\w*', inner, re.A):
             values = re.findall(r'(?<!\w)%s=((?:%s|\d+)(?=[\s;&)]|$))?' % (name, CLOCK), script)
@@ -1264,11 +1267,9 @@ def judge_xargs_shell(options, between, rest, state, depth):
     - `bash x.sh`: as the direct call of the same file, so what the file does is not seen.
     Every other form asks: a name becomes the script (`xargs sh`, `xargs sh -c`), is pasted into
     it (`{}` inside the quotes: a file name can then run as code), or the script is computed."""
-    asks = ('hands what xargs reads to a shell (%s), which may run it as commands; with the names '
-            'as arguments (`xargs -I{} sh -c \'… "$1"\' _ {}`) the guard can read the script'
+    asks = ('hands what xargs reads to a shell (%s), which may run it as commands'
             % ' '.join(w.raw() for w in rest))
     replaced = xargs_replaced(options)
-    rest = [w for w in rest if not w.herestring]  # xargs' own input, no word of the shell's
     if name_of(rest[0]) not in XARGS_SHELLS or any(
             r == '' or '$' in r or '`' in r or any(r in w.raw() for w in between)
             for r in replaced):
@@ -1276,9 +1277,8 @@ def judge_xargs_shell(options, between, rest, state, depth):
     k, script = 1, False
     while not script and k < len(rest) and SHELL_FLAG.fullmatch(rest[k].raw()):
         letters = rest[k].raw()[1:]
-        if rest[k].raw()[0] == '-' and 'c' in letters:
-            script = True
-        if set(letters) - set('cexuvfl') or not letters:
+        script = 'c' in letters
+        if set(letters) - set('cexuvfl'):
             return asks  # `-s` reads the names' input, `-o` and `-O` take a word
         k += 1
     if k >= len(rest) or rest[k].raw()[:1] in ('-', '+', ''):

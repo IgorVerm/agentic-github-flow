@@ -7,7 +7,8 @@ tests/fixtures/delete_guard_main.py is the guard as it was on main before issue 
 kept byte for byte. This test judges the same commands with that guard and with the plugin's
 guard, in-process, in the fixture home of tests/delete_guard_cases.py, and fails on any command
 main asks about and the plugin's guard passes. A change that makes the guard ask less must say
-so here, by changing this test, not by slipping through.
+so here, by changing this test, not by slipping through: the only ones so far are XARGS_PASS of
+tests/delete_guard_cases.py, a shell xargs starts with a script the guard can read (#282).
 
 The commands: every ASK and PASS case of tests/delete_guard_cases.py; the probe corpus in
 tests/fixtures/delete_guard_probes.txt (the independent reviews' probes); and a generated corpus
@@ -125,7 +126,7 @@ def main_check():
             new = verdict(branch, command, cwd)
             asked_main += bool(old)
             asked_branch += bool(new)
-            if old and not new:
+            if old and not new and (command, cwd) not in cases.XARGS_PASS:
                 regressions.append('%s: main asks, the guard passes: %r (cwd %s)\n    main: %s'
                                    % (label, command[:200], os.path.relpath(cwd, cases.tmp),
                                       old[:200]))

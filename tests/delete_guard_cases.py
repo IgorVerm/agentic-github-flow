@@ -263,11 +263,71 @@ ASK = [
     (''.join('f%d() { echo %d; }; ' % (n, n) for n in range(16))
      + "trap 'rm -rf Documents' EXIT; cd ~", REPO),
     ("time trap 'echo \"' EXIT; function g { cd ~; }; g; rm -rf Documents", REPO),
+    # xargs with a shell (#282): a name becomes the script, or its file
+    ('ls | xargs sh', REPO), ('ls | xargs -n1 bash', REPO), ('ls | xargs sh -c', REPO),
+    ('ls | xargs -I{} sh -c {}', REPO), ('ls | xargs -I{} bash {}', REPO),
+    ('ls | xargs sh -s', REPO), ('ls | xargs bash -x', REPO), ('ls | xargs bash $F', REPO),
+    ('ls | xargs -I{} env {} sh x.sh', REPO), ('ls | xargs -I{} bash "$D/{}"', REPO),
+    # a name is pasted into the script, with each way to name the replaced text
+    ('ls | xargs -I % sh -c \'cat "%"\'', REPO), ('ls | xargs -I@ sh -c "echo @"', REPO),
+    ("ls | xargs -i sh -c 'cat {}'", REPO), ("ls | xargs -iX sh -c 'cat X'", REPO),
+    ("ls | xargs --replace sh -c 'cat {}'", REPO), ("ls | xargs --replace=X sh -c 'cat X'", REPO),
+    ("ls | xargs -0 -P 4 -I{} sh -c 'cat {}'", REPO), ("ls | xargs -0I{} sh -c 'cat {}'", REPO),
+    ("ls | xargs -J % sh -c %", REPO), ('ls | xargs -I "$R" sh -c \'cat "$1"\' _ x', REPO),
+    # the script is computed, or a shell this does not read
+    ('ls | xargs sh -c "$S"', REPO), ('ls | xargs sh -c "cat $1"', REPO),
+    ('ls | xargs sh -c "$(cat x.sh)"', REPO), ('ls | xargs fish -c \'cat $argv\'', REPO),
+    ("ls | xargs bash -o errexit -c 'echo \"$1\"' _", REPO), ("ls | xargs sh -c -x 'echo 1'", REPO),
+    ("ls | xargs --new-option sh -c 'echo \"$1\"' _", REPO),
+    # it can delete
+    ('ls | xargs sh -c \'rm "$@"\' _', REPO), ('ls | xargs sh -c \'r"m" "$1"\' _', REPO),
+    ('ls | xargs sh -c \'cd "$1" && rm -rf build\' _', REPO),
+    ('ls | xargs sh -c \'find "$1" -delete\' _', REPO), ('ls | xargs sh -c \'unlink "$1"\' _', REPO),
+    ('ls | xargs -n1 sh -c \'echo "$1" | xargs cat\' _', REPO),
+    ("ls | xargs sh -c '/bin/r[m] \"$1\"' _", REPO), ("ls | xargs sh -c '{r,}m \"$1\"' _", REPO),
+    # it runs a name as a program or as shell text
+    ("ls | xargs sh -c '\"$1\"' _", REPO), ("ls | xargs sh -c '$0'", REPO),
+    ("ls | xargs sh -c 'exec \"$@\"' _", REPO), ("ls | xargs sh -c 'eval \"$1\"' _", REPO),
+    ("ls | xargs sh -c 'sh \"$1\"' _", REPO), ("ls | xargs sh -c '. \"$1\"' _", REPO),
+    ("ls | xargs sh -c 'timeout 5 \"$1\"' _", REPO), ("ls | xargs sh -c 'env \"$1\"' _", REPO),
+    ("ls | xargs sh -c 'x=$1; $x'", REPO), ("ls | xargs sh -c 'echo \"$($1)\"' _", REPO),
+    ("ls | xargs sh -c 'echo $(( $1 ))' _", REPO), ("ls | xargs sh -c 'echo $((eval x); (y))' _", REPO),
+    ("ls | xargs sh -c 'find . -exec \"$1\" {} +' _", REPO), ("ls | xargs sh -c 'echo `$1`' _", REPO),
+    ("ls | xargs sh -c 'if true; then \"$1\"; fi' _", REPO), ("ls | xargs sh -c 'echo \"' _", REPO),
+    ("ls | xargs sh -c 'f() { \"$@\"; }; f \"$1\"' _", REPO),
+    ("ls | xargs sh -c 'git \"$@\"' _", REPO), ("ls | xargs sh -c 'git -C x \"$1\"' _", REPO),
+    ("ls | xargs sh -c 'gh \"$@\"' _", REPO), ('ls | xargs sh <<< x', REPO), ('ls | xargs bash /dev/stdin', REPO),
+    ('ls | xargs bash "$F"', REPO), ('ls | xargs bash <(cat x)', REPO),
+    ("ls | xargs sh -c 'case $1 in a) \"$1\";; esac' _", REPO),
+    ("ls | xargs bash -c '[[ $1 -eq 0 ]]' _", REPO), ("ls | xargs bash -c '(( $1 ))' _", REPO),
+    ("ls | xargs bash -c 'echo ${1@P}' _", REPO), ("ls | xargs bash -c 'echo $[$1]' _", REPO),
+    ("ls | xargs bash -c 'x=$1; echo $((x + 1))' _", REPO),
+    ("ls | xargs bash -c 'x=1; x=$1; echo $((x + 1))' _", REPO),
+    ("ls | xargs bash -c 'echo $(( $(cat \"$1\") ))' _", REPO),
+    ("ls | xargs bash -c 'y=abc; echo ${y:$1}' _", REPO),
+    ("ls | xargs bash -c 'a[$1]=2' _", REPO), ("ls | xargs sh -c 'nohup \"$1\"' _", REPO),
+    ("ls | xargs sh -c 'sh <<E\n$1\nE\n' _", REPO), ("ls | xargs sh -c 'timeout 5' _", REPO),
 ]
 if LINK:
     ASK.append(('rm -rf "%s/liblink/"' % R, REPO))
 
-PASS = [
+# xargs with a shell whose script the guard can read (#282): these asked before, and
+# tests/delete_guard_differential.py names them as the only ones that no longer do
+XARGS_PASS = [
+    ('ls | xargs sh -c \'cat "$@"\' _', REPO), ('ls | xargs -I{} sh -c \'cat "$1"\' _ {}', REPO),
+    ('git ls-files | xargs -n1 -P 4 bash -c \'echo "== $1"; head -5 "$1" | cut -c1-80\' _', REPO),
+    ('ls | tr "\\n" "\\0" | xargs -0 -P 6 -I{} sh -c \'du -sk "$1" 2>/dev/null\' _ {}', REPO),
+    ('ls | xargs -I{} sh -c \'s=$(date +%s); python3 "tests/$1" > "$0/$1.log" 2>&1; '
+     'echo "$? $(( $(date +%s)-s ))s $1"\' /tmp/session-1 {}', REPO),
+    ('ls | xargs sh -c \'for f in "$@"; do if [ -e "$f" ]; then timeout 60 wc -c "$f"; fi; done\' _',
+     REPO),
+    ("ls | xargs env A=b sh -c 'echo \"$A $1\"' _", REPO), ("ls | xargs sh -ec 'echo {}'", REPO),
+    ("ls | xargs -n1 sh -c 'git -C \"$1\" log -1 --oneline' _", REPO),
+    ('ls | xargs -n1 bash tools/x.sh', REPO), ('ls | xargs -I{} bash "$D/x.sh" {} "$A"', REPO),
+    ('ls | xargs -P 4 -I{} bash -x /tmp/session-1/x.sh {}', REPO),
+]
+
+PASS = XARGS_PASS + [
     ('rm -rf "%s/target"' % R, REPO), ('rm -rf target', REPO), ('rm -rf ./build dist', REPO),
     ('rm -rf node_modules', REPO), ('rm -rf build/*', REPO),
     ('rm -f "%s/a.txt" 2>/dev/null' % R, REPO),

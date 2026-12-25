@@ -367,8 +367,10 @@ what no narrow allow rule covers, and on `start_session` leaving a card in a tur
 notification began. So:
 
 - **A chat pushes only on the user's yes for that push,** typed in that chat, or under a
-  standing grant through `push_branch.py`; the settings section never covers a push. The one
-  narrow allow rule each of `push_branch.py` and `merge_pr.py` needs is the user's to add (§7).
+  standing grant through `push_branch.py`, or, for the landing branch in local-main mode,
+  through `push_landing.py` where the repository switched automatic pushing on; the settings
+  section never covers a push. The one narrow allow rule each of these scripts and
+  `merge_pr.py` needs is the user's to add (§7).
 - **No `--amend`:** a fix is a new commit.
 - **A correction to an issue comment is a new comment,** never an edit.
 - **Commands run as single calls,** not chained with other steps: `git commit -m "…" --

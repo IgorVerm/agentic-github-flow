@@ -128,8 +128,8 @@ Checked on 2026-11-29.
   rule; a copy in the issue-chats plugin). Where GitHub cannot be asked (gh unreadable inside
   the Claude Code sandbox, #62) it answers `unknown` (exit 3), the scripts that need the mode
   refuse, and the skills rerun it outside the sandbox. Local main lands with `promote_main.py`
-  and pushes the landing branch on the user's word
-  (`plugins/core/skills/ship-change/local-main.md`). The setting `## Landing settings` can fix
+  and pushes the landing branch on the user's word, or through `push_landing.py` where the
+  repository switched automatic pushing on (`plugins/core/skills/ship-change/local-main.md`). The setting `## Landing settings` can fix
   the mode and name a landing branch; the worktree, overlap and cleanup scripts and
   `templates/pre-push` follow that branch.
 - Frozen .claude (#50, `DESIGN_DECISIONS.md`): the landing branch is merged in with

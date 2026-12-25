@@ -92,7 +92,8 @@ The issue stays open, assigned to you, until the push.
    §1's landing comment, signed by the reviewer, with the landing branch's commit
    before, S, which commit each check covered, the efficient design result as checked, and
    the landing's one `Verified:` line: the author's proposed line where the reviewer confirmed
-   it, else the reviewer's corrected one. The author posts no second landing comment.
+   it, else the reviewer's corrected one. The author posts no second landing comment. With
+   automatic pushing on, the reviewer then pushes (§5).
 
 ## 3. When the landing branch moved: reusing evidence
 
@@ -120,19 +121,19 @@ branch until the user decides; a correction after a landing is a new change or `
 missing): right after each landing whoever landed runs, as a call of its own,
 `python3 <plugin>/scripts/push_landing.py` in its worktree
 ([push_landing.py](../../scripts/push_landing.py), whose header owns the conditions). Every
-outgoing commit needs a landing comment, so a landing with `--no-issue` waits for the user.
+landing that goes out needs its landing comment, so one with `--no-issue` waits for the user.
 - Exit 0: pushed and verified, or nothing to push. Go on with 6 and 7 below.
 - Exit 1: it names each reason, and nothing went out: one landing held back holds the push.
   Origin ahead: 1 below. Anything else: ask the user as in 3, with the reasons; their yes covers
   the range, pushed as in 4.
-- Exit 2: nothing was judged or pushed. GitHub not read (the sandbox): run it again as a call of
-  its own; else report the reason.
+- Exit 2: nothing was pushed, and what it could not read was not judged. GitHub not read (the
+  sandbox, a long issue that timed out): run it again as a call of its own; still so, ask the
+  user as in 3, with the reason.
 - Exit 3: pushed, but origin does not show the commit: stop and report.
 
 Never fall back to a bare `git push` without the user's yes.
 
 **Otherwise, on the user's word:**
-
 
 1. `git fetch origin`. `origin/<landing>` must be an ancestor of the local `<landing>`
    (`git merge-base --is-ancestor origin/<landing> <landing>`). If not, someone else pushed:

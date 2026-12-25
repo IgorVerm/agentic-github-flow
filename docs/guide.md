@@ -102,14 +102,16 @@ found:
   a branch, then moves your local `main` forward to the checked commit; you push `main` when you
   want.
 
-Two switches, both yours and both off by default, change who presses the button. A repository
+Three switches, all yours and all off by default, change who presses the button. A repository
 can let agents merge their own pull requests once every check is green and another agent
-approved; and you can let agents push their own task branch without asking, in your own
-repositories. Neither ever covers changes to the rules, the guards, permission settings, hooks,
-the installer, CI or deployment configuration: those always wait for you. How to set them:
-[install.md, Per repository](install.md#per-repository); the exact conditions:
+approved; a repository that lands on local main can let them push `main` once every landing in
+it is recorded on its issue; and you can let agents push their own task branch without asking,
+in your own repositories. None ever covers changes to the rules, the guards, permission
+settings, hooks, the installer, CI or deployment configuration: those always wait for you. How
+to set them: [install.md, Per repository](install.md#per-repository); the exact conditions:
 [`landing.py`](../plugins/core/scripts/landing.py),
-[`merge_pr.py`](../plugins/core/scripts/merge_pr.py) and
+[`merge_pr.py`](../plugins/core/scripts/merge_pr.py),
+[`push_landing.py`](../plugins/core/scripts/push_landing.py) and
 [`push_branch.py`](../plugins/core/scripts/push_branch.py).
 
 ## Using it at work

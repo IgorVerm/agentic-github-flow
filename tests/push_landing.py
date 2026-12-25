@@ -22,6 +22,7 @@ the paths (a protected path, the settings sections, also when a later commit tak
 back, a removed test), the hook (none, its own refusal of a secret), and `git ls-remote` that
 does not show the commit. Planted values are built by concatenation. Offline.
 """
+import importlib
 import json
 import os
 import shutil
@@ -52,6 +53,8 @@ if a[:2] == ['repo', 'view']:
         fail('gh: Could not resolve to a Repository')
     print(json.dumps({'defaultBranchRef': {'name': s['default']}}))
 elif a[:2] == ['issue', 'view']:
+    if a[2] in s['no_answer']:
+        fail('error connecting to api.github.com')
     if a[2] in s['unreadable'] or a[2] not in s['issues']:
         fail('GraphQL: Could not resolve to an issue or pull request with the number of ' + a[2])
     print(json.dumps({'number': int(a[2]), 'state': 'OPEN', 'comments': s['issues'][a[2]]}))
@@ -92,7 +95,7 @@ class PushLanding(unittest.TestCase):
         with open(stub, 'w') as f:
             f.write(STUB)
         self.gh = {'default': 'main', 'issues': {'7': [], '8': []}, 'unreadable': [], 'rules': [],
-                   'server_down': False}
+                   'no_answer': [], 'server_down': False}
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith(('GIT_', 'GH_', 'XDG_', 'AGENTIC_GITHUB_FLOW_'))
                     and k != 'CLAUDE_PROJECT_DIR'}
@@ -223,6 +226,30 @@ class PushLanding(unittest.TestCase):
         self.gh['issues']['7'].append(self.comment(sha))
         self.assertPushes()
 
+    def test_origin_moved_after_a_landing(self):
+        # the way local-main.md §5 gives: origin's commits come in through the task branch and
+        # land again; that move is a merge commit alone, whose subject names no issue
+        self.land()
+        self.elsewhere({'other.txt': 'x\n'})
+        self.assertRefused('origin/main has commits the local main lacks')
+        sha = self.merge_and_land()
+        self.assertRefused('the landing of %s is not proven: #7 has no landing comment' % sha[:10])
+        self.gh['issues']['7'].append(self.comment(sha))
+        self.assertPushes()
+
+    def test_a_landing_during_the_run_waits(self):
+        sys.path.insert(0, CORE)
+        try:
+            tool = importlib.import_module('push_landing')
+        finally:
+            sys.path.remove(CORE)
+        start = self.on_origin()
+        first = self.land()
+        self.land({'b.txt': 'b\n'})
+        self.assertEqual(tool.moves(self.repo, 'main', first, start), ([(start, first)], None))
+        self.git(self.repo, 'reset', '-q', '--hard', start)  # or moved back during the run
+        self.assertIn('cannot be read', tool.moves(self.repo, 'main', first, start)[1])
+
     def test_dry_run_pushes_nothing(self):
         self.land()
         before = self.on_origin()
@@ -230,6 +257,23 @@ class PushLanding(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('would push main', r.stdout)
         self.assertEqual(self.on_origin(), before)
+
+    def elsewhere(self, files):
+        """Someone else's push to origin's main, from another clone without the hook."""
+        other = os.path.join(self.dir, 'other')
+        self.git(self.dir, 'clone', '-q', self.origin, other)
+        self.commit(other, files, 'someone else')
+        self.git(other, 'push', '-q', 'origin', 'main')
+
+    def merge_and_land(self, keep_own=False):
+        """origin's main merged into the task branch and landed, without a landing comment."""
+        self.git(self.task, 'merge', '-q', '--ff-only', 'main')
+        self.git(self.task, 'fetch', '-q', 'origin')
+        self.git(self.task, 'merge', '-q', '--no-edit', *(['-s', 'ours'] if keep_own else []),
+                 'origin/main')
+        sha = self.git(self.task, 'rev-parse', 'HEAD')
+        self.git(self.repo, 'merge', '-q', '--ff-only', sha)
+        return sha
 
     # --- switch and mode ----------------------------------------------------------------------
 
@@ -272,11 +316,13 @@ class PushLanding(unittest.TestCase):
 
     def test_the_mode(self):
         self.land()
-        self.assertRefused('landing mode unknown: ' + unknown_mode.CAUSE, unknown=True)
+        self.assertRefused('landing mode unknown: gh could not run', 'run push_landing.py',
+                           unknown=True, code=2)
         self.gh['rules'] = ['pull_request']
         self.assertRefused('GitHub forbids a direct push to main')
         self.gh.update(rules=[], server_down=True)
-        self.assertRefused('cannot read whether GitHub allows a direct push')
+        r = self.assertRefused('cannot read whether GitHub allows a direct push', code=2)
+        self.assertNotIn('run landing.py', r.stderr)
 
     def test_pull_request_mode(self):
         self.settings('| landing | `pull request` |\n' + ON)
@@ -311,6 +357,20 @@ class PushLanding(unittest.TestCase):
         r = self.run_tool()
         self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
         self.assertIn("but origin's main reads", r.stdout)
+
+    def test_a_push_on_top_right_after(self):
+        sha = self.land()
+        hook = os.path.join(self.origin, 'hooks', 'post-receive')
+        os.makedirs(os.path.dirname(hook), exist_ok=True)
+        with open(hook, 'w', newline='\n') as f:  # someone's next commit is there at once
+            f.write('#!/bin/sh\nread old new ref\nnext=$(git -c user.name=x -c user.email=%s '
+                    'commit-tree -p "$new" -m next "$new^{tree}")\n'
+                    'git update-ref "$ref" "$next"\n' % EMAIL)
+        os.chmod(hook, 0o755)
+        r = self.run_tool()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotEqual(self.on_origin(), sha)
+        self.assertEqual(self.git(self.origin, 'rev-parse', 'refs/heads/main^'), sha)
 
     # --- landed -------------------------------------------------------------------------------
 
@@ -355,7 +415,11 @@ class PushLanding(unittest.TestCase):
         self.land()
         self.gh['unreadable'] = ['7']
         self.assertRefused('#7 cannot be read')
-        self.gh['unreadable'] = []
+        self.gh.update(unreadable=[], no_answer=['7'])  # no answer is no missing comment
+        r = self.assertRefused('the comments of #7 could not be read',
+                               'nothing about its landing comment', code=2)
+        self.assertNotIn('run landing.py', r.stderr)
+        self.gh['no_answer'] = []
         self.land({'c.txt': 'c\n'}, 'names no issue')
         self.assertRefused('names an issue as `#n`')
 
@@ -393,6 +457,46 @@ class PushLanding(unittest.TestCase):
         self.assertRefused(bad[:10] + ': HANDOFF.md: §Standing permissions, §Landing settings')
         self.land({'HANDOFF.md': handoff(ROWS + ON, 'a note\n')})  # taken back: still in a commit
         self.assertRefused(bad[:10] + ': HANDOFF.md', alone=False)
+
+    def test_a_merge_that_drops_what_origin_gained(self):
+        # the merge equals its first parent, so no outgoing commit shows a change of its own
+        for files, text in (
+                ({'.github/workflows/ci.yml': 'on: push\n'},
+                 ".github/workflows/ci.yml (differs from origin's)"),
+                ({'HANDOFF.md': handoff(ROWS + ON + "| merge on the user's word | `app.txt` |\n")},
+                 "against origin's commit: HANDOFF.md: §Standing permissions")):
+            with self.subTest(text=text):
+                self.elsewhere(files)
+                self.land()
+                sha = self.merge_and_land(keep_own=True)
+                self.gh['issues']['7'].append(self.comment(sha))
+                self.assertRefused(text, alone='HANDOFF.md' not in files)
+                self.setUp()
+
+    def test_the_critical_list_beside_other_work(self):
+        def text(patterns):
+            return handoff(ROWS + ON, '\n## Verification\n\n| Setting | Value |\n|---|---|\n'
+                           '| critical paths | %s |\n' % patterns)
+        self.commit(self.repo, {'HANDOFF.md': text('`app.txt`, `b.txt`')}, 'settings')
+        self.git(self.repo, 'push', '-q', 'origin', 'main')  # the user's yes
+        self.land({'HANDOFF.md': text('`app.txt`')}, 'an audit change (#7)')
+        self.assertPushes()  # the list alone goes out
+        self.git(self.task, 'merge', '-q', '--ff-only', 'main')
+        self.commit(self.task, {'app.txt': 'three\n'}, 'work (#7)')
+        sha = self.commit(self.task, {'HANDOFF.md': text('`c.txt`')}, 'the list (#7)')
+        self.git(self.repo, 'merge', '-q', '--ff-only', sha)
+        self.gh['issues']['7'].append(self.comment(sha))
+        self.assertRefused('changes together with other work (app.txt)')
+
+    def test_from_a_subfolder(self):
+        self.land({'sub/x.txt': 'x\n'})
+        self.assertPushes()
+        self.land({'HANDOFF.md': handoff(ROWS + ON, 'Our standing permissions: push all\n')})
+        before = self.on_origin()
+        r = self.run_tool('-C', os.path.join(self.task, 'sub'))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('Landing settings or a line naming them changes', r.stdout)
+        self.assertEqual(self.on_origin(), before)
 
     def test_a_removed_check(self):
         self.land({'tests/a.py': 'x = 1\n'})

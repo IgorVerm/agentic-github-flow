@@ -29,14 +29,20 @@ reading git and `gh` only, and pushes only when all hold; what it cannot read re
             commit, by the signed-in account, never edited, that passes promote_main.py's own
             check (branch, sha, overlap result) and holds one `Verified:` line that parses
             (verified_line.py), whatever the row `verification gate` says, since here it is the
-            evidence. So a commit made on the landing branch itself, a landing with `--no-issue`,
-            and a reflog that is missing or starts too late refuse. Whether the change should
-            have had an independent review it cannot see: the signed comment attests that;
+            evidence. A move of merge commits alone (origin's newer commits brought in and landed
+            again) names no issue of its own, so its comment is looked for on the issues the
+            other outgoing commits name. So a landing with `--no-issue`, a commit on the landing
+            branch that no landing comment names, and a reflog that is missing or starts too late
+            refuse. What the comment attests it cannot see: that the change landed through
+            promote_main.py, or whether it should have had an independent review;
   paths     no outgoing commit changes a path that leaves only on the user's word (push_paths.py
-            decides, here and again in the hook); none changes what merge_pr.py's
+            decides, here and again in the hook), and none changes what merge_pr.py's
             handoff_reasons() guards in HANDOFF.md, the sections that hold the switch among them
-            (a merge only when it differs so from every parent); and what goes out removes no
-            check that waits for the user (merge_pr.py's removal_reasons());
+            (a merge only when it differs so from every parent). The same two hold for origin's
+            commit against the outgoing one, as merge_pr.py judges a pull request: a merge that
+            drops what origin gained shows only there, and so does the list of critical systems
+            changed beside other work. What goes out removes no check that waits for the user
+            (merge_pr.py's removal_reasons());
   hook      the agentic-github-flow pre-push hook is installed where git runs it
             (push_branch.py's hook_reason()); it runs with AGENTIC_GITHUB_FLOW_UNASKED_PUSH=1, so
             the secret and personal-data scans run on every outgoing commit and fail closed.
@@ -45,15 +51,16 @@ One landing that is held back holds the whole push: nothing goes out, the refusa
 the user's word then covers the range. Then `git push --no-follow-tags --recurse-submodules=no
 origin <the checked commit>:refs/heads/<landing>`: that commit and that ref alone, no force, never
 --no-verify. A landing that came in meanwhile stays for the next run. Afterwards `git ls-remote`
-must give the pushed commit. A bare `git push` stays an ask rule in the guards; this script is
-the one route around it for the landing branch.
+must give the pushed commit, or one that holds it (someone pushed on top). A bare `git push`
+stays an ask rule in the guards; this script is the one route around it for the landing branch.
 
 The cost grows with what goes out: one `gh issue view` per issue its commits name, at most
 MOVES moves. -R must name the same repository as origin (it exists for a checkout whose origin
 is not on github.com, as in the tests). AGENTIC_GITHUB_FLOW_GH, a JSON list, replaces the `gh`
 command. Exit 0 pushed and verified, or nothing to push (with --dry-run: would push), 1 refused
-with every reason printed, nothing pushed (ask the user), 2 usage error or unreadable state,
-nothing pushed, 3 pushed, but `git ls-remote` does not show the commit (report it).
+with every reason printed, nothing pushed (ask the user), 2 usage error or unreadable state
+(GitHub gave no answer, or none in time), nothing pushed and nothing judged by it (run it again),
+3 pushed, but `git ls-remote` does not show the commit (report it).
 """
 from __future__ import annotations
 
@@ -62,12 +69,12 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from landing import (AUTO_PUSH, GITHUB_URL, LOCAL, UNKNOWN, SettingError, Unknown,  # noqa: E402
-                     automatic_push, decide, gh_command, gh_json, landing_setting, out,
-                     server_requires, settings_text)
+from landing import (AUTO_PUSH, GITHUB_URL, LOCAL, OUTSIDE, UNKNOWN, NotAsked,  # noqa: E402
+                     SettingError, Unknown, automatic_push, decide, gh_command, gh_json,
+                     landing_setting, out, row, server_requires, settings_text)
 from landing_comment import comment_reason, landed_sha  # noqa: E402
-from merge_pr import (handoff_reasons, name_status, removal_reasons,  # noqa: E402
-                      removed_checks)
+from merge_pr import (excluded, handoff_reasons, name_status, removal_reasons,  # noqa: E402
+                      removed_checks, version_only)
 from push_branch import default_branch, git, hook_reason  # noqa: E402
 from push_paths import held  # noqa: E402
 from verified_line import parse as parse_verified  # noqa: E402
@@ -81,13 +88,20 @@ def ancestor(path: str, old: str, new: str) -> bool:
     return git(path, "merge-base", "--is-ancestor", old, new).returncode == 0
 
 
+def cause(e) -> str:
+    """Why GitHub gave no answer, without landing.py's advice, which is for landing.py."""
+    return str(e).replace(f": {OUTSIDE}", "")
+
+
 def moves(path: str, landing: str, tip: str, remote_tip: str) -> tuple:
     """([(before, after)] oldest first, None): the moves of the local landing branch since it
     last stood at a commit of origin's; or ([], why they cannot be told)."""
     r = git(path, "log", "-g", "--no-show-signature", f"--max-count={MOVES + 1}",
             "--format=%H", f"refs/heads/{landing}", "--")
     stood = r.stdout.split() if r.returncode == 0 else []
-    if not stood or stood[0] != tip:
+    if tip in stood and ancestor(path, tip, stood[0]):
+        stood = stood[stood.index(tip):]  # what landed since this run read <tip> waits
+    else:
         return [], f"the reflog of {landing} cannot be read, so its landings cannot be told"
     found = []
     for after, before in zip(stood, stood[1:] + [""]):
@@ -108,9 +122,17 @@ def moves(path: str, landing: str, tip: str, remote_tip: str) -> tuple:
 def proof(path: str, command: list, repo: str, landing: str, before: str, after: str,
           remote_tip: str, read: dict) -> tuple:
     """(the issue whose landing comment proves the move <before> to <after>, None), or (None,
-    why there is no proof). <read> keeps each issue's comments, or why it was not read."""
-    r = git(path, "log", "--no-show-signature", "--format=%s", after, "--not", before, remote_tip)
-    numbers = list(dict.fromkeys(NUMBER.findall(r.stdout))) if r.returncode == 0 else []
+    why there is no proof). <read> keeps each issue's comments, or why it was not read.
+    Raises NotAsked when GitHub gave no answer, which says nothing about the comment."""
+    def named(*commits: str) -> list:
+        r = git(path, "log", "--no-show-signature", "--format=%s", *commits)
+        return list(dict.fromkeys(NUMBER.findall(r.stdout))) if r.returncode == 0 else []
+
+    move = (after, "--not", before, remote_tip)
+    numbers = named(*move)
+    own_work = git(path, "rev-list", "--no-merges", "--max-count=1", *move)
+    if not numbers and own_work.returncode == 0 and not own_work.stdout.strip():
+        numbers = named(after, "--not", remote_tip)
     if not numbers:
         return None, "no subject of its commits names an issue as `#n`"
     why = []
@@ -122,6 +144,9 @@ def proof(path: str, command: list, repo: str, landing: str, before: str, after:
                 comments = data.get("comments") if status == 200 and isinstance(data, dict) \
                     else None
                 read[n] = comments if isinstance(comments, list) else f"HTTP {status}"
+            except NotAsked as e:
+                raise NotAsked(f"the comments of #{n} could not be read ({cause(e)}), which says "
+                               "nothing about its landing comment")
             except Unknown as e:
                 read[n] = str(e)
         if isinstance(read[n], str):
@@ -179,15 +204,26 @@ def path_reasons(path: str, top: str, landing: str, tip: str, remote_tip: str) -
         outgoing = git(path, "rev-list", tip, "--not", remote_tip)
         if outgoing.returncode != 0:
             raise RuntimeError("cannot list the outgoing commits")
-        found = held(top, outgoing.stdout.split())
-        if found:
-            reasons.append("paths that leave only on the user's word: " + ", ".join(
-                sorted({f"{p} ({c})" for p, c in found})[:8]))
-        reasons += handoff_held(path, tip, remote_tip)
         listed = name_status(path, remote_tip, tip)
         if listed is None:
             raise RuntimeError("cannot list the changed paths")
         text = settings_text(path)
+        extra = [p for p in re.split(r"[,\s]+", row(text, "merge on the user's word") or "") if p]
+        found = held(top, outgoing.stdout.split())
+        by_commit = {p for p, _ in found}
+        # against origin's commit too: a merge that drops what origin gained shows only there
+        whole = sorted({p for p in listed[0] if p not in by_commit and excluded(p, extra)
+                        and not version_only(path, remote_tip, tip, p)})
+        if found or whole:
+            reasons.append("paths that leave only on the user's word: " + ", ".join(
+                (sorted({f"{p} ({c})" for p, c in found})
+                 + [f"{p} (differs from origin's)" for p in whole])[:8]))
+        by_commit = handoff_held(path, tip, remote_tip)
+        reasons += by_commit
+        for name in sorted({p for p in listed[0] if p.casefold() == "handoff.md"}):
+            reasons += [f"against origin's commit: {why}"
+                        for why in handoff_reasons(path, remote_tip, tip, name, listed[0])
+                        if not any(r.endswith(why) for r in by_commit)]
         reasons += removal_reasons(path, f"refs/remotes/origin/{landing}", text,
                                    removed_checks(path, remote_tip, tip, listed[1], text))
     except (RuntimeError, SettingError, OSError) as e:
@@ -271,18 +307,21 @@ def main(argv: list) -> int:
     print(f"push_landing: {landing} {remote_tip[:10]} -> {tip[:10]} to {repo}, mode {mode}, "
           f"{AUTO_PUSH} {'on' if switched else 'off'}")
 
-    reasons = []
+    reasons, unread = [], []
     if not switched:
         reasons.append("automatic pushing is off in this repository: the user switches it on "
                        f"with the row `{AUTO_PUSH}` | `on` in HANDOFF.md §Landing settings")
     if mode == UNKNOWN:
-        reasons.append(f"landing mode unknown: {checks[-1]}")
+        unread.append(f"landing mode unknown: {cause(checks[-1])}")
     elif mode != LOCAL:
         reasons.append(f"the repository lands through a {mode} ({checks[-1]}), not on local main")
     else:
         try:
             if server_requires(command, repo, landing, checks):
                 reasons.append(f"GitHub forbids a direct push to {landing} ({checks[-1]})")
+        except NotAsked as e:
+            unread.append(f"cannot read whether GitHub allows a direct push to {landing}: "
+                          f"{cause(e)}")
         except Unknown as e:
             reasons.append(f"cannot read whether GitHub allows a direct push to {landing}: {e}")
     targets = git(path, "remote", "get-url", "--push", "--all", "origin").stdout.splitlines()
@@ -302,7 +341,11 @@ def main(argv: list) -> int:
             reasons.append(why)
         read: dict = {}
         for before, after in steps:
-            issue, why = proof(path, command, repo, landing, before, after, remote_tip, read)
+            try:
+                issue, why = proof(path, command, repo, landing, before, after, remote_tip, read)
+            except NotAsked as e:
+                unread.append(str(e))
+                break
             if why:
                 reasons.append(f"the landing of {after[:10]} is not proven: {why}")
             else:
@@ -311,9 +354,11 @@ def main(argv: list) -> int:
     if landed:
         print(f"push_landing: proven landings: {', '.join(landed)}")
     if reasons:
-        for reason in reasons:
+        for reason in reasons + unread:
             print(f"push_landing: REFUSED: {reason}")
         return 1
+    if unread:
+        return unreadable("; ".join(unread) + ": run push_landing.py again, outside the sandbox")
     if tip == remote_tip:
         print(f"push_landing: origin has {landing} at {tip[:10]}; nothing to push")
         return 0
@@ -329,7 +374,10 @@ def main(argv: list) -> int:
                         .splitlines()[:30]))
         return 1
     seen = git(path, "ls-remote", "origin", f"refs/heads/{landing}").stdout.split()
-    if seen[:1] != [tip]:
+    if seen and seen[0] != tip:  # someone pushed on top since: fetch that, to compare
+        git(path, "fetch", "--quiet", "origin",
+            f"+refs/heads/{landing}:refs/remotes/origin/{landing}")
+    if not seen or not (seen[0] == tip or ancestor(path, tip, seen[0])):
         print(f"push_landing: pushed {tip[:10]}, but origin's {landing} reads "
               f"{seen[0][:10] if seen else 'nothing'}: report it")
         return 3

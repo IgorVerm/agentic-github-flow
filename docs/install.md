@@ -549,7 +549,7 @@ agreement, through a branch like any other change:
   [`merge_pr.py`](../plugins/core/scripts/merge_pr.py) (`EXCLUDED` lists the protected paths).
   `automatic push` is the same switch for local-main mode, off by default too: with `on`, an agent
   pushes the landing branch through `push_landing.py` right after a landing, only when every
-  outgoing commit has its landing comment on its issue and none changes a protected path. The
+  landing that goes out has its landing comment on its issue and none changes a protected path. The
   rules: the header of [`push_landing.py`](../plugins/core/scripts/push_landing.py).
 - **The push grant:** the line `standing grant | push_branch.py` (a table row works too) in the
   repository's `HANDOFF.md` §Standing permissions, or in the person's own overlay file outside

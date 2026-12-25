@@ -236,7 +236,8 @@ def handoff_reasons(path: str, merge_base: str, head: str, name: str, changed: l
     """The reasons a change of HANDOFF.md (<name>) merges only on the user's word."""
     before = git(path, "show", f"{merge_base}:{name}").stdout
     after = git(path, "show", f"{head}:{name}").stdout
-    diff = git(path, "diff", "-U0", merge_base, head, "--", name).stdout.splitlines()
+    diff = git(path, "diff", "--no-relative", "-U0", merge_base, head, "--",
+               f":(top,literal){name}").stdout.splitlines()  # <path> may be a subfolder
     lines = [l for l in diff if l[:1] in "+-" and not l.startswith(("+++", "---"))]
     reasons = []
     if any(GUARDED_LINE.search(l) for l in lines) or \
@@ -286,7 +287,8 @@ def verification_cell(text: str | None, name: str) -> str | None:
 def name_status(path: str, before: str, after: str) -> tuple | None:
     """(the changed paths, both sides of a rename; [(status, old, new)]) between two commits, or
     None when git cannot list them."""
-    names = git(path, "diff", "--name-status", "-z", "--find-renames", before, after)
+    names = git(path, "diff", "--no-relative", "--name-status", "-z", "--find-renames", before,
+                after)
     if not before or names.returncode != 0:
         return None
     parts = [p for p in names.stdout.split("\0") if p]

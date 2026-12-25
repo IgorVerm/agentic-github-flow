@@ -79,11 +79,12 @@ Not seen: a call from another program's code (`subprocess.run(['gh', 'api', …]
 in a script file written earlier, one through `ssh`, and gh commands other than `api`.
 
 How it fails in Claude Code, where the `git -C` spellings, and a `gh api` write that the narrow
-rules do not spell, rest on this hook alone: a missing script makes Python exit 2, which blocks every Bash call; a crash before main() (a broken
-import) exits 1, which Claude Code lets through unchecked; so does no Python 3.8 or later, or a
-hook past its 10 s. Errors inside main() pass on purpose (below), except on a `gh api` call that
-may write, which asks; a fault inside the Reader does not: the text is then uncertain and goes to net().
-Dropping the rules and wiring `--claude` ship together, in one plugin version.
+rules do not spell, rest on this hook alone: a missing script makes Python exit 2, which blocks
+every Bash call; a crash before main() (a broken import) exits 1, which Claude Code lets through
+unchecked; so does no Python 3.8 or later, or a hook past its 10 s. Errors inside main() pass on
+purpose (below), except on a `gh api` call that may write, which asks; a fault inside the Reader
+does not: the text is then uncertain and goes to net(). Dropping the rules and wiring `--claude`
+ship together, in one plugin version.
 
 pre_tool_personal_data.py and pre_tool_delete_guard.py reuse its older shell parsing
 (split_commands, strip_heredocs, substitutions), which this guard itself no longer uses, and

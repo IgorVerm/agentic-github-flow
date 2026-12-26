@@ -22,7 +22,7 @@ its tracked files are copy-on-write clones of the primary checkout's unless the 
 that off (`AGENTIC_GITHUB_FLOW_CLONES=0`; the script's header owns the details). Run each
 script below as a call of its own, nothing chained or piped: most reach GitHub.
 
-## 1. Detect the mode, pick the review route, say both on the issue
+## 1. Detect the mode, pick the review route
 
 Run `python3 <plugin>/scripts/landing.py --explain` in your worktree ([landing.py](../../scripts/landing.py),
 whose header owns the rule). Its last line is the mode, the line before it the landing branch
@@ -59,15 +59,13 @@ the landing branch in local-main mode (local-main.md §5). A value cell holds th
 The review route, in both modes:
 
 - **Small change:** one bounded, low-risk change with an obvious diff, simple checks and a simple
-  rollback (copy, documentation, an isolated fix that keeps existing contracts). You check it.
-- **Independent review:** anything larger or risky regardless of size: several components, a
+  rollback (copy, documentation, an isolated fix that keeps existing contracts). You check it; no
+  separate review.
+- **Independent review:** anything larger, or risky whatever its size: several components, a
   shared interface, a data migration, authentication, permissions, security, deployment,
-  dependencies, agent rules. A context that did not write the change reviews it with the
-  `review-change` skill, in a fresh session or a subagent given the pull request number: it
-  runs the client's code review, `review-security` where the change needs it, and posts the
-  verdict for the commit it reviewed in the form `merge_pr.py` reads. In pull-request mode that
-  happens before the pull request is marked ready, and the repository's own required reviewers
-  still review it on GitHub. In local-main mode the reviewer also lands it.
+  dependencies, agent rules, guards, hooks. A context that did not write the change (a fresh
+  session, a subagent) reviews it with the `review-change` skill. The repository's own required
+  reviewers still review it on GitHub; in local-main mode the reviewer also lands it.
 
 On either route, whoever checks the change checks the `Efficient design:` and `Verified:` lines
 of step 4 against the diff; a reviewer who lands gets the latter as a proposal.
@@ -79,10 +77,9 @@ becomes a follow-up issue (`open-issue`); the rest stays in the review's note. A
 fixing round: the re-review's advice on that fix stays in the note, a defect still an issue. A
 security finding keeps the effect its level has in `review-security`'s severity table.
 
-One sentence on the issue is enough: the mode with its reason, the route and why. The claim,
-made when you start work on an issue that has no assignee: assign it to the account you post
-under (`gh issue edit <n> --add-assignee @me`) and name your branch and worktree in a signed
-comment. The overlap check of step 5 reads the assignee.
+The claim, made when you start work on an issue that has no assignee: assign it to the account
+you post under (`gh issue edit <n> --add-assignee @me`) and name your branch and worktree in a
+signed comment. The overlap check of step 5 reads the assignee.
 
 ## 2. Bring the landing branch in
 
@@ -134,9 +131,9 @@ a line `Overlap check: <result>` (step 5), the `Efficient design:` lines (below)
 while an independent review is still open.
 
 **`Efficient design:`** one short line per part that runs repeatedly or over growing data; no
-such part, no line; a small fixed size, only its bound. It gives the ordinary event and the
-heaviest (an edit, a load, everything changing at once), what each grows with, and a
-number, measured where cheap, else counted (items touched at the largest size); say which.
+such part, no line; a small fixed size, only its bound and why it holds. It gives the ordinary
+event and the heaviest (an edit, a load, everything changing at once), what each grows with, and
+a number, measured where cheap, else counted (items touched at the largest size); say which.
 "Holds" is no line.
 
 ## 5. The overlap check
@@ -203,19 +200,21 @@ Your own pull request, in pull-request mode, until it is merged or the user take
    `set_monitor` with `auto_fix: true` and the pull request's URL), switch it on for the pull
    request you opened: it wakes the session. Never the client's own auto-merge
    (`set_auto_merge`): merging goes through item 5.
-2. **Independent review.** A subagent given only the pull request number, and for a
+2. **Independent review,** on that route of step 1, and on either where automatic merging is on
+   (`merge_pr.py` asks for it). A subagent given only the pull request number, and for a
    re-review the links of the earlier findings comments, runs the `review-change` skill and
-   posts its verdict for the head commit, on either route of step 1.
+   posts its verdict for the head commit.
 3. **Findings and failures become new commits** on the branch (never `--amend`), pushed as in
    step 7, under the grant without asking (`push_branch.py --grant <…>` alone: the pull request
-   is open), and then a re-review of the new head (item 2), which reads the commits since
-   those findings. After the third review with findings, stop
-   and report to the user: a person decides from there, and `merge_pr.py` holds the merge. A
-   change in the landing branch is merged in (step 2); a review of an earlier head still counts
-   across conflict-free merges of the landing branch alone (`merge_pr.py`'s header).
+   is open), and then, where item 2 asks for a review, a re-review of the new head, which reads
+   the commits since those findings. After the third review with findings, stop and report to the
+   user: a person decides from there. A change in the landing branch is merged in (step 2); a
+   review of an earlier head still counts across conflict-free merges of the landing branch alone
+   (`merge_pr.py`'s header).
 4. **Wait for CI** in the foreground: `gh pr checks <n> --watch`, called again when the tool's
    timeout ends it.
-5. **Ready and merge,** once every check is green and the newest review approves the head:
+5. **Ready and merge,** once every check is green and, where item 2 asks for a review, the newest
+   one approves the head:
    - **Automatic merging switched on** (`landing.py --explain` says `automatic merge: on`: the
      row of step 1, which only the user sets): run
      `python3 <plugin>/scripts/merge_pr.py <n> --ready` ([merge_pr.py](../../scripts/merge_pr.py)),
@@ -226,11 +225,14 @@ Your own pull request, in pull-request mode, until it is merged or the user take
      third findings round, or for a closing keyword in a commit message of an issue with an open
      part (no new commit cures it; on either route, reopen that issue after the merge) waits for
      the user: ask, and on their word merge as below.
-   - **Not switched on:** tell the user that the pull request is ready to merge (green checks,
-     the approving review and its commit) and wait for their word on it.
-   - **On the user's word,** on either route: `gh pr ready <n> -R <owner/repo>`, then
+   - **Not switched on:** tell the user it is ready to merge (checks, any approving review)
+     and wait for their word.
+   - **On the user's word:** `gh pr ready <n> -R <owner/repo>`, then
      `gh pr merge <n> -R <owner/repo> --<method> --match-head-commit <sha> --delete-branch`,
-     as `merge_pr.py` does, with the method the repository uses and `<sha>` the head the user
-     approved. The word covers deleting the branch on GitHub. Never without `-R`: gh then also
-     removes the worktree holding the branch, under a live chat.
+     with the method the repository uses. The word covers deleting the branch on GitHub. Never
+     without `-R`: gh then also removes the worktree holding the branch, under a live chat.
+     **The word keeps holding for this pull request** while later commits only fix review findings
+     or failing checks, or bring the landing branch in (versions raised included), and the new
+     head, `<sha>`, meets the conditions above. Ask again when a commit makes a gate let more
+     through, when the scope grows, or when the third review has findings.
 6. **After the merge:** the `cleanup-merged` skill.

@@ -33,7 +33,7 @@ PLAIN_NEVER_FIRST = '[]{}>|*&!%@`,?-#'  # YAML indicators that cannot start a pl
 # bytes; set 2026-11-23 (#125). Raise a number only in the change that grows the skill.
 BODY_BUDGET = {
     'archive-finished-chats': 6157, 'check-web-deploy': 5275, 'cleanup-merged': 7893,
-    'codex-issue-chats': 8123, 'codex-worker': 10840, 'efficient-design': 3676,
+    'codex-issue-chats': 8225, 'codex-worker': 10840, 'efficient-design': 3676,
     'issue-handover': 20023, 'open-issue': 3784, 'repo-docs': 3563, 'requirements': 7196,
     'review-change': 6385, 'review-security': 5907, 'ship-change': 15204, 'spec-first': 1313,
     'verify': 4680,

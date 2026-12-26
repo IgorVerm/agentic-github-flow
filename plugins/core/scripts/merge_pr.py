@@ -232,13 +232,24 @@ def without_list(text: str | None) -> str:
     return text[:m.start(1)] + "\n".join(rest) + "\n" + text[m.end(1):]
 
 
+def changed_lines(path: str, before: str, after: str, name: str) -> list:
+    """The lines of <name> that differ between two commits, each with its `+` or `-`: everything
+    after the diff's first `@@`, so that a line whose own text opens with `++` or `--` is not taken
+    for the header above it. Read as bytes, since text mode would cut a line at a lone carriage
+    return and leave its second half without a sign (#288)."""
+    r = subprocess.run(["git", "-C", path, "diff", "--no-relative", "--no-color", "--no-ext-diff",
+                        "--no-textconv", "--text", "-U0", before, after, "--",
+                        f":(top,literal){name}"], stdin=subprocess.DEVNULL, capture_output=True)
+    lines = r.stdout.decode("utf-8", "replace").split("\n")
+    first = next((i for i, l in enumerate(lines) if l.startswith("@@")), len(lines))
+    return [l for l in lines[first:] if l[:1] in ("+", "-")]
+
+
 def handoff_reasons(path: str, merge_base: str, head: str, name: str, changed: list) -> list:
     """The reasons a change of HANDOFF.md (<name>) merges only on the user's word."""
     before = git(path, "show", f"{merge_base}:{name}").stdout
     after = git(path, "show", f"{head}:{name}").stdout
-    diff = git(path, "diff", "--no-relative", "--no-color", "--no-ext-diff", "--no-textconv",
-               "--text", "-U0", merge_base, head, "--", f":(top,literal){name}").stdout.splitlines()
-    lines = [l for l in diff if l[:1] in "+-" and not l.startswith(("+++", "---"))]
+    lines = changed_lines(path, merge_base, head, name)
     reasons = []
     if any(GUARDED_LINE.search(l) for l in lines) or \
             any(section(before, t) != section(after, t) for t in GUARDED_SECTIONS):

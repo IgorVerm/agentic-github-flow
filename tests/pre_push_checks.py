@@ -61,6 +61,24 @@ def install_hook(repo, env):
     os.chmod(os.path.join(hooks, 'pre-push'), 0o755)
 
 
+def sign_head(repo, env):
+    """HEAD replaced by the same commit with a signature, and `log.showSignature` on in the HOME of
+    <env>: `git log` then prints what the signature check says before that commit's format. The check
+    needs no gpg: `git` stands in for it, and prints its usage."""
+    def git(*args, data=None):
+        return subprocess.run(['git', *args], cwd=repo, env=env, input=data, capture_output=True,
+                              check=True).stdout
+    with open(os.path.join(env['HOME'], '.gitconfig'), 'a') as f:
+        f.write('[log]\n\tshowSignature = true\n[gpg]\n\tprogram = git\n')
+    head, _, message = git('cat-file', 'commit', 'HEAD').partition(b'\n\n')
+    signed = (head + b'\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n c2ln\n'
+              b' -----END PGP SIGNATURE-----\n\n' + message)
+    sha = git('hash-object', '-t', 'commit', '-w', '--stdin', data=signed).decode().strip()
+    git('update-ref', 'HEAD', sha)
+    assert not git('log', '-1', '--format=@@%H').startswith(b'@@'), 'nothing before the format'
+    return sha
+
+
 class Push(unittest.TestCase):
     def setUp(self):
         self.dir = os.path.realpath(tempfile.mkdtemp(prefix='pre-push-checks-'))
@@ -481,6 +499,28 @@ class Push(unittest.TestCase):
         self.git(self.repo, 'switch', '-q', b)
         self.git(self.repo, 'merge', '-q', '--allow-unrelated-histories', '-m', 'merge', 'side')
         self.refused(self.push(b, env=self.unasked()), 'protected path', '.secret-scan-allow')
+
+    def test_a_signed_commit_is_judged_whatever_log_showsignature_says(self):  # #288
+        b = self.branch()
+        self.commit('.github/workflows/ci.yml', 'on: push\n', 'ci')
+        sign_head(self.repo, self.env)
+        self.refused(self.push(b, env=self.unasked()), 'protected path',
+                     '.github/workflows/ci.yml')
+        self.git(self.repo, 'switch', '-q', '-c', 'agent/clean', 'main')
+        self.commit('src/app.py', 'x = 1\n', 'app')
+        sign_head(self.repo, self.env)
+        r = self.push('agent/clean', env=self.unasked())
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_the_name_of_an_empty_file_in_a_signed_commit(self):  # #288
+        # only the pass over the file names sees it: its diff has no `+++` header
+        for n, (rel, rule) in enumerate((('.env', 'secret-file-name'),
+                                         (OTHER + '.txt', 'e-mail address'))):
+            with self.subTest(rule=rule):
+                self.git(self.repo, 'switch', '-q', '-c', 'agent/e%d' % n, 'main')
+                self.commit(rel, '', 'an empty file')
+                sign_head(self.repo, self.env)
+                self.refused(self.push('agent/e%d' % n), rule)
 
     def test_a_manifest_version_bump_passes_without_the_users_yes(self):
         manifest = 'plugins/core/.claude-plugin/plugin.json'

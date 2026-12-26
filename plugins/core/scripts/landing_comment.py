@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 
-LANDED = re.compile(r"\A\s*\N{ROBOT FACE}[^\n(]*\([^)\n]*\):\s*(?:\*\*)?Landed on local\b")
+LANDED = re.compile(r"\A\s*\N{ROBOT FACE}[^\n(]*\([^)\n]*\):\s*(?:\*\*)?(Landed on local)\b")
 LANDED_AT = re.compile(r"Landed on local \S+ at `?([0-9a-f]{7,40})\b")
 # the landing comment's overlap result: `; overlap: <result>` in its first line (local-main.md
 # §1), or a line `Overlap check: <result>` as a pull request body has it; a result,
@@ -27,11 +27,17 @@ def first_line(body: str) -> str:
     return stripped.splitlines()[0] if stripped else ""
 
 
+def landed_at(line: str) -> re.Match | None:
+    """LANDED_AT where the first line <line> opens as a landing comment (LANDED), and nowhere
+    further on: a commit the line mentions later is not the one that landed (#288)."""
+    opening = LANDED.match(line)
+    return LANDED_AT.match(line, opening.start(1)) if opening else None
+
+
 def landed_sha(body: str) -> str | None:
-    """The sha the first line of a landing comment names, or None when it does not open as
-    one (LANDED and LANDED_AT, on the first line alone)."""
-    line = first_line(body)
-    m = LANDED_AT.search(line) if LANDED.match(line) else None
+    """The sha the first line of a landing comment names as landed, or None when it does not
+    open as one."""
+    m = landed_at(first_line(body))
     return m.group(1) if m else None
 
 
@@ -42,9 +48,9 @@ def comment_reason(body: str, lb: str, cand: str) -> str | None:
             "(local-main.md \N{SECTION SIGN}1)")
     if not LANDED.match(line):
         return f"the landing comment's first line must open with {form}; it is {line[:80]!r}"
-    m = LANDED_AT.search(line)
+    m = landed_at(line)
     if not m:
-        return f"the landing comment's first line names no `at <sha>`: {form}"
+        return f"the landing comment's first line names no `at <sha>` where it opens: {form}"
     branch = m.group(0)[len("Landed on local "):].split(" at ")[0].strip("`")
     if branch != lb:
         return f"the landing comment names the branch {branch}, not the landing branch {lb}"

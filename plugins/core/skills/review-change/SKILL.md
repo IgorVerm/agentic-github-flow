@@ -47,8 +47,8 @@ repository's `AGENTS.md`, `HANDOFF.md` and `REVIEW.md` (where it exists) as the 
   configuration, dependencies or deployment, the `review-security` skill too. Not installed:
   say so in the verdict.
 - **Efficient design:** check the body's `Efficient design:` lines against the diff (the
-  `efficient-design` skill, §At review). Findings: a part without its line, a heavier event
-  left out, unbounded work on all data where what changed would do.
+  `efficient-design` skill, §At review). Findings: a missing or wrong line, a heavier event
+  left out, needless work on all data without a stated bound.
 - **Verified line:** the body's `Verified:` line, checked against the diff as
   [verified-line.md](verified-line.md) says ([verified_line.py](../../scripts/verified_line.py)
   owns the format). A missing, failing or unproven line is a finding, and so is a part of the

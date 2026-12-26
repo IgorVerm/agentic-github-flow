@@ -169,7 +169,7 @@ mode read from the setting or from GitHub, the pre-push hook installed, no path 
 on the user's word, the overlap result in the body. Whatever it refuses is asked as below.
 
 **Otherwise,** one message to the user: the branch, how many commits, the checks and their
-results, the overlap check's result, the `Efficient design:` line, the pull request title, draft
+results, the overlap check's result, any `Efficient design:` lines, the pull request title, draft
 or ready. Wait for an explicit yes for this push. A yes for an earlier push does not cover this
 one.
 

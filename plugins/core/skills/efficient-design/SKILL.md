@@ -64,8 +64,8 @@ The reviewer goes through the checklist on the diff, looks for a heavier event t
 `Efficient design:` line names, and for a part without a line; a wrong or missing line goes back
 to the author. For example:
 
-`Efficient design: building colours: per frame O(changed buildings), about 5; heaviest, a load:
-all 4,000 once, 3 ms measured.`
+`Efficient design: building colours: per frame O(changed buildings), about 5, counted; heaviest, a
+load: all 4,000 once, 3 ms measured.`
 
 What goes back before the change lands is set by the core rule *Work grows with what changed*.
 A finding names the event, what the work grows with now, and the form whose work grows with what

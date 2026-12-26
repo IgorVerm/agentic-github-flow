@@ -18,7 +18,7 @@ text finds more. Fresh subagents named the peak with the old text too, in all si
 whether it helps at the end of long work, the count after 30 landings shows. A project with a
 performance budget writes down when its heavy events are measured again and who starts that.
 **Rejected:** a gate or a script that reads the line; a line that only says nothing runs
-repeatedly. **Binds:** `rules/core.md` §How to work, `ship-change` step 4 (the owner of the line's
+repeatedly (the issue still allowed it; the overview asked to weigh it). **Binds:** `rules/core.md` §How to work, `ship-change` step 4 (the owner of the line's
 content) and `local-main.md` §1, `review-change` step 4, `efficient-design`, `verify`'s
 `writing-the-section.md`. **Detail:** issue #287.
 

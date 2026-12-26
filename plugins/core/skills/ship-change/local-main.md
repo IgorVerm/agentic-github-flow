@@ -53,8 +53,9 @@ landing, when the repository keeps `archive_implementations.md`, add its line
 (`<sha>` a prefix of the landed commit):
 
 ```text
-🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>; efficient design: <SKILL step 4>
+🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>
 
+Efficient design: <SKILL step 4: a line per part, or none>
 Verified: <kind>: <evidence>
 ```
 
@@ -68,7 +69,7 @@ to you, until the push; with an open part it stays open after it too (§5).
 
 1. **The author** hands over a clean branch at an exact commit S on the issue, with its
    evidence (what was checked, the commands and their results, a task check's comment URL),
-   what is not covered, the `Efficient design:` line and one line
+   what is not covered, any `Efficient design:` lines and one line
    `Proposed Verified: <kind>: <evidence>`, and stops writing to it. That is the landing's line
    (§1) as the author would have it, plain at the start of its line; with `Proposed` before it
    no script takes it for the landing's own. Each part of the `Check:` not shown is a line
@@ -95,7 +96,7 @@ to you, until the push; with an open part it stays open after it too (§5).
    as in §1: a moved landing branch is merged into the integration branch and checked per §3.
 4. **It records** on the issue through that call, which posts the file once it landed:
    §1's landing comment, signed by the reviewer, with the landing branch's commit
-   before, S, which commit each check covered, the efficient design result as checked, and
+   before, S, which commit each check covered, any `Efficient design:` lines as checked, and
    the landing's one `Verified:` line: the author's proposed line where the reviewer confirmed
    it, else the reviewer's corrected one; and a `Check open:` line for each part still not
    shown. The author posts no second landing comment. With automatic pushing on, the

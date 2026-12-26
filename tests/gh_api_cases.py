@@ -50,6 +50,8 @@ READS = [
     # text about a write that runs nothing
     'git commit -m "gh api -X POST repos/octo/demo/issues is asked"', "echo ok # gh api -X POST x",
     "gh issue comment 7 --body 'use gh api x -f a=b'",
+    'gh api "$e"', 'gh api "repos/$r/pulls" --jq "$q"', 'gh api repos/$r/pulls/$n --paginate',
+    'gtimeout 5 gh api rate_limit', 'gh api "repos/{owner}/{repo}/pulls" --jq "[.[]|{number,title}]"',
     'gh api -X=GET rate_limit', 'gh api -- rate_limit', 'gh issue list --label api',
     'gh "$S" list --limit 5',
     "cat > notes.md <<'EOF'\nRun gh api -X POST repos/octo/demo/issues -f title=x\nEOF",
@@ -79,6 +81,16 @@ WRITES = [
     "gh api graphql -f query='{a} # x\r%s'" % MUTATION, "gh api graphql -f query='[a]'",
     "gh api graphql -f query='query Q mutation{a}'", "gh api graphql -f query='query \"x\" {a}'",
     "gh api graphql -f query='{a} query B'",
+    # a method or field from an array, a brace expansion or a computed word
+    'args=(-X PATCH -f state=closed); gh api repos/o/r/issues/7 "${args[@]}"',
+    'gh api repos/o/r/issues/7 "${args[@]}"', 'gh api x "${a[*]}"', 'gh api x "$@"',
+    'gh api repos/o/r/issues {-f,title=x}', 'gh api repos/o/r/issues "$flag" title=x',
+    'gh api x "-$f" title=x', 'gh api x "-i$f"', 'gh api x "--$o" title=x', 'gh $sub x -f a=b',
+    'gh "$s" x -XPOST', 'f() { gh api x "$@"; }; f -X POST',
+    # behind other programs that run one
+    'gtimeout 5 gh api repos/o/r/issues -f title=x', 'setsid gh api x -X POST',
+    'unbuffer gh api x -f a=b', 'xcrun gh api x -f a=b', 'watch gh api x -f a=b',
+    'parallel gh api x -f a={} ::: b', 'parallel gh api -X GET x -f a={} ::: b',
     # an option gh does not list, alone or before one it does
     'gh api x -Z', 'gh api x -Z --jq .a', 'gh api x --new --jq .a', 'gh api x --new -q .a',
     'gh api x -X',

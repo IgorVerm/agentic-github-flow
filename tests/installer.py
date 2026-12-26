@@ -519,6 +519,21 @@ class InstallerTests(unittest.TestCase):
         data = json.loads(self.read('.claude', 'settings.json'))
         data['permissions']['deny'].append(dropped)
         self.write(json.dumps(data).encode(), '.claude', 'settings.json')
+        # the guards plugin's update fails, so its old hook stays: the rule stays too (#282)
+        fake_path = os.path.join(self.state_dir, 'claude.json')
+        with open(fake_path, encoding='utf-8') as f:
+            fake = json.load(f)
+        version = fake['plugins'].pop('agentic-github-flow-guards')
+        with open(fake_path, 'w', encoding='utf-8') as f:
+            json.dump(fake, f)
+        code, out = self.install('--update', clients=['claude'])
+        self.assertEqual(code, 1, out)
+        self.assertIn(dropped, json.loads(self.read('.claude', 'settings.json'))['permissions']['deny'])
+        with open(fake_path, encoding='utf-8') as f:
+            fake = json.load(f)
+        fake['plugins']['agentic-github-flow-guards'] = version
+        with open(fake_path, 'w', encoding='utf-8') as f:
+            json.dump(fake, f)
         code, out = self.install('--update', clients=['claude'])
         self.assertEqual(code, 0, out)
         self.assertIn('1 dropped from the policy removed', out)

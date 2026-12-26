@@ -45,9 +45,9 @@ command (or a `run_in_terminal` call) that:
   (`… | xargs rm`, `xargs -n1 dirname | xargs rm -rf`, `xargs -i rm -rf {}`);
 - hands what `xargs` reads to a shell that may run it as commands: `xargs sh`, a name pasted into
   the script (`xargs -I{} sh -c 'cat {}'`), a computed script, or a script that names a delete or
-  runs one of its arguments (`sh -c '"$1"' _`). A literal script that uses the names as arguments
-  only is judged as any `sh -c` (`xargs -I{} sh -c 'cat "$1"' _ {}` passes), and `xargs bash x.sh`
-  as `bash x.sh` (#282; judge_xargs_shell);
+  is not certain to only read or print. A literal script of programs that read or print passes
+  (`xargs -I{} sh -c 'cat "$1"' _ {}`; only_reads has the list), `xargs bash x.sh` as
+  `bash x.sh`, and `sh -c 'python3 "tests/$1"' _` as `xargs python3` (#282; judge_xargs_shell);
 - runs `find … -delete` or `find … -exec rm` (also `-exec sh -c '…rm…'`, `-exec sudo rm`) from a
   folder outside a git worktree and the temporary folders;
 - starts a shell that reads its commands from a pipe (`echo … | sh`) while the command names a
@@ -110,8 +110,8 @@ or `C:/…` are read as the same drive paths; on every system WSL's `/mnt/<lette
 judged as that Windows drive.
 
 Not seen: deletes by a script file or program the command starts (`python3 x.py`, `bash x.sh`,
-also when xargs starts it for each name,
-`shutil.rmtree` in `python -c`), `rsync --delete`, `mv` over a folder, `dd`, `diskutil`, a
+also when xargs starts it for each name, `shutil.rmtree` in `python -c`), `rsync --delete`,
+`mv` over a folder, `dd`, `diskutil`, a
 remote command run through `ssh`, text written into a running shell, a link the same command
 creates before deleting through it, a computed command name whose text names no delete and
 has no `-rf`-style flag (`$PROG -r x` with PROG set outside the command), a non-recursive
@@ -1162,21 +1162,31 @@ def xargs_options(args):
 
 
 # --- xargs with a shell (#282) -------------------------------------------------------------
-XARGS_SHELLS = set(gg.SHELLS)  # csh, tcsh and fish read a script by rules of their own
+XARGS_SHELLS = {'sh', 'bash', 'dash'}  # zsh and ksh evaluate a value in more places
 SHELL_FLAG = re.compile(r'[-+][A-Za-z]+')
-PLAIN_NAME = re.compile(r'[A-Za-z0-9_./+@%-]+|\[\[?')  # a command name that is what it says
-# commands that run one of their arguments, or read one as shell text
-RUNS_ARGUMENT = SHELLS | WRAPPERS | {
-    'eval', '.', 'source', 'su', 'trap', 'xargs', 'parallel', 'ssh', 'alias', 'function', 'repeat',
-    'coproc', 'let', 'declare', 'typeset', 'watch', 'case'}
-# wrappers that run what stands after their numbers and these options
-SIMPLE_WRAPPERS = {'timeout', 'gtimeout', 'nice', 'nohup', 'time', 'command', 'exec', 'builtin'}
-WRAPPER_ARGUMENT = re.compile(r'-[nkp]|-?\d+(\.\d+)?[smhd]?')
+# what a script behind xargs may run (only_reads): programs that read or print, whatever their
+# arguments are; ones that may write or run something by an option, with these words only; and
+# wrappers that run what stands after a number
+READERS = {'echo', 'cat', 'head', 'tail', 'wc', 'ls', 'du', 'stat', 'basename', 'dirname',
+           'realpath', 'readlink', 'cut', 'grep', 'egrep', 'fgrep', 'md5', 'md5sum', 'shasum',
+           'sha256sum', 'cksum', 'cmp', 'nl', 'pwd', 'true', 'false', ':', 'exit'}
+FILTERS = {'sort': r'-[bdfghnruV]+|-[kt]\S*|\d+(,\d+)?', 'uniq': r'-[cdiu]+', 'tr': r'[^$]*',
+           'sleep': r'[\d.]+', 'date': r'-u|\+[^$]*', 'seq': r'\d+'}
+FILTERS = {name: re.compile(words) for name, words in FILTERS.items()}
+NUMBER_WRAPPERS = {'timeout', 'gtimeout', 'nice', 'nohup', 'time'}
+WRAPPER_NUMBER = re.compile(r'\d+(\.\d+)?[smhd]?', re.A)
+SCRIPT_KEYWORDS = {'if', 'then', 'elif', 'else', 'fi', 'while', 'until', 'do', 'done', '{', '}', '!'}
+# an own variable: a capital one may be the shell's or a program's (PATH, BASH_ENV)
+OWN_VARIABLE = re.compile(r'[a-z_][a-z0-9_]*', re.A)
+OWN_ASSIGN = re.compile(r'[a-z_][a-z0-9_]*=.*', re.A | re.S)
+PYTHON_FILE = re.compile(r'[\w.][\w.-]*|\.{0,2}/?[\w.][\w.-]*/.*', re.A | re.S)  # its start literal
+TEST_OPERATORS = {'-e', '-f', '-d', '-s', '-r', '-w', '-x', '-n', '-z', '-L', '-h', '=', '==', '!='}
+# the `${…}` that only give a value; the others may evaluate it (`${!1}`, `${1@P}`, `${y:n}`)
+PLAIN_EXPANSION = re.compile(r'\$\{#?(?:\w+|[@*#?])(?:[#%]{1,2}[^$`{}()\\]*|:?[-+?][^$`{}()\\]*|'
+                             r':\d+(?::\d+)?)?\}', re.A)
+UNREAD = re.compile(r"""\$\{|\$\[|\$'|`|\(\(|[<>=]\(|<<""")
 ARITHMETIC_PLAIN = re.compile(r'[\w\s+*/%.-]*', re.A)
 CLOCK = r'\$\(date [\w\s+%-]*\)'  # the one `$(…)` a sum may hold: no name can change it
-# expansions that evaluate a value as arithmetic or as a prompt, and so run a `$(…)` inside it
-EVALUATES = re.compile(r'\$\[|\$\{[^}]*(\[|@P|:[^-+=?}]*\$)|\(\(|\w\[[^]]*\$[^]]*\]\+?=')
-TESTS_EVALUATE = {'-eq', '-ne', '-lt', '-le', '-gt', '-ge', '-v'}
 # a script file named through a variable: the literal rest keeps an option (`-c`) out
 FILE_IN_VARIABLE = re.compile(r'(\$\w+|\$\{\w+\})(/[\w.-]+)+', re.A)
 
@@ -1220,41 +1230,51 @@ def without_arithmetic(script):
     return gg.ARITHMETIC.sub(plain, script)
 
 
-def runs_names(script, depth=0):
-    """True unless script, which xargs starts with names as `$0`, `$1` and `$@`, is certain to
-    use them as arguments only: every command in it has a plain literal name, and none runs an
-    argument as a program or as shell text."""
-    if depth > gg.MAX_DEPTH or '<<' in script or '`' in script or "$'" in script:
-        return True
+def only_reads(script, depth=0):
+    """True when a script, which xargs starts with names as `$0`, `$1` and `$@`, is certain to
+    only read or print, whatever the names are: every command in it is one of READERS, a
+    FILTERS or printf call, a test, an own variable's assignment, or python3 on a script file
+    whose path starts literally (what the file does is not seen, as in `xargs python3`). A list of
+    what may run, because each list of what may not missed forms (the review of #286)."""
     script = without_arithmetic(script)
-    if EVALUATES.search(script):
-        return True
+    if depth > gg.MAX_DEPTH or UNREAD.search(PLAIN_EXPANSION.sub('', script)):
+        return False
     commands, subs = lex(script)
-    if any(runs_names(inner, depth + 1) for inner in subs):
-        return True
-    for words, _ in commands:
-        words, _ = strip_head(words)
-        while words and name_of(words[0]) in SIMPLE_WRAPPERS and PLAIN_NAME.fullmatch(
-                words[0].raw()):
+    return all(only_reads(inner, depth + 1) for inner in subs) and all(
+        reads([w for w in words if not w.redirect]) for words, _ in commands)
+
+
+def reads(words):
+    """only_reads() for the words of one command."""
+    while words and (words[0].raw() in SCRIPT_KEYWORDS or OWN_ASSIGN.fullmatch(words[0].raw())):
+        words = words[1:]
+    if words and words[0].raw() == 'for':  # its words are values; the body is commands of its own
+        return len(words) > 1 and bool(OWN_VARIABLE.fullmatch(words[1].raw()))
+    while words and words[0].raw() in NUMBER_WRAPPERS:
+        words = words[1:]
+        if words and WRAPPER_NUMBER.fullmatch(words[0].raw()):
             words = words[1:]
-            while words and WRAPPER_ARGUMENT.fullmatch(words[0].raw()):
-                words = words[1:]
-            if not words:
-                return True
         if not words:
-            continue
-        name = name_of(words[0])
-        if not PLAIN_NAME.fullmatch(words[0].raw()) or name in RUNS_ARGUMENT | DELETERS or \
-                name == 'find' and FIND_EXEC & {w.raw() for w in words} or \
-                name in ('[', '[[', 'test') and TESTS_EVALUATE & {w.raw() for w in words}:
-            return True
-        if name in ('git', 'gh'):  # a name may not choose what git does (`git "$@"`)
-            args = [w.raw() for w in words[1:]]
-            while args[:1] == ['-C'] and name == 'git':
-                args = args[2:]
-            if not args or not PLAIN_NAME.fullmatch(args[0]):
-                return True
-    return False
+            return False
+    if not words:
+        return True
+    name, args = words[0].raw(), [w.raw() for w in words[1:]]
+    if name in FILTERS:
+        return all(FILTERS[name].fullmatch(a) for a in args)
+    if name == 'printf':  # `-v` sets a variable
+        return bool(args) and args[0][:1] not in ('-', '$')
+    if name in ('[', '[[', 'test'):
+        # a name may be no operator: `-v` and, in `[[`, `-eq` evaluate their operands
+        return bool(TEST_OPERATORS & set(args)) and all(
+            a in TEST_OPERATORS or a in (']', ']]', '!') or a[:1] != '-' and
+            not re.search(r'\$[@*]|\$\{[@*]', a) and
+            not any(q == '' and '$' in t for q, t in w.parts)
+            for a, w in zip(args, words[1:]))
+    if name == 'python3':
+        while args and re.fullmatch(r'-[BEIsSu]+', args[0]):
+            args = args[1:]
+        return bool(args) and bool(PYTHON_FILE.fullmatch(args[0]))
+    return name in READERS
 
 
 def judge_xargs_shell(options, between, rest, state, depth):
@@ -1262,7 +1282,7 @@ def judge_xargs_shell(options, between, rest, state, depth):
     own; between: the wrapper's words (`env A=b`); rest: the shell and its words.
 
     - `sh -c '<script>'` with a literal script that holds none of the texts xargs replaces with
-      a name, names no delete and uses the names as arguments only (runs_names): the script is
+      a name, names no delete and is certain to only read or print (only_reads): the script is
       judged as any `sh -c`.
     - `bash x.sh`: as the direct call of the same file, so what the file does is not seen.
     Every other form asks: a name becomes the script (`xargs sh`, `xargs sh -c`), is pasted into
@@ -1272,7 +1292,9 @@ def judge_xargs_shell(options, between, rest, state, depth):
     replaced = xargs_replaced(options)
     if name_of(rest[0]) not in XARGS_SHELLS or any(
             r == '' or '$' in r or '`' in r or any(r in w.raw() for w in between)
-            for r in replaced):
+            for r in replaced) or not all(
+            w.raw() == 'env' or w.raw() in NUMBER_WRAPPERS or WRAPPER_NUMBER.fullmatch(w.raw())
+            or OWN_ASSIGN.fullmatch(w.raw().lower()) and '$' not in w.raw() for w in between):
         return asks
     k, script = 1, False
     while not script and k < len(rest) and SHELL_FLAG.fullmatch(rest[k].raw()):
@@ -1294,7 +1316,7 @@ def judge_xargs_shell(options, between, rest, state, depth):
     if value.computed or value.split or value.glob or has_delete_word(value.text):
         return asks
     try:
-        if runs_names(value.text):
+        if not only_reads(value.text):
             return asks
         return judge(value.text, state.child(value.text), depth + 1)
     except ValueError:

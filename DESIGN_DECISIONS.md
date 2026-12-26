@@ -12,13 +12,15 @@ still one for every write and delete. The forms below are the implementer's, not
 rules (`-X`, `--method`, every field) left the policy file and the git guard judges the call
 instead: certain reads pass, everything else asks. Narrow rules stay as the net under a hook that
 did not run: a spelled-out POST, PATCH or PUT, `graphql …mutation` and `--input`. The delete guard
-reads a literal script behind `xargs`; a name pasted into the script keeps asking, because a file
-name can then run as code, and so does a script that runs one of its arguments.
+reads a literal script behind `xargs` and passes it only when each program in it is on a short
+list of ones that read or print (the review of #286: a list of what may not run missed forms); a
+name pasted into the script keeps asking, because a file name can then run as code. The installer
+keeps a dropped rule while the guards plugin's own update failed.
 **Cost:** without the hook nothing asks about a REST field without a method, `-XPOST` or a wrapped
 call; a read whose text holds the word `mutation` still asks; `xargs bash x.sh` passes as
-`bash x.sh` does, whatever the file does.
+`bash x.sh` does, whatever the file does, and `sh -c 'python3 "tests/$1"' _` as `xargs python3`.
 **Measured** by replay of the calls of 16 to 25 December 2026: of 60 prompts by a `gh api` rule 14
-would be left; of 25 for a shell behind `xargs` 19, of which 18 paste `{}` into the script.
+would be left; of 25 for a shell behind `xargs` 21, of which 18 paste `{}` into the script.
 **Rejected:** dropping every `gh api` ask rule (a hook that did not run would then leave only the
 deny rules); reading `{}` inside a script as a plain argument.
 **Binds:** `plugins/guards/scripts/pre_tool_git_guard.py`, `pre_tool_delete_guard.py` beside it,

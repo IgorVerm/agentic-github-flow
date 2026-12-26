@@ -305,6 +305,8 @@ def install_plugins(client, binary, wanted, state, failures, updating):
     elif updating and client == 'claude':
         ok, out = run([binary, 'plugin', 'marketplace', 'update', MARKET])
         say('ok' if ok else 'FAIL', 'claude: marketplace update: %s' % out)
+        if not ok:  # the plugins below then stay on their old version
+            failures.append('claude: marketplace update: %s' % out)
     for key in wanted:
         plugin = '%s@%s' % (PLUGINS[key], MARKET)
         if client == 'claude':
@@ -373,7 +375,9 @@ def backup(path):
         shutil.copy2(path, '%s.agentic-github-flow-backup-%s' % (path, stamp))
 
 
-def merge_permissions(state, gcloud=False):
+def merge_permissions(state, gcloud=False, keep_dropped=False):
+    """keep_dropped: the guards plugin was not updated, so its old hook does not judge yet what a
+    rule dropped from the policy asked about or refused; the rule stays until the next update."""
     path = os.path.join(claude_dir(), 'settings.json')
     with open(os.path.join(CLONE, 'plugins', 'guards', 'policy', 'claude-permissions.json'),
               encoding='utf-8') as f:
@@ -392,7 +396,7 @@ def merge_permissions(state, gcloud=False):
         current = permissions.setdefault(kind, [])
         shipped = set(policy['permissions'][kind]) | set(policy['gcloud'][kind])
         for rule in list(record['added'].get(kind, [])):
-            if rule not in shipped:  # added by an earlier version, since dropped from the policy
+            if rule not in shipped and not keep_dropped:  # added by an earlier version, since dropped from the policy
                 record['added'][kind].remove(rule)
                 if rule in current:
                     current.remove(rule)
@@ -928,7 +932,9 @@ def install(args, state, updating=False):
         save_state(state)
     if args.guards:
         if 'claude' in plan:
-            merge_permissions(state, args.gcloud)
+            guards = 'claude: %s@%s: ' % (PLUGINS['guards'], MARKET)
+            merge_permissions(state, args.gcloud, any(
+                f.startswith((guards, 'claude: marketplace')) for f in failures))
             if args.sandbox:
                 add_sandbox_hook(state)
         elif args.sandbox:

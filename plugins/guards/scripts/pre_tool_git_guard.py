@@ -76,7 +76,9 @@ Reader is not certain of, any method, field or `--input` asks (gh_net). The ask 
 the policy file (a spelled-out POST, PATCH or PUT, `graphql …mutation`, `--input`) are the net
 under a hook that did not run; the deny rules for DELETE stand apart from this and come first.
 Not seen: a call from another program's code (`subprocess.run(['gh', 'api', …])` in Python), one
-in a script file written earlier, one through `ssh`, and gh commands other than `api`.
+in a script file written earlier, one through `ssh`, one whose `api` is computed without a method
+or field beside it (`gh "$@"`), an option inside what `xargs` hands over, and gh commands other
+than `api`.
 
 How it fails in Claude Code, where the `git -C` spellings, and a `gh api` write that the narrow
 rules do not spell, rest on this hook alone: a missing script makes Python exit 2, which blocks
@@ -1401,6 +1403,9 @@ GH_CALL = re.compile(r'(?<![\w.-])gh(?:\.exe)?[\'"]*[ \t]+(?:-\S+[ \t]+(?:\S+[ \
                      r'(?![\w-])', re.I)
 GH_REST = re.compile(r'(?:\\.|"(?:[^"\\]|\\.)*"|\'[^\']*\'|[<>]&|&>|[^;|&\n])*', re.S)
 GH_SIGN = re.compile(r'(?<![\w-])(?:-[A-Za-z]*[XfF]|--(?:method|field|raw-field|input)(?![\w-]))')
+GH_SEVERAL = re.compile(r'\$\{?[@*]|\[[@*]\]')  # `"$@"`, `"${a[@]}"`: any number of words
+GH_BEHIND = {'gtimeout', 'setsid', 'unbuffer', 'xcrun', 'watch', 'parallel', 'doas', 'ionice',
+             'arch', 'xargs', 'find'}  # beside WRAPPERS, which judge_command() reads itself
 MAX_GH_CALLS = 64  # calls gh_net() looks at in one text; more are asked about
 GRAPHQL = re.compile(r'(?P<skip>[ \t\n,]+|\#[^\n]*)|(?P<text>"""(?:\\"""|(?!""").)*"""|'
                      r'"(?!"")(?:[^"\\\n]|\\[^\n])*")|(?P<name>[A-Za-z_]\w*)|(?P<open>[({\[])|'
@@ -1449,7 +1454,7 @@ def gh_options(args):
     while i < len(args):
         a, i = args[i], i + 1
         name = value = None
-        if a == '--':
+        if a == '--' and getattr(a, 'known', True):
             places += args[i:]
             break
         if a.startswith('--'):
@@ -1461,6 +1466,7 @@ def gh_options(args):
         elif a.startswith('-') and a != '-':
             letters = a[1:].lstrip('i')
             if not letters:
+                clear = clear and getattr(a, 'known', True)  # `"-i$x"`
                 continue
             name = GH_SHORT.get(letters[0])
             clear = clear and name is not None
@@ -1503,9 +1509,13 @@ def ask_gh_api(args, sure=True):
     if any(name == '--header' and 'override' in value.lower() for name, value, _ in options):
         return 'calls gh api with a method-override header'
     if not named & {'--method', '--field', '--raw-field', '--input'}:
-        # a word that is computed whole and may be several (`$args`, "$@") may hold a method
+        # a word that may be several (`$args`, "$@", an array, `{-f,a=b}`), or one beside the
+        # endpoint whose start is computed (`"$flag" a=b`), may hold a method or a field
         return 'calls gh api with computed words' if sure and any(
-            not a and not getattr(a, 'one', True) for a in args) else None
+            not a and not getattr(a, 'one', True) or getattr(a, 'brace', False) or
+            GH_SEVERAL.search(getattr(a, 'raw', None) or '') for a in args) or \
+            len(places) > 1 and any(not getattr(a, 'known', True) and a[:1] in ('', '-')
+                                    for a in places) else None
     if not sure or '--input' in named or len(places) != 1 or any(
             not getattr(a, 'one', True) or getattr(a, 'brace', False) for a in args):
         return 'calls gh api in a form that may write to GitHub'
@@ -1537,7 +1547,7 @@ def ask_gh(args, sure=True):
         return ask_gh_api(args[1:], sure)
     known = getattr(args[0], 'known', True)
     if args[0].startswith('-') and 'api' in args or not known and any(
-            a.startswith(('-X', '--method', '--input')) for a in args):
+            GH_SIGN.match(a) for a in args):
         return 'may call gh api in a form that writes to GitHub'
     return None
 
@@ -1557,7 +1567,7 @@ def gh_net(text):
             if not call:
                 break
             pos = GH_REST.match(form, call.end()).end()
-            if GH_SIGN.search(form, call.start(), pos):
+            if GH_SIGN.search(form, call.start(), pos) or GH_SEVERAL.search(form, call.end(), pos):
                 return 'holds a gh api call the guard cannot read, which may write to GitHub'
         else:
             return 'holds more gh api calls than the guard reads'
@@ -1621,7 +1631,13 @@ def judge_command(tokens, depth, cmd=None, scan=True):
             return 'changes gh configuration'
         if ASKING and not getattr(cmd, 'comment', False):
             return ask_gh(tokens[1:], not loose)
-    elif name in ALL_SHELLS:
+    if ASKING and name in GH_BEHIND:
+        for j, tok in enumerate(tokens[1:], 1):  # xargs, find, parallel: what they hand over
+            reason = ask_gh(tokens[j + 1:], name not in ('xargs', 'find', 'parallel')) if \
+                command_name(tok) == 'gh' else None  # becomes part of the call
+            if reason:
+                return reason
+    if name in ALL_SHELLS:
         if any(SHELL_C.fullmatch(tok) for tok in tokens[1:]):
             for tok in tokens[1:]:  # `-c -- '…'`, `-c -x '…'`, `-co pipefail '…'`: any of them
                 reason = judge(tok, depth + 1) if may_run_git(tok) else None
@@ -1657,11 +1673,6 @@ def judge_command(tokens, depth, cmd=None, scan=True):
     elif name in WRAPPERS:
         runs = ALL_SHELLS | INTERPRETERS | WRAPPERS | {'git', 'eval', 'ssh', 'trap'} | (
             {'gh'} if ASKING else set())
-        if ASKING and name in ('xargs', 'find'):  # what it hands over becomes part of the call
-            for j, tok in enumerate(tokens[1:], 1):
-                reason = ask_gh(tokens[j + 1:], False) if command_name(tok) == 'gh' else None
-                if reason:
-                    return reason
         seen = 0
         for j, tok in enumerate(tokens[1:], 1):
             cluster = ENV_S.fullmatch(tok) if name == 'env' else None  # -S, -vS, -iS'git …'

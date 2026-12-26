@@ -68,8 +68,9 @@ which gets no permission rules. tests/claude_git_rules.py checks the rules and t
 together against the rules as they stood before #33, each in some fifty spellings.
 
 The question for a `gh api` call with a method or a field comes from the permission rules, which
-carry no text. For such a call this hook adds a note for the chat that names gh_read.py, the
-script that only reads (#293), where it is installed; it decides nothing about the call.
+carry no text and miss some spellings (`gh api -f a=b <path>`, `-fa=b`). For a call with either
+this hook adds a note for the chat that names gh_read.py, the script that only reads (#293),
+where it is installed; it decides nothing about the call.
 
 How it fails in Claude Code, where the `git -C` spellings now rest on this hook alone: a missing
 script makes Python exit 2, which blocks every Bash call; a crash before main() (a broken
@@ -1640,9 +1641,9 @@ def check_ask(command):
 
 GH_READ = '~/.agentic-github-flow/plugins/core/scripts/gh_read.py'
 GH_READ_NOTE = (
-    'A `gh api` call with a method or a field asks the user each time. For one that only reads, '
-    'use `python3 %s <path>?<query string>` or `python3 %s graphql -f query=<text>`, as a call of '
-    'its own: it takes --jq, --paginate and GraphQL variables as `gh api` does, and cannot '
+    'A `gh api` call with a method or a field waits for the user. For one that only reads, use '
+    "`python3 %s '<path>?<query string>'` (also --paginate) or `python3 %s graphql -f "
+    "query='<text>'` (also variables), as a call of its own: it takes --jq too, and cannot "
     'write.' % (GH_READ, GH_READ))
 
 

@@ -335,8 +335,8 @@ allow rules are separate (below).
 
 ### Reading GitHub without a question (`gh_read.py`)
 
-`gh api` can write and delete, so the guards' ask rules stop every call with a method or a field,
-a GraphQL read included. [`gh_read.py`](../plugins/core/scripts/gh_read.py) takes the same path or
+`gh api` can write and delete, so the guards' ask rules stop a call with a method or a field, a
+GraphQL read included (they miss some spellings, #290). [`gh_read.py`](../plugins/core/scripts/gh_read.py) takes the same path or
 query and has no way to write: it starts a GET, or a GraphQL document that holds only queries,
 and refuses everything else (its header has the forms). So the script may have a standing
 permission, and `gh api` never gets one (#293). The person adds to `permissions.allow` in

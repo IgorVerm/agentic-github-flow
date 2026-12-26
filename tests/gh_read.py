@@ -168,7 +168,8 @@ class RefusedCalls(unittest.TestCase):
     def test_paths(self):
         for path in ('', 'https://api.github.com/user', 'http://e.example/x', '//e.example/x',
                      'a//b', '-5', '-XDELETE', '--method=DELETE', '/-x y', 'repos/{x}/r', 'a/../b', './a',
-                     'a b', 'a#b', 'a\nb', 'a\\b', '?q=x'):
+                     'a b', 'a#b', '/graphql',
+                     'graphql?query={a}', 'GraphQL', 'a\nb', 'a\\b', '?q=x'):
             self.refused(path)
 
     def test_environment_through_jq(self):
@@ -182,7 +183,17 @@ class RefusedCalls(unittest.TestCase):
         self.refused('search/users?q=' + address)
         self.refused('search/users?q=' + address.replace('@', '%40'))
         self.refused('graphql', '-f', 'query={a(q:"%s")}' % address)
+        self.refused('graphql', '-f', 'query={a(q:"%s")}' % address.replace('@', '\\u0040'))
         self.refused('graphql', '-f', 'query={a}', '-f', 'v=' + address)
+        self.assertEqual(taken('search/code?q=pkg@1.2.3')[-1], 'search/code?q=pkg%401.2.3')
+
+    def test_next_step(self):
+        # a refusal of an environment read or an address never points to another command
+        for argv, write in ((['x', '--jq', 'env'], False), (['x?q=a' + '@' + 'b.example'], False),
+                            (['x', '-XPOST'], True), (['graphql', '-f', 'query=mutation{a}'], True)):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(gr.main(argv), 2)
+                self.assertEqual('gh api' in err.getvalue(), write, err.getvalue())
 
 
 def process(command, env):

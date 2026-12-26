@@ -9,8 +9,8 @@ the linked issue.
 leesscript maken" (stop, make the read script). It stops #282, where the git guard judged from the
 text of a shell command whether a `gh api` call only reads. Six reviews each found a spelling in
 which a write would pass without a question: reading shell text has no end. The boundary is now a
-program without a way to write. Only that program may get a standing permission; every `gh api` call
-with a method or a field asks as before. Of 60 recorded questions the script serves 40 as they
+program without a way to write. Only that program may get a standing permission; for a `gh api`
+call the ask rules stay as they were, with the spellings they miss (#290). Of 60 recorded questions the script serves 40 as they
 stand, and 6 more once the read is a call of its own; 12 were writes. **What** (the form is the
 implementer's, on #293, not the maintainer's words): `gh_read.py` takes `gh api`'s own words for a
 path or a GraphQL query and starts one of two fixed calls. What its reader of GraphQL does not know,

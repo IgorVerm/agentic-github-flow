@@ -6,9 +6,9 @@ Usage: python3 gh_read.py <path>[?<query string>] [--paginate] [--jq <expression
                                   [-f|-F <variable>=<value>]... [--jq <expression>]
 
 It takes a small part of `gh api`'s own command line, so a read that `gh api` would make changes
-only its first words. `gh api` can write and delete, so it asks the user; this script may have a
-standing permission (docs/install.md), because of what it starts (#293). That is one of two calls,
-as an argument list, never through a shell:
+only its first words. `gh api` can write and delete, so it gets no standing permission; this script
+may have one (docs/install.md), because of what it starts (#293). That is one of two calls, as an
+argument list, never through a shell:
 
   gh api --hostname github.com --method GET <path>
   gh api --hostname github.com graphql -f query=<document> ...
@@ -22,8 +22,9 @@ as an argument list, never through a shell:
 - Every other option of `gh api` is refused: a method, a body, a header, a host, a field on a path.
 - gh gets only the environment variables in KEPT, and an expression with the word `env` is refused,
   because gh's jq reads the environment, a token included.
-- An e-mail address in what would be sent is refused: the personal-data guard, which asks about it,
-  judges `gh` calls and not this script. It does not know the user's name; the caller does.
+- An e-mail address in what would be sent is refused, also percent-encoded or with a `\\u` escape:
+  the personal-data guard, which asks about it, judges `gh` calls and not this script. It takes
+  an image name with `@2x` for one, and does not know the user's name; the caller does.
 
 Exit: 2 with `refused: ...` on stderr when nothing was sent, else gh's own exit code.
 Test: python3 tests/gh_read.py.
@@ -52,7 +53,9 @@ PATH = re.compile(r"/?(?!-)" + SEGMENT + "(?:/" + SEGMENT + ")*")
 QUERY_PART = re.compile(PLACEHOLDER + r"|%[0-9A-Fa-f]{2}|[A-Za-z0-9._~&=+,/-]|(.)", re.S)
 VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 RESERVED = ("query", "operationName")  # gh sends these beside the variables, not among them
-ADDRESS = re.compile(r"[\w.+-]@[\w-]+\.\w")
+ADDRESS = re.compile(r"[\w.+-]@(?:[\w-]+\.)+[A-Za-z]{2}")
+ESCAPE = re.compile(r"\\u([0-9A-Fa-f]{4})")
+A_WRITE = "; a write is a `gh api` call, and only on the user's word"
 
 TOKEN = re.compile(r"""
     (?P<skip>[ \t\n,]+|\#[^\n]*)
@@ -71,7 +74,7 @@ class Refused(Exception):
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        raise Refused(message)
+        raise Refused(message + A_WRITE)
 
 
 def check_document(text):
@@ -89,7 +92,7 @@ def check_document(text):
             continue
         if not opened:  # outside every bracket: a definition begins, or its heading goes on
             if word in ("mutation", "subscription"):
-                raise Refused(f"the document holds a {word}")
+                raise Refused(f"the document holds a {word}" + A_WRITE)
             if not heading:
                 if word not in ("query", "fragment", "{"):
                     raise Refused("a definition in the document is not a query or a fragment")
@@ -119,14 +122,16 @@ def read_document(path):
 
 
 def no_address(text):
-    if ADDRESS.search(unquote(text)):
+    text = ESCAPE.sub(lambda m: chr(int(m[1], 16)), unquote(text))
+    if ADDRESS.search(text):
         raise Refused("what would be sent holds an e-mail address, which leaves this machine only "
                       "when the user confirms it")
 
 
 def rest_call(path, paginate):
     where, mark, query = path.partition("?")
-    if not PATH.fullmatch(where) or {".", ".."} & set(where.split("/")):
+    if (not PATH.fullmatch(where) or {".", ".."} & set(where.split("/"))
+            or where.strip("/").lower() == "graphql"):
         raise Refused("the path is not a plain API path such as repos/{owner}/{repo}/pulls")
     no_address(path)
     query = QUERY_PART.sub(lambda m: quote(m[1], safe="") if m[1] else m[0], query)
@@ -182,7 +187,8 @@ def gh_arguments(argv):
         call = rest_call(args.path, args.paginate)
     if args.jq is not None:
         if re.search(r"\benv\b", args.jq, re.I):
-            raise Refused("the jq expression names env, which reads the environment")
+            raise Refused("the jq expression names env, which reads the environment, a token "
+                          "included; leave it out, here and in any other command")
         call.append("--jq=" + args.jq)
     return ["api", "--hostname", HOST, *call]
 
@@ -191,6 +197,8 @@ def gh_command():
     found = shutil.which("gh")
     if not found or (os.name == "nt" and not found.lower().endswith(".exe")):
         raise Refused("gh is not installed")  # a .cmd file would start a shell
+    if os.name == "nt" and os.path.dirname(os.path.abspath(found)) == os.getcwd():
+        raise Refused("the gh found is a file of the working folder")  # Windows looks there first
     return [found]
 
 
@@ -205,8 +213,7 @@ def main(argv=None):
         return subprocess.run(gh_command() + call, stdin=subprocess.DEVNULL,
                               env=gh_environment()).returncode
     except Refused as reason:
-        print(f"refused: {reason}. Nothing was sent. This script only reads; for anything else "
-              "use `gh api`, which asks the user.", file=sys.stderr)
+        print(f"refused: {reason}. Nothing was sent.", file=sys.stderr)
     except (OSError, ValueError) as error:
         print(f"refused: gh could not be started ({type(error).__name__}). Nothing was sent.",
               file=sys.stderr)

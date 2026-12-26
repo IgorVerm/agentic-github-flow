@@ -164,7 +164,7 @@ goes once its worktree passes the worktree check.
 7. **At most five chains at once** (§1). Nobody polls. A chat waits for long runs in the
    foreground of its turn, not for a background notification (§4).
 8. **One overview chat at most, and it builds nothing** (§8): the user's overview, the chains'
-   start and the pushes on the user's word; it hands itself over like an issue chat. The user
+   start and the pushes that wait for the user's word; it hands itself over like an issue chat. The user
    can still start chains from any chat they type in (§7).
 9. **Work in flight stays in its worktree.** A chat that takes over a branch in flight, named in
    the issue's newest state comment, works in that branch's worktree; its own new worktree stays
@@ -548,13 +548,14 @@ claim, brief. With `spread over areas` on, each claim takes its area before the 
 the chains start one per area with the most important ready work (critical and high first).
 From then on every chat starts its successor itself; the user reads along in the sidebar section
 and says push in each chat whose branch is ready; in local-main mode they say push of the
-landing branch in any chat when they want the landings published. New work whose requirements are open is not
+landing branch in any chat when they want the landings published, unless automatic pushing is on
+(`local-main.md` §5). New work whose requirements are open is not
 started: it gets the requirements label and a requirements chat (skill `requirements`).
 
 ## 8. The overview chat
 
 One chat keeps the user's overview of a repository: what runs, what waits on the user, starting
-chains (§7), each push on the user's word (`ship-change`), and the housekeeping after it
+chains (§7), each push that waits for the user's word (`ship-change`), and the housekeeping after it
 (`cleanup-merged`, `archive-finished-chats`). It builds nothing: work it finds becomes an issue
 (skill `open-issue`) for an issue chat, a review goes to a subagent, and a review's advice
 becomes an issue only as `ship-change` step 1 says (*A review's advice*). It reads overviews, issue

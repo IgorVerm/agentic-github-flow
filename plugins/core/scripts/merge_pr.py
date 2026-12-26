@@ -86,7 +86,14 @@ only when all hold:
   rounds    fewer than three findings verdicts (FINDINGS_ROUNDS): a signed review comment or
             review of the signed-in account that does not approve, or a review of it that
             requests changes. After the third a person decides; the ship-change skill stops
-            there. Both these conditions refuse whatever the verification gate says.
+            there. Both these conditions refuse whatever the verification gate says;
+  open      the merge closes no issue whose `Check:` has an open part: a `Check open:` line in
+            the body (verified_line.py owns the format) names the issue, and the issues the merge
+            would close are GitHub's own list (`closingIssuesReferences`) and those a closing
+            keyword names in the body, the title or a commit message. A `Check open:` line that
+            does not parse, or a list GitHub does not give, refuses. It refuses whatever the
+            verification gate says; a body without such a line is not judged here, that is the
+            reviewer's.
 
 Then `gh pr merge <n> --match-head-commit <sha> --delete-branch --merge` (or --squash), so a
 commit pushed after the checks makes GitHub refuse. Afterwards the cleanup-merged skill. A bare
@@ -110,6 +117,7 @@ from landing import (AUTO_MERGE, PR, GITHUB_URL, UNKNOWN, SettingError, Unknown,
                      automatic_merge, decide, gh_command, gh_json, row, settings_text,
                      verification_gate)
 from review_verdict import verdict  # noqa: E402
+from verified_line import early_closes, open_parts  # noqa: E402
 from verified_line import parse as parse_verified  # noqa: E402
 
 # Paths that merge only on the user's word: the always-loaded rules and a repository's own
@@ -413,6 +421,27 @@ def findings_rounds(pr: dict, login: str) -> int:
                 and (state == "CHANGES_REQUESTED" or (signed and not signed[0])):
             count += 1
     return count
+
+
+def open_part_reasons(command: list, repo: str, number: str, body: str | None,
+                      commits: list) -> tuple:
+    """(the reasons the merge would close an issue with an open part, the open parts);
+    <commits> are those the merge brings in, as (sha, message). GitHub is asked only when <body>
+    names an open part."""
+    try:
+        left = open_parts(body)
+    except ValueError as e:
+        return [str(e)], []
+    if not left:
+        return [], []
+    r = gh(command, "pr", "view", number, "-R", repo, "--json", "closingIssuesReferences,title")
+    try:
+        said = json.loads(r.stdout) if r.returncode == 0 else {}
+        linked = [i["number"] for i in said["closingIssuesReferences"]]
+        return early_closes(left, body, said["title"], linked, commits), left
+    except (ValueError, KeyError, TypeError):
+        return ["cannot read which issues the merge closes, and the body names an open part: "
+                + (r.stderr.strip()[:200] or "no closingIssuesReferences in gh's answer")], left
 
 
 def required_checks(command: list, repo: str, branch: str, named: list) -> set:
@@ -727,6 +756,10 @@ def main(argv: list) -> int:
             reasons += handoff_reasons(path, merge_base, head, name, changed)
         reasons += removal_reasons(path, base_ref, text, removed_checks(
             path, merge_base, head, entries, text))
+    log = git(path, "log", "--no-show-signature", "--format=%H%n%B%x00", head, "--not", base_ref)
+    why, left = open_part_reasons(command, repo, number, pr.get("body"), [
+        tuple(c.strip().split("\n", 1)) for c in log.stdout.split("\0") if "\n" in c.strip()])
+    reasons += why
     rounds = findings_rounds(pr, login)
     if rounds >= FINDINGS_ROUNDS:
         reasons.append(f"{rounds} reviews with findings (limit {FINDINGS_ROUNDS}): a person "
@@ -740,6 +773,8 @@ def main(argv: list) -> int:
     print(f"merge_pr: mode {mode}; verification gate {gate}; {found or 'no approved review'}")
     if observed and gate == "observe":
         print(f"merge_pr: OBSERVED, not refused: {observed}")
+    for n, part, who in left:
+        print(f"merge_pr: #{n} stays open: {part} (can show it: {who})")
     if reasons:
         for reason in reasons:
             print(f"merge_pr: REFUSED: {reason}")

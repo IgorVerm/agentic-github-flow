@@ -14,9 +14,9 @@ are the implementer's, not his words.
 **What:** an ask rule matches text and a hook cannot take its question back, so the broad `gh api`
 rules (`-X`, `--method`, every field) left the policy file and the git guard judges the call
 instead: certain reads pass, and once a call names a method or a field, only when every word of it
-is literal text (the fifth review of #286: a computed word hid a DELETE). Narrow rules stay as the net under a hook that
-did not run: a spelled-out POST, PATCH or PUT, `graphql …mutation` and `--input`. The installer
-keeps a dropped rule while the guards plugin's own update failed.
+is literal text (the fifth review of #286: a computed word hid a DELETE). Narrow rules stay as
+the net under a hook that did not run: a spelled-out POST, PATCH or PUT, `graphql …mutation` and
+`--input`. The installer keeps a dropped rule while the guards plugin's own update failed.
 **Cost:** without the hook nothing asks about a REST field without a method, `-XPOST` or a wrapped
 call; a read whose text holds the word `mutation` still asks.
 **Measured** by replay of the calls of 16 to 25 December 2026: of 60 prompts by a `gh api` rule 14
@@ -26,6 +26,25 @@ deny rules); letting a shell behind `xargs` pass, by its script or by its file: 
 found a form in which a name or a list ran as code, for 4 of 25 prompts in the replay.
 **Binds:** `plugins/guards/scripts/pre_tool_git_guard.py`,
 `plugins/guards/policy/claude-permissions.json`, `tests/gh_api_cases.py`. **Detail:** issue #282.
+
+## An open part of the `Check:` holds back the closing, not the landing, 2026-12-25
+
+**Decision (the maintainer),** on #283, through the overview chat, chosen there by button:
+"Beide starten (Recommended)" (start both), on the proposal that an issue does not close while a
+part of its `Check:` is open and that the evidence names that part. Measured over two days of
+landings in one repository in local-main mode: at least 9 of 40 `Verified:` lines did not show
+the issue's own `Check:`; 6 of the 9 said so in prose, and nothing acted on it. **What** (the
+form is the implementer's, on #283, not the maintainer's words): one line per open part beside
+the `Verified:` line, `Check open: #<n>: <part>; can show it: <who or what>`, owned by
+`verified_line.py`. `merge_pr.py` refuses a merge that would close that issue, whatever the
+verification gate says. In local-main mode the `cleanup-merged` skill holds the close: whether a
+later comment shows the part is a reading of prose, so no script decides it. A landing without
+the line has no open part known, so earlier ones parse as before. **Rejected:** refusing the
+landing or the push over an open part; a kind of its own inside the `Verified:` line (it could
+not name the issue of a landing with several); reading "not run" in prose with a script; a
+second fixed line for a part shown later. **Binds:** `verify` step 6, `ship-change` step 4,
+`local-main.md` §1, §2 and §5, `cleanup-merged` step 4, `review-change` `verified-line.md`,
+`codex-issue-chats`. **Detail:** issue #283.
 
 ## Local-main: landed work is pushed without asking where the user switches it on, 2026-12-25
 

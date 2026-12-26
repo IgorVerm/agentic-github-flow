@@ -88,7 +88,8 @@ open issue with its label is assigned (the claim) and its newest claim or hand-o
 (right after the signature: `claimed for chat`, `ready to push:`, `pull request opened:` or
 `Landed on local <branch> at`, skill `issue-handover`) is a claim. An issue whose branch is ready
 to push, or whose work landed on local main, stays assigned until the merge or the verified push
-closes it, but no chat works on it any more. `priority: critical` and
+closes it, or `cleanup-merged` step 4 leaves it open for a part of its `Check:` not shown yet, but
+no chat works on it any more. `priority: critical` and
 `priority: high` still go first, even in a taken area. An issue counts as in a free area when it
 carries one of the listed labels and none of them is taken. When every area with ready work is
 taken, the pick is the normal one; an area without ready work is skipped, never waited on. A
@@ -206,7 +207,8 @@ Each issue chat runs this:
    `git merge`, which dies in the sandbox when the landing branch changed `.claude/` and leaves
    untracked files behind (#108; the guards plugin's merge guard refuses it).
 3. **Hand over** (skill `issue-handover`), in that same turn: comment `ready to push:` on the
-   issue (it stays open and assigned until the merge closes it); pick the next ready issue
+   issue (it stays open and assigned until the merge, which closes it unless a part of its
+   `Check:` is open); pick the next ready issue
    (`next_issue.py`) and run the overlap check on its paths; start the next chat on the
    settings' model and effort, claim its issue and hand it a complete brief; then ask the user
    for the push of this chat's branch (`ship-change` step 6) and end the turn. Under a standing

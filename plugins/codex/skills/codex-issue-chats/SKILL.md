@@ -50,8 +50,8 @@ user's request supplies it.
   integrator has accepted the hand-over. In the author's turn, before `issue-handover` step 3:
   1. **Freeze the source:** the branch clean at an exact commit S, and the hand-over of §2 step 1
      on the issue: S in full, the branch, the worktree, the checks and the evidence paths, what
-     is not covered, the `Efficient design:` and `Proposed Verified:` lines. Write nothing more
-     to the branch.
+     is not covered, the `Efficient design:`, `Proposed Verified:` and `Proposed Check open:`
+     lines. Write nothing more to the branch.
   2. **Look first:** in `list_threads`, any integrator of this issue. One at S: go to 4 with it;
      if it had sent S back, first send it the URL of the new hand-over at S and the ask to accept
      anew before it lands (`send_message_to_thread`): in 4 only an acceptance after that message

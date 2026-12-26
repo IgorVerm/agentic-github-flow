@@ -31,8 +31,9 @@ What it does, per client (Claude Code, Codex):
   prompts) copied into ~/.codex/rules/, and the git guard and the personal-data guard (`--codex`:
   it denies, because a Codex hook cannot ask) added to ~/.codex/hooks.json beside the user's own
   entries; --update replaces and --uninstall removes only the recorded entries. A rule this
-  installer added that the policy has since dropped is removed by the next install or --update;
-  the user's own git rules whose `*` reaches into a commit message are named, not changed
+  installer added that the policy has since dropped is removed by the next install or --update,
+  once the guards plugin itself was updated (it stays while that update or the marketplace's
+  fails, or without a `claude` to run it); the user's own git rules whose `*` reaches into a commit message are named, not changed
   (#33). The rules
   are copies, never links, because Codex skips a symlinked .rules file without a warning;
   --update refreshes a copy and --uninstall removes it only while it is unchanged since the

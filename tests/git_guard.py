@@ -613,6 +613,13 @@ many = subprocess.run([sys.executable, HOOK, '--claude'], capture_output=True, t
 if '"ask"' not in many.stdout or time.time() - started > 3:
     failures.append('2,800 unreadable gh api calls must ask within 3 s (took %.1f s)'
                     % (time.time() - started))
+# many `gh` words behind a program that runs another: each once had the rest read again (10.5 s)
+started = time.time()
+many = subprocess.run([sys.executable, HOOK, '--claude'], capture_output=True, text=True, input=json.dumps(
+    {'tool_input': {'command': 'op ${x:-y} ' + 'gh api ' * 4500 + '; gh api x -f a=b'}}))
+if '"ask"' not in many.stdout or time.time() - started > 3:
+    failures.append('4,500 gh words behind op must ask within 3 s (took %.1f s)'
+                    % (time.time() - started))
 
 if failures:
     print('\n'.join(failures)); sys.exit(1)

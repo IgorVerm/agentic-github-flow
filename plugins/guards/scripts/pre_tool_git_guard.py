@@ -67,11 +67,12 @@ plugin's hooks.json runs it for Bash and for the terminal tool (`mcp__*__run_in_
 which gets no permission rules. tests/claude_git_rules.py checks the rules and this mode
 together against the rules as they stood before #33, each in some fifty spellings.
 
-`gh api` (`--claude`, #282): a call that is certain to be a read passes, any other asks. A read
-is: no method, field or `--input`; `-X GET` in any spelling; or `graphql` with one literal query
-that holds only queries and fragments (graphql_reads). So a field without a method (a POST), a
-mutation or subscription anywhere in the text, a computed query, a value from a file, an option
-gh does not list and a method-override header ask; behind `xargs` or `find`, and in text the
+`gh api` (`--claude`, #282): a call the guard sees passes only when it is certain to be a
+read. A read is: no method, field or `--input`; `-X GET` in any spelling; or `graphql` with one literal query
+that holds only queries and fragments (graphql_reads). With a method or a field, every word of
+the call must be literal text: a variable or a substitution anywhere in it asks. So do a field
+without a method (a POST), a mutation or subscription anywhere in the text, a value from a file,
+an option gh does not list and a method-override header; behind `xargs` or `find`, and in text the
 Reader is not certain of, any method, field or `--input` asks (gh_net). The ask rules left in
 the policy file (a spelled-out POST, PATCH or PUT, `graphql …mutation`, `--input`) are the net
 under a hook that did not run; the deny rules for DELETE stand apart from this and come first.
@@ -79,8 +80,10 @@ Not seen: a call from another program's code (`subprocess.run(['gh', 'api', …]
 in a script file written earlier, one through `ssh`, `su -c` or `script`, one through an alias or
 a variable that holds `gh` (`$GH api …`), one whose `api` is computed without a method or field
 beside it (`gh "$@"`), a computed word that may turn out to be an option and its field
-(`"${f}title=x"`, #290), an option inside what `xargs` hands over, and gh commands other than
-`api`.
+(`"${f}title=x"`, #290), or that ends a shell's script (`bash -c "gh api x $args"`), an option
+inside what `xargs` hands over, a call behind a program or a shell word this guard does not list
+(`flock l gh api …`, `uv run gh api …`, `gh.exe`, zsh's `repeat 2` in a loop), and gh commands
+other than `api`.
 
 How it fails in Claude Code, where the `git -C` spellings, and a `gh api` write that the narrow
 rules do not spell, rest on this hook alone: a missing script makes Python exit 2, which blocks
@@ -586,7 +589,7 @@ class Word(str):
     fix (`$x`, `$(…)`) left out. known: every part is literal. one: it is exactly one word (an
     unquoted `$x` or a glob may be none or several). brace: an unquoted brace expansion."""
     known, one, brace, alt, pieces = True, True, False, None, None
-    raw = None  # the word as written, for gh_field_reads()
+    raw = None  # the word as written, for ask_gh_api()
 
     def __new__(cls, value, known=True, one=True, brace=False):
         alt = pieces = None
@@ -1397,10 +1400,6 @@ GH_VALUED = set(GH_SHORT.values()) | {'--input', '--cache', '--hostname'}
 GH_PLAIN = {'--allow-escape-sequences', '--include', '--paginate', '--silent', '--slurp',
             '--verbose', '--help'}
 GH_FIELD = re.compile(r'[A-Za-z_][\w-]*(?:\[[\w-]*\])*=', re.A)
-# a field whose value is computed, as written: its option when attached, its literal key, and
-# what the value starts with
-GH_COMPUTED = re.compile(r'''(?:--[a-z-]+=|-[A-Za-z]=?)?['"]*([A-Za-z_][\w-]*(?:\[[\w-]*\])*)='''
-                         r'''['"]*(.?)''', re.A | re.S)
 GH_CALL = re.compile(r'(?<![\w.-])gh(?:\.exe)?[\'"]*[ \t]+(?:-\S+[ \t]+(?:\S+[ \t]+)?)?[\'"]*api'
                      r'(?![\w-])', re.I)
 GH_REST = re.compile(r'(?:\\.|"(?:[^"\\]|\\.)*"|\'[^\']*\'|[<>]&|&>|[^;|&\n])*', re.S)
@@ -1451,8 +1450,8 @@ def graphql_reads(text):
 
 
 def gh_options(args):
-    """([(option, its value, the word it stands in)], the other words, whether every option is
-    known) of the words after `gh api`, as gh reads them: `-f x=y`, `-fx=y`, `-f=x=y`, `-if x=y`,
+    """([(option, its value)], the other words, whether every option is known) of the words
+    after `gh api`, as gh reads them: `-f x=y`, `-fx=y`, `-f=x=y`, `-if x=y`,
     `--field x=y`, `--field=x=y`."""
     options, places, clear, i = [], [], True, 0
     while i < len(args):
@@ -1474,43 +1473,38 @@ def gh_options(args):
                 continue
             name = GH_SHORT.get(letters[0])
             clear = clear and name is not None
-            value = letters[2 if letters[1] == '=' else 1:] if len(letters) > 1 else None
+            value = letters[2 if letters[1] == '=' else 1:] if len(letters) > 1 else \
+                None if getattr(a, 'known', True) else ''  # `-q"$jq"`: ask_gh_api() asks first
         else:
             places.append(a)
             continue
-        word = a
         if value is None and name in GH_VALUED:
             clear = clear and i < len(args)
-            word = value = args[i] if i < len(args) else ''
+            value = args[i] if i < len(args) else ''
             i += 1
-        options.append((name, value, word))
+        options.append((name, value))
     return options, places, clear
-
-
-def gh_field_reads(name, value, word):
-    """The key of a field that sends no file, or None: `-F key=@file` sends one (`-f` does not
-    know the form). A computed value is fine after a literal key, since only the query decides
-    what a call does; a typed one must start with a literal character that is no `@`."""
-    if getattr(word, 'known', True):
-        m = GH_FIELD.match(value)
-        return m and not (name == '--field' and value[m.end():m.end() + 1] == '@') and \
-            m.group()[:-1] or None
-    m = GH_COMPUTED.match(getattr(word, 'raw', None) or '')
-    if not m or name == '--field' and not re.match(r'[\w./: -]', m.group(2), re.A):
-        return None
-    return m.group(1)
 
 
 def ask_gh_api(args, sure=True):
     """args: the words after `gh api`. The reason the user is asked first, or None for a call
     that is a read: no method, field or --input (a GET); every method GET; or one literal
-    `graphql` query that graphql_reads(). sure is False when the words are not certain, or when
+    `graphql` query that graphql_reads(). A call that names a method, a field or --input in any
+    word passes only when every one of its words is literal text: each form a review of #286
+    found went through a computed word. sure is False when the words are not certain, or when
     xargs or find adds to them: then a method, a field or --input asks."""
+    literal = all(getattr(a, 'known', True) and getattr(a, 'one', True) and
+                  not getattr(a, 'brace', False) for a in args)
+    if not literal and any(GH_SIGN.match(a) for a in args):
+        return 'calls gh api with a method or a field, and with a computed word'
+    if any(a[:1] == '-' and not getattr(a, 'known', True) and
+           not all(getattr(b, 'known', True) for b in args[k + 1:]) for k, a in enumerate(args)):
+        return 'calls gh api with a computed option'
     options, places, clear = gh_options(args)
-    named = {name for name, _, _ in options}
+    named = {name for name, _ in options}
     if not clear:
         return 'calls gh api with an option the guard does not know'
-    if any(name == '--header' and 'override' in value.lower() for name, value, _ in options):
+    if any(name == '--header' and 'override' in value.lower() for name, value in options):
         return 'calls gh api with a method-override header'
     if not named & {'--method', '--field', '--raw-field', '--input'}:
         # a word that may be several (`$args`, "$@", an array, `{-f,a=b}`), or one beside the
@@ -1520,25 +1514,23 @@ def ask_gh_api(args, sure=True):
             GH_SEVERAL.search(getattr(a, 'raw', None) or '') for a in args) or \
             len(places) > 1 and any(not getattr(a, 'known', True) and a[:1] in ('', '-')
                                     for a in places) else None
-    if not sure or '--input' in named or len(places) != 1 or any(
-            not getattr(a, 'one', True) or getattr(a, 'brace', False) for a in args):
+    if not sure or not literal or '--input' in named or len(places) != 1:
         return 'calls gh api in a form that may write to GitHub'
-    methods = [(value, word) for name, value, word in options if name == '--method']
-    if any(value != 'GET' or not getattr(word, 'known', True) for value, word in methods):
+    methods = [value for name, value in options if name == '--method']
+    if any(value != 'GET' for value in methods):
         return 'calls gh api with a method other than GET'
-    keys = [(gh_field_reads(name, value, word), value, word) for name, value, word in options
-            if name in ('--field', '--raw-field')]
-    if not all(key for key, _, _ in keys):
+    fields = [(name, value, GH_FIELD.match(value)) for name, value in options
+              if name in ('--field', '--raw-field')]
+    if any(not key or name == '--field' and value[key.end():key.end() + 1] == '@'
+           for name, value, key in fields):  # `-F key=@file` sends a file
         return 'calls gh api with a field the guard cannot read, or one from a file'
-    graphql = getattr(places[0], 'known', True) and places[0] == 'graphql'
+    graphql = places[0] == 'graphql'
     if methods:
         return 'calls gh api graphql with a method' if graphql else None
     if not graphql:
         return 'writes to GitHub (gh api with a field and no method is a POST)'
-    queries = [(value.partition('=')[2], word) for key, value, word in keys
-               if key.startswith('query')]
-    if len(queries) != 1 or not all(getattr(word, 'known', True) and graphql_reads(text)
-                                    for text, word in queries):
+    queries = [value[key.end():] for _, value, key in fields if value.startswith('query')]
+    if len(queries) != 1 or not graphql_reads(queries[0]):
         return 'calls gh api graphql with a query that is not certain to be only a read'
     return None
 
@@ -1641,9 +1633,11 @@ def judge_command(tokens, depth, cmd=None, scan=True):
         if ASKING and not getattr(cmd, 'comment', False):
             return ask_gh(tokens[1:], not loose)
     if ASKING and name in GH_BEHIND:
-        for j, tok in enumerate(tokens[1:], 1):  # xargs, find, parallel: what they hand over
-            reason = ask_gh(tokens[j + 1:], name not in ('xargs', 'find', 'parallel')) if \
-                command_name(tok) == 'gh' else None  # becomes part of the call
+        calls = [j for j, tok in enumerate(tokens[1:], 1) if command_name(tok) == 'gh']
+        if len(calls) > MAX_LOOSE:
+            return 'holds more gh words than the guard reads'
+        for j in calls:  # xargs, find, parallel: what they hand over becomes part of the call
+            reason = ask_gh(tokens[j + 1:], name not in ('xargs', 'find', 'parallel'))
             if reason:
                 return reason
     if name in ALL_SHELLS:

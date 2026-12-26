@@ -27,8 +27,7 @@ READS = [
     "gh api graphql -F owner='{owner}' -F name='{repo}' -f query='query($owner:String!,$name:String!)"
     "{repository(owner:$owner,name:$name){a:issue(number:1){...f}}} fragment f on Issue{title}'",
     "gh api graphql -f query='query($q:String!){search(type:ISSUE,query:$q,first:5){issueCount}}' "
-    '-f q="$text"',
-    "gh api graphql -f query='query($n:Int!){x(n:$n){id}}' -F n=\"1$n\"",
+    "-f q='two words'",
     "gh api graphql --paginate --slurp -f query='\n  query($endCursor: String) {\n    viewer { "
     "login } # a mutation in a comment\n  }\n' | jq length",
     "gh api graphql -f query='query Named @x(a: {b: 1}) { viewer { login } }'",
@@ -37,14 +36,16 @@ READS = [
     "gh api graphql -f query='{a(b:\"\"\"mutation{x} \\\"\"\" }\"\"\"){id}}'",
     "gh api graphql -f query='{__schema{queryType{name}}}' --jq '.data | \"mutation\"'",
     "gh api graphql -f query='query A{a{id}} query B{b{id}}' -f operationName=B",
+    # a computed value of an option that writes nothing, alone
+    'gh api user -q"$jq"', 'gh api user --jq="$jq" --paginate', 'gh api user -H "$h" --jq .login',
     # REST with an explicit GET
     'gh api -X GET rate_limit --jq .rate.limit', 'gh api -XGET rate_limit',
-    'gh api --method GET search/issues -f q="$q" -f per_page=100',
+    'gh api --method GET search/issues -f q=x -f per_page=100',
     "gh api --method=GET search/issues -f q='repo:octo/demo in:title -X POST'",
     'gh api repos/octo/demo/issues/7/comments --method GET -f per_page=100 -F page=2',
     # inside other text
     "cd /r && gh api graphql -f query='{viewer{login}}'; echo ok",
-    "for i in 1 2; do gh api -X GET search/issues -f q=\"$i\"; done",
+    "for i in 1 2; do gh api -X GET search/issues -f q=x; done",
     "x=$(gh api graphql -f query='{viewer{login}}' --jq .data)", "env A=b gh api -X GET rate_limit",
     "bash -c 'gh api -X GET rate_limit'", "timeout 60 gh api graphql -f query='{viewer{login}}'",
     # text about a write that runs nothing
@@ -89,6 +90,17 @@ WRITES = [
     'gh "$s" x -XPOST', 'f() { gh api x "$@"; }; f -X POST',
     'gh api repos/o/r/issues "${a[0]}" title=x', 'gh api repos/o/r/issues "${!n}" title=x',
     'for f do gh api repos/o/r/issues -f title="$f"; done',
+    # a method or a field, and any computed word: also where the call would only read
+    "gh api graphql -f query='query($q:String!){search(type:ISSUE,query:$q,first:5){issueCount}}' "
+    '-f q="$text"', "gh api graphql -f query='query($n:Int!){x(n:$n){id}}' -F n=\"1$n\"",
+    'gh api --method GET search/issues -f q="$q" -f per_page=100', 'gh api -X GET "repos/$r/pulls"',
+    "for i in 1 2; do gh api -X GET search/issues -f q=\"$i\"; done", 'gh api -X GET x -H "$h"',
+    "gh api graphql -f query='{viewer{login}}' --jq \"$jq\"",
+    # an option whose attached value is computed: the next word is no value of it
+    'gh api repos/o/r/issues/7 -H"$accept" -XDELETE', 'gh api repos/o/r/issues -H"$accept" -f body=x',
+    'gh api x -q"$jq" -f a=b', 'gh api x -t$tpl --field a=b', 'gh api x -p"$p" --method=PUT',
+    'gh api x -iq"$jq" -XPATCH', 'gh api -XPOST x -q"$jq"', 'gh api x -H="$h" --input f.json',
+    'gh api x -q"$a" "$b"', 'gh api x "-H$h" "-X$m"', 'gh api x --jq="$jq" -f a=b',
     # behind other programs that run one
     'npx gh api x -f a=b', 'op run -- gh api x -f a=b', 'direnv exec . gh api x -f a=b',
     'mise exec -- gh api x -f a=b',

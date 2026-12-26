@@ -13,7 +13,8 @@ then "Ook eruit halen (Recommended)" (take that out too) for `xargs bash <file>`
 are the implementer's, not his words.
 **What:** an ask rule matches text and a hook cannot take its question back, so the broad `gh api`
 rules (`-X`, `--method`, every field) left the policy file and the git guard judges the call
-instead: certain reads pass, everything else asks. Narrow rules stay as the net under a hook that
+instead: certain reads pass, and once a call names a method or a field, only when every word of it
+is literal text (the fifth review of #286: a computed word hid a DELETE). Narrow rules stay as the net under a hook that
 did not run: a spelled-out POST, PATCH or PUT, `graphql …mutation` and `--input`. The installer
 keeps a dropped rule while the guards plugin's own update failed.
 **Cost:** without the hook nothing asks about a REST field without a method, `-XPOST` or a wrapped

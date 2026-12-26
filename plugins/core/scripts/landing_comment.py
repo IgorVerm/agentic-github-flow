@@ -29,9 +29,10 @@ def first_line(body: str) -> str:
 
 def landed_at(line: str) -> re.Match | None:
     """LANDED_AT where the first line <line> opens as a landing comment (LANDED), and nowhere
-    further on: a commit the line mentions later is not the one that landed (#288)."""
-    opening = LANDED.match(line)
-    return LANDED_AT.match(line, opening.start(1)) if opening else None
+    else: a commit the line mentions further on is not the one that landed (#288), and a line
+    whose signature names one already is refused."""
+    opening, m = LANDED.match(line), LANDED_AT.search(line)
+    return m if opening and m and m.start() == opening.start(1) else None
 
 
 def landed_sha(body: str) -> str | None:

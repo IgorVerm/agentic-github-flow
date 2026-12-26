@@ -773,6 +773,18 @@ class MergePr(unittest.TestCase):
             text='## Our landing settings\n\nOne.\n\nTwo.\n\nThree.\n\n++ More state.\n\n'))
         self.assertMerged(self.approved(), '--dry-run')
 
+    def test_a_verification_heading_behind_a_line_separator(self):  # #288
+        # the section itself stays as it was; the heading stands inside a line of another one
+        state = verification() + '## State\n\nNote:%s\n| `fast` | `true` |\n\n'
+        self.on_main(handoff(text=verification()))
+        for hidden in ('\r- ## Verification', '\r+ ## Verification', '\r## Verification',
+                       '\f- ## Verification', '\u2028### Verification'):
+            with self.subTest(hidden=hidden):
+                self.head = self.change('HANDOFF.md', handoff(text=state % hidden))
+                self.assertRefused(self.approved(), 'rows other than `critical paths` change')
+        self.head = self.change('HANDOFF.md', handoff(text=state % ' see ## Verification'))
+        self.assertMerged(self.approved(), '--dry-run')
+
     def test_required_checks_row_and_app_checks(self):
         self.git('switch', '-q', 'main')
         self.write('HANDOFF.md', handoff("| required checks | test (ubuntu, 3.12); lint |\n"))

@@ -150,7 +150,7 @@ CHECK_PATHS, REMOVED, DEFINITIONS, TRIGGERS = \
 DEFAULT_DEFINITIONS = ("def test_", "async def test_", "#[test]", "it(", "test(")
 FINDINGS_ROUNDS = 3
 REASON_LINE = re.compile(r"\A[-*+][ \t]+`([^`]+)`")
-VERIFICATION_HEADING = re.compile(r"^[+-]\s*#+\s*verification\b", re.I)
+VERIFICATION_HEADING = re.compile(r"^[+-]?\s*#+\s*verification\b", re.I)
 READY_WAIT_S, READY_POLL_S = 60, 5
 GUARDED_LINE = re.compile(r"standing permission|landing setting", re.I)
 PASSED_RUNS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -244,13 +244,15 @@ def changed_lines(path: str, before: str, after: str, name: str) -> list:
     """The lines of <name> that differ between two commits, each with its `+` or `-`: everything
     after the diff's first `@@`, so that a line whose own text opens with `++` or `--` is not taken
     for the header above it. Read as bytes, since text mode would cut a line at a lone carriage
-    return and leave its second half without a sign (#288)."""
+    return and leave its second half without a sign (#288). What stands behind such a return in
+    the text git shows after an `@@` counts too: refused before, it stays refused."""
     r = subprocess.run(["git", "-C", path, "diff", "--no-relative", "--no-color", "--no-ext-diff",
                         "--no-textconv", "--text", "-U0", before, after, "--",
                         f":(top,literal){name}"], stdin=subprocess.DEVNULL, capture_output=True)
     lines = r.stdout.decode("utf-8", "replace").split("\n")
     first = next((i for i, l in enumerate(lines) if l.startswith("@@")), len(lines))
-    return [l for l in lines[first:] if l[:1] in ("+", "-")]
+    return [part for l in lines[first:]
+            for part in ([l] if l[:1] in ("+", "-") else l.splitlines()[1:])]
 
 
 def handoff_reasons(path: str, merge_base: str, head: str, name: str, changed: list) -> list:
@@ -265,7 +267,9 @@ def handoff_reasons(path: str, merge_base: str, head: str, name: str, changed: l
                        "them changes: that merges only on the user's word")
     (rest_before, list_before), (rest_after, list_after) = \
         verification_halves(before), verification_halves(after)
-    if rest_before != rest_after or any(VERIFICATION_HEADING.match(l) for l in lines):
+    # a heading may stand behind a carriage return or another separator inside a changed line
+    if rest_before != rest_after or any(VERIFICATION_HEADING.match(part) for l in lines
+                                        for part in l.splitlines()):
         reasons.append(f"{name}: §Verification's commands, gate or rows other than "
                        f"`{CRITICAL}` change: that merges only on the user's word")
     elif list_before != list_after:

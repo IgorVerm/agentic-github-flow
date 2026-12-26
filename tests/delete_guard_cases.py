@@ -297,6 +297,18 @@ ASK = [
     ("ls | xargs sh -c 'f() { \"$@\"; }; f \"$1\"' _", REPO),
     ("ls | xargs sh -c 'git \"$@\"' _", REPO), ("ls | xargs sh -c 'git -C x \"$1\"' _", REPO),
     ("ls | xargs sh -c 'gh \"$@\"' _", REPO), ('ls | xargs sh <<< x', REPO),
+    # a loop's command on its own line, a loop variable in a sum, a program from a pipe or a
+    # file the script wrote, an option a name adds
+    ("echo rm | xargs -n1 sh -c 'for f do \"$f\" -rf ~/Documents; done' _", REPO),
+    ("ls | xargs sh -c 'for f do shred -u \"$f\"; done' _", REPO),
+    ('for f do rm -rf ~/Documents; done', REPO), ('time for f do rm -rf ~/Documents; done', REPO),
+    ("ls | xargs bash -c 'n=0; for n in \"$@\"; do echo $((n+1)); done' _", REPO),
+    ("ls | xargs sh -c 'echo \"$1\" | python3 /dev/stdin' _", REPO),
+    ("ls | xargs sh -c 'echo \"$1\" | python3 /dev/fd/0' _", REPO),
+    ("ls | xargs sh -c 'echo \"$1\" > t.py; python3 t.py' _", REPO),
+    ("ls | xargs sh -c 'echo \"$1\" >>\"$0\"; python3 t.py' _", REPO),
+    ("ls | xargs bash -c 'cat f | sort -t$1' _", REPO), ("ls | xargs bash -c 'cat f | sort -k$1' _", REPO),
+    ("ls | xargs bash -c '[ \"$1\" \"$2\" = x ]' _", REPO),
     # an option of a wrapper before the name
     ("echo rm | xargs -n1 sh -c 'timeout -s KILL 5 \"$1\" -rf ~/Documents' _", REPO),
     ("ls | xargs sh -c 'exec -a x \"$1\"' _", REPO), ("ls | xargs sh -c 'exec -c \"$1\"' _", REPO),

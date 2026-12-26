@@ -87,7 +87,11 @@ WRITES = [
     'gh api repos/o/r/issues {-f,title=x}', 'gh api repos/o/r/issues "$flag" title=x',
     'gh api x "-$f" title=x', 'gh api x "-i$f"', 'gh api x "--$o" title=x', 'gh $sub x -f a=b',
     'gh "$s" x -XPOST', 'f() { gh api x "$@"; }; f -X POST',
+    'gh api repos/o/r/issues "${a[0]}" title=x', 'gh api repos/o/r/issues "${!n}" title=x',
+    'for f do gh api repos/o/r/issues -f title="$f"; done',
     # behind other programs that run one
+    'npx gh api x -f a=b', 'op run -- gh api x -f a=b', 'direnv exec . gh api x -f a=b',
+    'mise exec -- gh api x -f a=b',
     'gtimeout 5 gh api repos/o/r/issues -f title=x', 'setsid gh api x -X POST',
     'unbuffer gh api x -f a=b', 'xcrun gh api x -f a=b', 'watch gh api x -f a=b',
     'parallel gh api x -f a={} ::: b', 'parallel gh api -X GET x -f a={} ::: b',

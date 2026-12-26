@@ -1170,7 +1170,7 @@ SHELL_FLAG = re.compile(r'[-+][A-Za-z]+')
 READERS = {'echo', 'cat', 'head', 'tail', 'wc', 'ls', 'du', 'stat', 'basename', 'dirname',
            'realpath', 'readlink', 'cut', 'grep', 'egrep', 'fgrep', 'md5', 'md5sum', 'shasum',
            'sha256sum', 'cksum', 'cmp', 'nl', 'pwd', 'true', 'false', ':', 'exit'}
-FILTERS = {'sort': r'-[bdfghnruV]+|-[kt]\S*|\d+(,\d+)?', 'uniq': r'-[cdiu]+', 'tr': r'[^$]*',
+FILTERS = {'sort': r'-[bdfghnruV]+|-[kt][^\s$*?[]*|\d+(,\d+)?', 'uniq': r'-[cdiu]+', 'tr': r'[^$]*',
            'sleep': r'[\d.]+', 'date': r'-u|\+[^$]*', 'seq': r'\d+'}
 FILTERS = {name: re.compile(words) for name, words in FILTERS.items()}
 NUMBER_WRAPPERS = {'timeout', 'gtimeout', 'nice', 'nohup', 'time'}
@@ -1184,6 +1184,9 @@ TEST_OPERATORS = {'-e', '-f', '-d', '-s', '-r', '-w', '-x', '-n', '-z', '-L', '-
 # the `${…}` that only give a value; the others may evaluate it (`${!1}`, `${1@P}`, `${y:n}`)
 PLAIN_EXPANSION = re.compile(r'\$\{#?(?:\w+|[@*#?])(?:[#%]{1,2}[^$`{}()\\]*|:?[-+?][^$`{}()\\]*|'
                              r':\d+(?::\d+)?)?\}', re.A)
+# where a script that runs python3 may write: no file it could then run
+WRITES_TO = re.compile(r'>[>|&]?\s*("[^"]*"|[^\s;|&)]*)')
+LOG_TARGET = re.compile(r'"?(?:/dev/null|\d|-|.*\.(?:log|txt|out))"?', re.S)
 UNREAD = re.compile(r"""\$\{|\$\[|\$'|`|\(\(|[<>=]\(|<<""")
 ARITHMETIC_PLAIN = re.compile(r'[\w\s+*/%.-]*', re.A)
 CLOCK = r'\$\(date [\w\s+%-]*\)'  # the one `$(…)` a sum may hold: no name can change it
@@ -1224,7 +1227,7 @@ def without_arithmetic(script):
             return m.group()
         for name in re.findall(r'[A-Za-z_]\w*', inner, re.A):
             values = re.findall(r'(?<!\w)%s=((?:%s|\d+)(?=[\s;&)]|$))?' % (name, CLOCK), script)
-            if not values or '' in values:
+            if not values or '' in values or re.search(r'\bfor[\s\\]+%s\b' % name, script):
                 return m.group()
         return '0'
     return gg.ARITHMETIC.sub(plain, script)
@@ -1240,6 +1243,8 @@ def only_reads(script, depth=0):
     if depth > gg.MAX_DEPTH or UNREAD.search(PLAIN_EXPANSION.sub('', script)):
         return False
     commands, subs = lex(script)
+    if 'python3' in script and not all(map(LOG_TARGET.fullmatch, WRITES_TO.findall(script))):
+        return False
     return all(only_reads(inner, depth + 1) for inner in subs) and all(
         reads([w for w in words if not w.redirect]) for words, _ in commands)
 
@@ -1249,7 +1254,8 @@ def reads(words):
     while words and (words[0].raw() in SCRIPT_KEYWORDS or OWN_ASSIGN.fullmatch(words[0].raw())):
         words = words[1:]
     if words and words[0].raw() == 'for':  # its words are values; the body is commands of its own
-        return len(words) > 1 and bool(OWN_VARIABLE.fullmatch(words[1].raw()))
+        return len(words) > 1 and bool(OWN_VARIABLE.fullmatch(words[1].raw())) and \
+            [w.raw() for w in words[2:3]] in ([], ['in'])  # `for f do CMD` runs CMD
     while words and words[0].raw() in NUMBER_WRAPPERS:
         words = words[1:]
         if words and WRAPPER_NUMBER.fullmatch(words[0].raw()):
@@ -1269,11 +1275,13 @@ def reads(words):
             a in TEST_OPERATORS or a in (']', ']]', '!') or a[:1] != '-' and
             not re.search(r'\$[@*]|\$\{[@*]', a) and
             not any(q == '' and '$' in t for q, t in w.parts)
-            for a, w in zip(args, words[1:]))
+            for a, w in zip(args, words[1:])) and not any(
+                '$' in a and '$' in b for a, b in zip(args, args[1:]))
     if name == 'python3':
         while args and re.fullmatch(r'-[BEIsSu]+', args[0]):
             args = args[1:]
-        return bool(args) and bool(PYTHON_FILE.fullmatch(args[0]))
+        return bool(args) and bool(PYTHON_FILE.fullmatch(args[0])) and \
+            not re.search(r'/(dev|proc)(/|$)', args[0])  # `/dev/stdin` is what a pipe gives it
     return name in READERS
 
 
@@ -1406,6 +1414,8 @@ def strip_head(words):
         if raw == '!':
             flags.add('negated')
             words = words[1:]
+        elif raw == 'for' and [w.raw() for w in words[2:3]] == ['do']:
+            words = words[3:]  # `for f do CMD`
         elif raw in gg.KEYWORDS or raw in ('{', '}') or raw in PRECOMMANDS or \
                 gg.ASSIGN.fullmatch(raw):
             words = words[1:]

@@ -531,6 +531,8 @@ class InstallerTests(unittest.TestCase):
         self.assertIn(dropped, json.loads(self.read('.claude', 'settings.json'))['permissions']['deny'])
         with open(fake_path, encoding='utf-8') as f:
             fake = json.load(f)
+        code, out = self.install('--update', clients=[])  # no `claude` to update it with
+        self.assertIn(dropped, json.loads(self.read('.claude', 'settings.json'))['permissions']['deny'])
         fake['plugins']['agentic-github-flow-guards'] = version
         with open(fake_path, 'w', encoding='utf-8') as f:
             json.dump(fake, f)

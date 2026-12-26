@@ -42,6 +42,7 @@ BLOCK = [
     'for f in a b; do git checkout -- $f; done',
     'python3 -c "import subprocess; subprocess.run(\'git reset --hard\', shell=True)"',
     'true || git rebase main', 'echo ok | xargs git branch -D',
+    'for f do git reset --hard; done', 'for f do git checkout -- "$f"; done',
     # the delete guard no longer asks about these for the shell alone (#282)
     "ls | xargs sh -c 'git clean -fd \"$1\"' _", "ls | xargs -I{} sh -c 'git checkout -- \"$1\"' _ {}",
     "ls | xargs -n1 bash -c 'cd \"$1\" && git reset --hard' _",

@@ -933,7 +933,7 @@ def install(args, state, updating=False):
     if args.guards:
         if 'claude' in plan:
             guards = 'claude: %s@%s: ' % (PLUGINS['guards'], MARKET)
-            merge_permissions(state, args.gcloud, any(
+            merge_permissions(state, args.gcloud, not plan['claude']['bin'] or any(
                 f.startswith((guards, 'claude: marketplace')) for f in failures))
             if args.sandbox:
                 add_sandbox_hook(state)

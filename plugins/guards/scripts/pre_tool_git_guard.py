@@ -76,7 +76,7 @@ Reader is not certain of, any method, field or `--input` asks (gh_net). The ask 
 the policy file (a spelled-out POST, PATCH or PUT, `graphql …mutation`, `--input`) are the net
 under a hook that did not run; the deny rules for DELETE stand apart from this and come first.
 Not seen: a call from another program's code (`subprocess.run(['gh', 'api', …])` in Python), one
-in a script file written earlier, one through `ssh`, one whose `api` is computed without a method
+in a script file written earlier, one through `ssh`, `su -c` or `script`, one whose `api` is computed without a method
 or field beside it (`gh "$@"`), an option inside what `xargs` hands over, and gh commands other
 than `api`.
 
@@ -1403,9 +1403,11 @@ GH_CALL = re.compile(r'(?<![\w.-])gh(?:\.exe)?[\'"]*[ \t]+(?:-\S+[ \t]+(?:\S+[ \
                      r'(?![\w-])', re.I)
 GH_REST = re.compile(r'(?:\\.|"(?:[^"\\]|\\.)*"|\'[^\']*\'|[<>]&|&>|[^;|&\n])*', re.S)
 GH_SIGN = re.compile(r'(?<![\w-])(?:-[A-Za-z]*[XfF]|--(?:method|field|raw-field|input)(?![\w-]))')
-GH_SEVERAL = re.compile(r'\$\{?[@*]|\[[@*]\]')  # `"$@"`, `"${a[@]}"`: any number of words
+# `"$@"`, `"${a[@]}"`: any number of words; `"${a[0]}" b=c`: a computed option and its field
+GH_SEVERAL = re.compile(r'\$\{?[@*]|\[[@*]\]|(?<=[ \t])[\'"]?\$[^\s;|&]+[ \t]+[\'"]?'
+                        r'[A-Za-z_][\w\[\]-]*=')
 GH_BEHIND = {'gtimeout', 'setsid', 'unbuffer', 'xcrun', 'watch', 'parallel', 'doas', 'ionice',
-             'arch', 'xargs', 'find'}  # beside WRAPPERS, which judge_command() reads itself
+             'arch', 'npx', 'op', 'direnv', 'mise', 'xargs', 'find'}  # beside WRAPPERS, which judge_command() reads itself
 MAX_GH_CALLS = 64  # calls gh_net() looks at in one text; more are asked about
 GRAPHQL = re.compile(r'(?P<skip>[ \t\n,]+|\#[^\n]*)|(?P<text>"""(?:\\"""|(?!""").)*"""|'
                      r'"(?!"")(?:[^"\\\n]|\\[^\n])*")|(?P<name>[A-Za-z_]\w*)|(?P<open>[({\[])|'
@@ -1587,6 +1589,8 @@ def judge_command(tokens, depth, cmd=None, scan=True):
         if tokens[k].startswith('GIT_CONFIG'):
             return 'changes git configuration through the environment'
         k += 1
+    if tokens[k:k + 1] == ['for'] and tokens[k + 2:k + 3] == ['do']:  # `for f do CMD`
+        return judge_command(tokens[k + 3:], depth, cmd, scan)
     tokens = tokens[k:]
     if not tokens:
         return None

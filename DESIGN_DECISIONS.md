@@ -3,6 +3,30 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Fewer prompts: the git guard judges `gh api`; a shell behind `xargs` keeps asking, 2026-12-26
+
+**Decision (the maintainer),** on #282, by button. On 2026-12-25, through the overview chat: "Alles
+starten (Recommended)" (start everything): no prompt for a `gh api` read or a harmless `xargs`,
+still one for every write and delete. On 2026-12-26, after reviews of #286 kept finding ways past
+the `xargs` part: "Eruit halen" (take it out) for the reading of a script behind `xargs … sh -c`,
+then "Ook eruit halen (Recommended)" (take that out too) for `xargs bash <file>`. The forms below
+are the implementer's, not his words.
+**What:** an ask rule matches text and a hook cannot take its question back, so the broad `gh api`
+rules (`-X`, `--method`, every field) left the policy file and the git guard judges the call
+instead: certain reads pass, and once a call names a method or a field, only when every word of it
+is literal text (the fifth review of #286: a computed word hid a DELETE). Narrow rules stay as the net under a hook that
+did not run: a spelled-out POST, PATCH or PUT, `graphql …mutation` and `--input`. The installer
+keeps a dropped rule while the guards plugin's own update failed.
+**Cost:** without the hook nothing asks about a REST field without a method, `-XPOST` or a wrapped
+call; a read whose text holds the word `mutation` still asks.
+**Measured** by replay of the calls of 16 to 25 December 2026: of 60 prompts by a `gh api` rule 14
+would be left. The 25 for a shell behind `xargs` stay; 18 of them paste `{}` into a script.
+**Rejected:** dropping every `gh api` ask rule (a hook that did not run would then leave only the
+deny rules); letting a shell behind `xargs` pass, by its script or by its file: four reviews each
+found a form in which a name or a list ran as code, for 4 of 25 prompts in the replay.
+**Binds:** `plugins/guards/scripts/pre_tool_git_guard.py`,
+`plugins/guards/policy/claude-permissions.json`, `tests/gh_api_cases.py`. **Detail:** issue #282.
+
 ## Local-main: landed work is pushed without asking where the user switches it on, 2026-12-25
 
 **Decision (the maintainer),** through the overview chat, chosen there by button: "Ja, openen en

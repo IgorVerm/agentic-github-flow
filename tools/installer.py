@@ -31,8 +31,9 @@ What it does, per client (Claude Code, Codex):
   prompts) copied into ~/.codex/rules/, and the git guard and the personal-data guard (`--codex`:
   it denies, because a Codex hook cannot ask) added to ~/.codex/hooks.json beside the user's own
   entries; --update replaces and --uninstall removes only the recorded entries. A rule this
-  installer added that the policy has since dropped is removed by the next install or --update;
-  the user's own git rules whose `*` reaches into a commit message are named, not changed
+  installer added that the policy has since dropped is removed by the next install or --update,
+  once the guards plugin itself was updated (it stays while that update or the marketplace's
+  fails, or without a `claude` to run it); the user's own git rules whose `*` reaches into a commit message are named, not changed
   (#33). The rules
   are copies, never links, because Codex skips a symlinked .rules file without a warning;
   --update refreshes a copy and --uninstall removes it only while it is unchanged since the
@@ -305,6 +306,8 @@ def install_plugins(client, binary, wanted, state, failures, updating):
     elif updating and client == 'claude':
         ok, out = run([binary, 'plugin', 'marketplace', 'update', MARKET])
         say('ok' if ok else 'FAIL', 'claude: marketplace update: %s' % out)
+        if not ok:  # the plugins below then stay on their old version
+            failures.append('claude: marketplace update: %s' % out)
     for key in wanted:
         plugin = '%s@%s' % (PLUGINS[key], MARKET)
         if client == 'claude':
@@ -373,7 +376,9 @@ def backup(path):
         shutil.copy2(path, '%s.agentic-github-flow-backup-%s' % (path, stamp))
 
 
-def merge_permissions(state, gcloud=False):
+def merge_permissions(state, gcloud=False, keep_dropped=False):
+    """keep_dropped: the guards plugin was not updated, so its old hook does not judge yet what a
+    rule dropped from the policy asked about or refused; the rule stays until the next update."""
     path = os.path.join(claude_dir(), 'settings.json')
     with open(os.path.join(CLONE, 'plugins', 'guards', 'policy', 'claude-permissions.json'),
               encoding='utf-8') as f:
@@ -392,7 +397,7 @@ def merge_permissions(state, gcloud=False):
         current = permissions.setdefault(kind, [])
         shipped = set(policy['permissions'][kind]) | set(policy['gcloud'][kind])
         for rule in list(record['added'].get(kind, [])):
-            if rule not in shipped:  # added by an earlier version, since dropped from the policy
+            if rule not in shipped and not keep_dropped:  # added by an earlier version, since dropped from the policy
                 record['added'][kind].remove(rule)
                 if rule in current:
                     current.remove(rule)
@@ -928,7 +933,9 @@ def install(args, state, updating=False):
         save_state(state)
     if args.guards:
         if 'claude' in plan:
-            merge_permissions(state, args.gcloud)
+            guards = 'claude: %s@%s: ' % (PLUGINS['guards'], MARKET)
+            merge_permissions(state, args.gcloud, not plan['claude']['bin'] or any(
+                f.startswith((guards, 'claude: marketplace')) for f in failures))
             if args.sandbox:
                 add_sandbox_hook(state)
         elif args.sandbox:

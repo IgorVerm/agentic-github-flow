@@ -263,6 +263,9 @@ ASK = [
     (''.join('f%d() { echo %d; }; ' % (n, n) for n in range(16))
      + "trap 'rm -rf Documents' EXIT; cd ~", REPO),
     ("time trap 'echo \"' EXIT; function g { cd ~; }; g; rm -rf Documents", REPO),
+    # `for f do CMD` on one line hid CMD (#282)
+    ('for f do rm -rf ~/Documents; done', REPO), ('time for f do rm -rf ~/Documents; done', REPO),
+    ('for f { rm -rf ~/Documents; }', REPO), ('select f do rm -rf ~/Documents; done', REPO),
 ]
 if LINK:
     ASK.append(('rm -rf "%s/liblink/"' % R, REPO))

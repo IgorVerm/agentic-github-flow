@@ -1237,6 +1237,8 @@ def strip_head(words):
         if raw == '!':
             flags.add('negated')
             words = words[1:]
+        elif raw in ('for', 'select') and [w.raw() for w in words[2:3]] in (['do'], ['{']):
+            words = words[3:]  # `for f do CMD`
         elif raw in gg.KEYWORDS or raw in ('{', '}') or raw in PRECOMMANDS or \
                 gg.ASSIGN.fullmatch(raw):
             words = words[1:]

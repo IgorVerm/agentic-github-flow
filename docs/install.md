@@ -278,6 +278,7 @@ written out):
 "python3 ~/.agentic-github-flow/plugins/core/scripts/review_verdict.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/verified_line.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/overlap_check.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/gh_read.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/new_worktree.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/remove_merged_worktree.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/delete_merged_branch.py *",
@@ -331,6 +332,32 @@ start a session in the repository it works on. A repository
 whose `core.hooksPath` names a tracked folder gives that up for every excluded git call,
 `git push *` included. An entry decides only where a call runs, not whether it asks first:
 allow rules are separate (below).
+
+### Reading GitHub without a question (`gh_read.py`)
+
+`gh api` can write and delete, so the guards' ask rules stop every call with a method or a field,
+a GraphQL read included. [`gh_read.py`](../plugins/core/scripts/gh_read.py) takes the same path or
+query and has no way to write: it starts a GET, or a GraphQL document that holds only queries,
+and refuses everything else (its header has the forms). So the script may have a standing
+permission, and `gh api` never gets one (#293). The person adds to `permissions.allow` in
+`~/.claude/settings.json`, beside its `sandbox.excludedCommands` entry above:
+
+```json
+"Bash(python3 ~/.agentic-github-flow/plugins/core/scripts/gh_read.py *)"
+```
+
+Both lines go in twice, as every script of this guide: with `~` and with the home folder written
+out. An agent shows the lines and never adds them. Then:
+
+```bash
+python3 ~/.agentic-github-flow/plugins/core/scripts/gh_read.py 'search/issues?q=repo:{owner}/{repo} is:open&per_page=50' --jq '.items[].title'
+python3 ~/.agentic-github-flow/plugins/core/scripts/gh_read.py graphql -f query='query($n:Int!){repository(owner:"o",name:"r"){issue(number:$n){title}}}' -F n=5
+```
+
+Each runs as a call of its own, like every excluded command. What the permission gives away: an
+agent reads, without a question, everything on GitHub that the person's login can read. What it
+sends is the path or the query; the personal-data guard does not judge a script, so the script
+refuses an e-mail address itself, and does not know the person's name.
 
 ### The sandbox-network guard (`--guards sandbox`)
 

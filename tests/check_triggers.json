@@ -23,6 +23,7 @@
   "tests/delete_guard_differential.py": ["plugins/guards/scripts/pre_tool_delete_guard.py",
     "tests/delete_guard_cases.py", "tests/fixtures/delete_guard_main.py",
     "tests/fixtures/delete_guard_probes.txt"],
+  "tests/gh_read.py": ["plugins/core/scripts/gh_read.py"],
   "tests/scan_secrets.py": ["plugins/security/scripts/scan_secrets.py"],
   "tests/audit_dependencies.py": ["plugins/security/scripts/audit_dependencies.py"],
   "tests/worktree_tools.py": ["plugins/core/scripts/*", "plugins/guards/scripts/*",

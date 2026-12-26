@@ -53,7 +53,7 @@ landing, when the repository keeps `archive_implementations.md`, add its line
 (`<sha>` a prefix of the landed commit):
 
 ```text
-🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>; efficient design: <result>
+🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>; efficient design: <SKILL step 4>
 
 Verified: <kind>: <evidence>
 ```

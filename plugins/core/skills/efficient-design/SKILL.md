@@ -27,9 +27,9 @@ Go through it for each part of the change that runs repeatedly or over data that
 4. **Data shaped for the most frequent access.** A map or index instead of a search, a bitmask
    instead of a scan, one lookup per group instead of one per item, one batched query instead of
    one per row.
-5. **The cost in one line,** in the size that grows, with that size named:
-   `per frame O(changed buildings); full rebuild O(buildings) only at load`. Measured where a
-   measurement is cheap: the core rule *Measure instead of guessing*.
+5. **The cost in one line,** for the ordinary and the heaviest event: what an edit, a load, an
+   import, or everything emptying or changing at once sets off. What slips through is mostly a
+   rare event that rebuilds far more than it changed. What the line holds: `ship-change` step 4.
 6. **Simple stays allowed.** Work over a small, bounded size is fine when the line of item 5
    states the bound and why it holds (`n ≤ 16 inventory slots`, `once per deploy`).
 
@@ -56,16 +56,16 @@ The costly loop is often not written as a loop:
 ## At design
 
 Write the line of item 5 in the design note or the issue before building; it becomes the
-`Efficient design:` line of the pull request body or the landing comment.
+`Efficient design:` line.
 
 ## At review
 
-The reviewer goes through the checklist on the diff and checks the author's `Efficient design:`
-line against it, one entry per part that runs repeatedly, and names any correction in its
-verdict; a wrong or missing line goes back to the author. For example:
+The reviewer goes through the checklist on the diff, looks for a heavier event than the author's
+`Efficient design:` line names, and for a part without a line; a wrong or missing line goes back
+to the author. For example:
 
-`Efficient design: building colours per frame O(changed buildings) via change filter; tooltip
-lookup O(1) map; full rebuild O(buildings) at load only.`
+`Efficient design: building colours: per frame O(changed buildings), about 5; heaviest, a load:
+all 4,000 once, 3 ms measured.`
 
 What goes back before the change lands is set by the core rule *Work grows with what changed*.
 A finding names the event, what the work grows with now, and the form whose work grows with what

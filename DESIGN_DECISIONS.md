@@ -3,6 +3,24 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Efficient design: the line names the heaviest event, with a number, 2026-12-26
+
+**Decision (the maintainer),** on #287, through the overview chat: "akkoord" (agreed), on the
+advice to keep the rule of 2026-11-11 (below) and sharpen it, and to keep measuring at intervals.
+Measured in one private repository: 152 of 173 larger landings carried the line and 14 of 16
+checked ones were right, but what slipped through were mostly peaks, a rare event that rebuilds
+far more than it changed. **What** (the form is the implementer's, on #287, not the maintainer's
+words): one line per part that runs repeatedly or over growing data, with its ordinary and its
+heaviest event, what each one's work grows with, and a number, measured or counted. A small
+fixed size needs only its bound, a change without such a part no line; the reviewer finds a line
+left out wrongly, and a heavier event the author did not name. **Not shown by the task check:**
+that the new text finds more. Fresh subagents named the peak with the old text too, in all six
+heavy cases; whether it helps at the end of long work, the count after 30 landings shows. A project with a performance budget writes down when its heavy events
+are measured again and who starts that. **Rejected:** a gate or a script that reads the line; a
+line that only says nothing runs repeatedly. **Binds:** `rules/core.md` §How to work,
+`ship-change` step 4 (the owner of the line's content) and `local-main.md` §1, `review-change`
+step 4, `efficient-design`, `verify`'s `writing-the-section.md`. **Detail:** issue #287.
+
 ## An open part of the `Check:` holds back the closing, not the landing, 2026-12-25
 
 **Decision (the maintainer),** on #283, through the overview chat, chosen there by button:

@@ -27,6 +27,8 @@ section; when `full` runs: `SKILL.md` step 2.
   speed, never a check. How `verify.py` reads the `fast` and `full` cells, and the changed paths
   it hands `fast` (`VERIFY_CHANGED`, `VERIFY_BASE`): its header
   ([verify.py](../../scripts/verify.py)).
+- A project with a performance budget names here its heaviest events, when they are measured
+  again and who starts that.
 - A project with a heavy harness (a game, a mobile app) keeps it as its own skill or script and
   names it under `drive`.
 

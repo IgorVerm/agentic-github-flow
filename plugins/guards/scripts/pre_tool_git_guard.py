@@ -68,13 +68,14 @@ which gets no permission rules. tests/claude_git_rules.py checks the rules and t
 together against the rules as they stood before #33, each in some fifty spellings.
 
 `gh api` (`--claude`, #282): a call the guard sees passes only when it is certain to be a
-read. A read is: no method, field or `--input`; `-X GET` in any spelling; or `graphql` with one literal query
-that holds only queries and fragments (graphql_reads). With a method or a field, every word of
-the call must be literal text: a variable or a substitution anywhere in it asks. So do a field
-without a method (a POST), a mutation or subscription anywhere in the text, a value from a file,
-an option gh does not list and a method-override header; behind `xargs` or `find`, and in text the
-Reader is not certain of, any method, field or `--input` asks (gh_net). The ask rules left in
-the policy file (a spelled-out POST, PATCH or PUT, `graphql …mutation`, `--input`) are the net
+read. A read is: no method, field or `--input`; `-X GET` in any spelling; or `graphql` with one
+literal query that holds only queries and fragments (graphql_reads). With a method or a field,
+every word of the call must be literal text: a variable or a substitution anywhere in it asks.
+So do a field without a method (a POST), a mutation or subscription anywhere in the text, a value
+from a file, an option gh does not list and a method-override header. Behind `xargs` or `find`
+any method, field or `--input` asks; in text the Reader is not certain of, one anywhere behind
+`gh api` does (gh_net), which is at least what the dropped rules asked about. The ask rules left
+in the policy file (a spelled-out POST, PATCH or PUT, `graphql …mutation`, `--input`) are the net
 under a hook that did not run; the deny rules for DELETE stand apart from this and come first.
 Not seen: a call from another program's code (`subprocess.run(['gh', 'api', …])` in Python), one
 in a script file written earlier, one through `ssh`, `su -c` or `script`, one through an alias or
@@ -915,7 +916,7 @@ class Reader:
         for cmd, dash, word, quoted, level in pending:
             if level != self.subs:
                 raise Unsure  # opened outside this $(…), or inside one that closed already
-            lines = []
+            lines, start = [], self.i
             while self.i < n:
                 j = t.find('\n', self.i)
                 end = n if j < 0 else j
@@ -924,7 +925,10 @@ class Reader:
                 if (line.lstrip('\t') if dash else line) == word:
                     break
                 if not quoted and line.endswith('\\'):
-                    raise Unsure  # a backslash-newline joins the lines of an unquoted body
+                    # a backslash-newline joins the lines of an unquoted body: all of it is
+                    # uncertain, also the lines before this one
+                    self.i = start
+                    raise Unsure
                 lines.append(line)
             body = '\n'.join(lines)
             cmd.bodies.append(body)
@@ -1400,16 +1404,15 @@ GH_VALUED = set(GH_SHORT.values()) | {'--input', '--cache', '--hostname'}
 GH_PLAIN = {'--allow-escape-sequences', '--include', '--paginate', '--silent', '--slurp',
             '--verbose', '--help'}
 GH_FIELD = re.compile(r'[A-Za-z_][\w-]*(?:\[[\w-]*\])*=', re.A)
+GH_FILLED = re.compile(r'\{(?:owner|repo|branch)\}|:(?:owner|repo|branch)\b')  # gh fills these in
 GH_CALL = re.compile(r'(?<![\w.-])gh(?:\.exe)?[\'"]*[ \t]+(?:-\S+[ \t]+(?:\S+[ \t]+)?)?[\'"]*api'
                      r'(?![\w-])', re.I)
-GH_REST = re.compile(r'(?:\\.|"(?:[^"\\]|\\.)*"|\'[^\']*\'|[<>]&|&>|[^;|&\n])*', re.S)
 GH_SIGN = re.compile(r'(?<![\w-])(?:-[A-Za-z]*[XfF]|--(?:method|field|raw-field|input)(?![\w-]))')
 # `"$@"`, `"${a[@]}"`: any number of words; `"${a[0]}" b=c`: a computed option and its field
 GH_SEVERAL = re.compile(r'\$\{?[@*]|\[[@*]\]|(?<=[ \t])[\'"]?\$[^\s;|&]+[ \t]+[\'"]?'
                         r'[A-Za-z_][\w\[\]-]*=')
 GH_BEHIND = {'gtimeout', 'setsid', 'unbuffer', 'xcrun', 'watch', 'parallel', 'doas', 'ionice',
              'arch', 'npx', 'op', 'direnv', 'mise', 'xargs', 'find'}  # beside WRAPPERS, which judge_command() reads itself
-MAX_GH_CALLS = 64  # calls gh_net() looks at in one text; more are asked about
 GRAPHQL = re.compile(r'(?P<skip>[ \t\n,]+|\#[^\n]*)|(?P<text>"""(?:\\"""|(?!""").)*"""|'
                      r'"(?!"")(?:[^"\\\n]|\\[^\n])*")|(?P<name>[A-Za-z_]\w*)|(?P<open>[({\[])|'
                      r'(?P<close>[)}\]])|(?P<mark>\.\.\.|[!$&:=@|]|-?\d[\d.eE+-]*)', re.A | re.S)
@@ -1529,8 +1532,10 @@ def ask_gh_api(args, sure=True):
         return 'calls gh api graphql with a method' if graphql else None
     if not graphql:
         return 'writes to GitHub (gh api with a field and no method is a POST)'
-    queries = [value[key.end():] for _, value, key in fields if value.startswith('query')]
-    if len(queries) != 1 or not graphql_reads(queries[0]):
+    queries = [(name, value[key.end():]) for name, value, key in fields
+               if value.startswith('query')]
+    if len(queries) != 1 or not graphql_reads(queries[0][1]) or \
+            queries[0][0] == '--field' and GH_FILLED.search(queries[0][1]):
         return 'calls gh api graphql with a query that is not certain to be only a read'
     return None
 
@@ -1550,23 +1555,17 @@ def ask_gh(args, sure=True):
 
 def gh_net(text):
     """The reason to ask about a text the reader is not certain of, or None: a `gh api` in it,
-    with an option that may make it write before the command ends. Read as written, and with
-    substitutions, backslashes and quotes taken out."""
+    with an option that may make it write anywhere behind it, as the former permission rules
+    read it: where the call ends is not certain either (`gh api x/$(a $((n)) | b) -XDELETE`).
+    Read as written, and with substitutions, backslashes and quotes taken out."""
     joined = text.replace('\\\n', ' ')
     apart = NET_APART.sub(' ', joined)
     forms = (joined, joined.replace('\\', ''), apart, re.sub(r'\$?[\'"]|\\', '', joined),
              re.sub(r'\$?[\'"]|\\', '', apart))
     for form in dict.fromkeys(forms):
-        pos = 0
-        for _ in range(MAX_GH_CALLS):
-            call = GH_CALL.search(form, pos)
-            if not call:
-                break
-            pos = GH_REST.match(form, call.end()).end()
-            if GH_SIGN.search(form, call.start(), pos) or GH_SEVERAL.search(form, call.end(), pos):
-                return 'holds a gh api call the guard cannot read, which may write to GitHub'
-        else:
-            return 'holds more gh api calls than the guard reads'
+        call = GH_CALL.search(form)
+        if call and (GH_SIGN.search(form, call.start()) or GH_SEVERAL.search(form, call.end())):
+            return 'holds a gh api call the guard cannot read, which may write to GitHub'
     return None
 
 

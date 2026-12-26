@@ -43,6 +43,7 @@ BLOCK = [
     'python3 -c "import subprocess; subprocess.run(\'git reset --hard\', shell=True)"',
     'true || git rebase main', 'echo ok | xargs git branch -D',
     'for f do git reset --hard; done', 'for f do git checkout -- "$f"; done',
+    'cat <<E\n$(git \\\n reset --hard)\nE', 'cat <<E\na\n$(git reset \\\n--hard)\nE',
     'for f { git reset --hard; }', 'select f do git reset --hard; done',
     'for f do ' * 3000 + 'x; git reset --hard', 'for f do ' * 3000 + 'git reset --hard',
     # in a script behind xargs
@@ -606,10 +607,10 @@ for command, code in (("gh api x -f a=b", 3), ('gh api user', 0), ('git status',
     if guard.main() != code:
         failures.append('a fault in the guard must exit %d for: %s' % (code, command))
 sys.argv = argv
-# many calls the reader cannot read, each with a quote that does not close
+# many calls the reader cannot read, each with a quote that does not close, and a write at the end
 started = time.time()
 many = subprocess.run([sys.executable, HOOK, '--claude'], capture_output=True, text=True, input=json.dumps(
-    {'tool_input': {'command': 'echo `x`; ' + 'gh api "x; ' * 2800}}))
+    {'tool_input': {'command': 'echo `x`; ' + 'gh api "x; ' * 2800 + '-f a=b'}}))
 if '"ask"' not in many.stdout or time.time() - started > 3:
     failures.append('2,800 unreadable gh api calls must ask within 3 s (took %.1f s)'
                     % (time.time() - started))

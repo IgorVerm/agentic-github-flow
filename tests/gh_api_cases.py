@@ -58,7 +58,7 @@ READS = [
     "cat > notes.md <<'EOF'\nRun gh api -X POST repos/octo/demo/issues -f title=x\nEOF",
     "git commit -F - <<'EOF'\nThe rule for gh api * -f * is gone\nEOF",
     # another command's flags are not this call's
-    "echo `date`; gh api user | cut -f 1; [ -f x ]", "gh workflow run x.yml -f a=b",
+    "echo ok; gh api user | cut -f 1; [ -f x ]", "gh workflow run x.yml -f a=b",
 ]
 
 MUTATION = 'mutation{addStar(input:{starrableId:"R_1"}){clientMutationId}}'
@@ -96,6 +96,19 @@ WRITES = [
     'gh api --method GET search/issues -f q="$q" -f per_page=100', 'gh api -X GET "repos/$r/pulls"',
     "for i in 1 2; do gh api -X GET search/issues -f q=\"$i\"; done", 'gh api -X GET x -H "$h"',
     "gh api graphql -f query='{viewer{login}}' --jq \"$jq\"",
+    # in a text the reader is not certain of, a method or a field anywhere behind the call: a
+    # separator may stand inside a substitution, or belong to a redirection
+    'gh api repos/o/r/issues/comments/$(seq $((n+1)) | tail -1) --method=DELETE',
+    'gh api repos/o/r/issues/$(seq $((n+1)) | tail -1)/comments -f body=x',
+    'gh api repos/o/r/issues/`cat n | head -1`/comments 2>&1 -f body=x',
+    'gh api "repos/o/r/issues/$((n+1))" >| out.json -XDELETE', 'gh api x/$[1|2] --field a=b',
+    'gh api "${y/|/}" 2>| f -f "a=$b"', 'gh api `a\nb` >&2 --raw-field=a=b',
+    'echo `date`; gh api user | cut -f 1; [ -f x ]',
+    # a here-document that runs its substitutions, with a backslash-newline in it
+    'cat <<E\n$(gh api x \\\n -f a=b)\nE', 'cat <<E\n$(gh \\\n api x -f a=b)\nE',
+    'cat <<E\n`gh api x \\\n -XDELETE`\nE',
+    # gh fills `{repo}` in a -F value
+    "gh api graphql -F query='{a{repo}}'", "gh api graphql -F query='{a(b:\"{owner}\"){id}}'",
     # an option whose attached value is computed: the next word is no value of it
     'gh api repos/o/r/issues/7 -H"$accept" -XDELETE', 'gh api repos/o/r/issues -H"$accept" -f body=x',
     'gh api x -q"$jq" -f a=b', 'gh api x -t$tpl --field a=b', 'gh api x -p"$p" --method=PUT',

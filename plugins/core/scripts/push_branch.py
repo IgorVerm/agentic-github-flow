@@ -47,9 +47,10 @@ hold:
             none is open for the branch, --body-file, which then needs --title as well;
   verified  under the row `verification gate` of HANDOFF.md's `## Verification` (landing.py's
             verification_gate(), as the default branch holds it; off when missing), that same
-            body holds one `Verified:` line that parses (verified_line.py owns the format).
-            With `observe` a body without one is reported as `OBSERVED, not refused` and the
-            push goes on; with `enforce` it is refused, and the push waits for the user.
+            body holds one `Verified:` line that parses, and no `Check open:` line that does
+            not (verified_line.py owns both formats). With `observe` a body that fails this is
+            reported as `OBSERVED, not refused` and the push goes on; with `enforce` it is
+            refused, and the push waits for the user.
 
 Then `git push --no-follow-tags --recurse-submodules=no origin refs/heads/<branch>:refs/heads/
 <branch>`: the branch alone, whatever push.followTags or push.recurseSubmodules say (no -u,

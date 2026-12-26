@@ -6,7 +6,8 @@ line's format belongs to `verified_line.py`, the kinds of evidence and the admis
 
 1. **It parses.** With a pull request, run
    `python3 <plugin>/scripts/verified_line.py check --pr <n>`, which reads the pull request body
-   itself. If the body has no line, or the line fails the check, that is a finding.
+   itself. If the body has no line, or the line fails the check, that is a finding (item 3 has
+   the one exception).
    In local-main mode, where you land S, the line to check is `Proposed Verified:` in the
    author's hand-over (the `ship-change` skill's `local-main.md` §2 step 1): a hand-over without
    one, or one that would not parse without the word `Proposed`, is a finding too; so for each
@@ -25,9 +26,11 @@ line's format belongs to `verified_line.py`, the kinds of evidence and the admis
    part: each is shown by the line's evidence or named by a `Check open:` line for that issue. A
    part that is neither, "not run" in prose included, is a finding, and so is a merge that would
    close an issue with an open part: `check --pr` refuses it, by the body, the title, the commit
-   messages and GitHub's own list of linked issues. Where `full` is CI's (the
-   `verify` skill's step 2), `fast` is in proportion; a line claiming a `full` run that did not
-   happen is a finding.
+   messages and GitHub's own list of linked issues. One refusal is no finding, since no new
+   commit cures it: a closing keyword in a commit message, alone. Name it in the approval's
+   note; that merge waits for the user (the `ship-change` skill, step 8 item 5). Where `full` is
+   CI's (the `verify` skill's step 2), `fast` is in proportion; a line claiming a `full` run that
+   did not happen is a finding.
 4. **A `standing-check`** must protect a path under `critical paths` in the base's
    `## Verification` section, and it must pass the admission test. For one new standing check
    of your choice per pull request, repeat that test in the throwaway copy: make the named

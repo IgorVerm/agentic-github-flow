@@ -327,7 +327,10 @@ class VerifiedLine(unittest.TestCase):
         for old in (self.body('Verified: tests: ran'), '', None,
                     'Proposed Check open: #12: the page; can show it: a phone\n',
                     '```\nCheck open: #12: x\n```\n', '`Check open:` is the new line.\n',
-                    'What is not covered: a check open: to all.\n'):
+                    'What is not covered: a check open: to all.\n',
+                    '`Check open:` lines are read by one script, see #12.\n',
+                    '- `Check open` is the prefix (#12).\n',
+                    'Check open pull requests such as #12 first.\n', 'Check #12: open.\n'):
             with self.subTest(old=old):
                 self.assertEqual(vl.open_parts(old), [])
 
@@ -345,7 +348,17 @@ class VerifiedLine(unittest.TestCase):
                      '### Check open: #12: the page; can show it: a phone',
                      '2. __Check open__: #12: the page; can show it: a phone',
                      '`Check open: #12: the page; can show it: a phone`',
-                     'check open: #12: the page; can show it: a phone'):
+                     'check open: #12: the page; can show it: a phone',
+                     '`Check open:` #12: the page; can show it: a phone',
+                     '- `Check open:` #12: the page; can show it: a phone',
+                     '**`Check open:`** #12: the page; can show it: a phone',
+                     '`Check open`: #12: the page; can show it: a phone',
+                     'Check open #12: the page; can show it: a phone',
+                     '__Check open__ #12: the page; can show it: a phone',
+                     'Check open (#12): the page; can show it: a phone',
+                     'Check  open: #12: the page; can show it: a phone',
+                     '\u2022 Check open: #12: the page; can show it: a phone',
+                     '| Check open: #12: the page; can show it: a phone |'):
             body = self.body('Verified: tests: ran\n' + line)
             for read in (vl.open_parts, vl.parse):
                 with self.subTest(line=line, read=read.__name__):
@@ -466,8 +479,12 @@ class VerifiedLine(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(log[1][-1], 'body,title,closingIssuesReferences,commits')
             closing = [dict(rest['commits'][0], messageBody='Closes #12')]
+            # GitHub cuts a subject over 72 characters, in the middle of a word too
+            cut = [dict(rest['commits'][0], messageHeadline='The page at 375 px, clo\u2026',
+                        messageBody='\u2026ses #12\n\nMore.')]
             for over, said in (({'title': 'Fixes #12'}, 'the title'),
                                ({'commits': closing}, 'commit a1b2c3d4e5'),
+                               ({'commits': cut}, 'commit a1b2c3d4e5'),
                                ({'closingIssuesReferences': [{'number': 12}]}, 'Development')):
                 with self.subTest(said=said):
                     r, _ = run(*args, views=[{'body': body}, dict(rest, **over)])

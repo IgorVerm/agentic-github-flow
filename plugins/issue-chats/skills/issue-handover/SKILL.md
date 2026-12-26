@@ -101,7 +101,8 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    `spread over areas` on, the rest from an area no chat works in yet comes first. Exit 3:
    GitHub was not read, stop here. Take the first line unless you say in one line why another
    matters more. Skip an issue whose body names `after #n` for an issue that is still open
-   (`gh issue view <n> --json state`). Read the chosen issue, then run the overlap check of
+   (`gh issue view <n> --json state`), unless all that is left there is a `Check open:` part it
+   does not need. Read the chosen issue, then run the overlap check of
    `ship-change` step 5 with `--paths <the code paths the issue names> --issue <n>` in place of
    `--branch`: exit 0 none; 1 read each listed note and keep one line per hit for the claim (how
    the work stays compatible, or that it waits); a listed branch whose newest commit is older
@@ -203,10 +204,9 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
       a review subagent given only the pull request number, findings and failures as new
       commits (pushed under the grant without asking, else each push on the user's yes), the
       wait for CI. With automatic merging switched on, `merge_pr.py <n> --ready` merges. Without
-      it, or when `merge_pr.py` refuses for a path that merges only on the user's word, tell the
-      user that the pull request is ready to merge, and end the turn: the chat stays and merges
-      in the turn of their word. A refusal for anything else (a red check, a review requesting
-      changes) is more work of item 2.
+      it, or on a refusal that step 8 item 5 leaves to the user, tell them what waits for their
+      word and why, and end the turn: the chat stays and merges in the turn of their word. Any
+      other refusal (a red check, requested changes) is more work of item 2.
    3. **After the merge:** the `cleanup-merged` skill for this chat's worktree, with `-C
       <primary checkout>`: exit 1 `KEPT … in use by process` is expected while this chat runs
       in it, a later sweep takes it,

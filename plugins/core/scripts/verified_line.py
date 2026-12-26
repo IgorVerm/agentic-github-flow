@@ -35,10 +35,12 @@ per part, so a landing with several issues names the issue of each (#283):
 
   Check open: #<n>: <part>; can show it: <who or what>
 
-It too starts at the beginning of a line outside a fence. One that is malformed, or stands as a
-list item, a quote, a heading, in bold or a code span, indented, in another case or in a code
-block that never closes, does not parse, so that no open part is missed.
-Without an open part there is no line, and a body from before the form parses as it did. With
+It too starts at the beginning of a line outside a fence. A line meant as one that is not of this
+form does not parse, so that no open part is missed: a line that opens with the words `check
+open` in any case, with a colon or an issue's number right after them, whatever Markdown stands
+before or around them (a list item, a quote, a table cell, a heading, bold, a code span, an
+indent), also in a code block that never closes. Any other wording is prose, the reviewer's to
+read. Without an open part there is no line, and a body from before the form parses as it did. With
 one, `goal` speaks for the parts that were shown. An open part holds back the closing of its
 issue, never the landing: the body says `Refs #<n>`, merge_pr.py refuses a merge that would
 close it, and the cleanup-merged skill's step 4 says when the issue may close. In a hand-over the
@@ -86,10 +88,10 @@ COMMENT_URL = re.compile(
     r"https://github\.com/[\w.-]+/[\w.-]+/issues/\d+#issuecomment-\d+")
 STANDING = re.compile(r"\A(.*?\S)\s+fails when\s+(\S.*)\Z", re.S)
 OPEN = re.compile(r"\A#(\d+):\s*(\S.*?)\s*;\s*can show it:\s*(\S.*)\Z")
-# a line meant as one, whatever the case or the Markdown before it; in a code span only with an
-# issue's number, since prose names the line in one
-OPEN_MEANT = re.compile(r"\A(?:[\s>*_~+#-]|\d+[.)]\s|\[[ x]\])*"
-                        r"(?:check open[\s*_]*:|`+check open:\s*#\d)", re.I)
+# a line meant as one, whatever the case or the Markdown before it; in a code span or without its
+# colon only with an issue's number right after it, since prose names the line in one
+OPEN_MEANT = re.compile(r"\A(?:[\s>*_~+#|\u2022-]|\d+[.)]\s|\[[ x]\])*"
+                        r"(?:check\s+open[\s*_]*:|`*check\s+open[\W_]*#\d)", re.I)
 CODE_SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 # GitHub's closing keywords, before `#n`, `GH-n`, `owner/repo#n` or an issue's URL
 CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+"
@@ -100,7 +102,9 @@ DISPUTED = re.compile(r"^\s*(?:\d+[.)]\s*)?(?:\*\*)?Verified line disputed:", re
 
 def fences(body: str | None) -> tuple:
     """(the lines of <body> outside fenced code blocks, those inside a block that never closes),
-    as GitHub reads them: a block opened on a list item's line ends with that item too."""
+    as GitHub reads them: a block opened on a list item's line ends with that item too. A fence
+    on a later line of an item, indented four columns or more, is not seen as one: a line in it
+    counts, which refuses an example rather than missing an open part."""
     found, hidden, fence, column = [], [], None, 0
     for line in (body or "").splitlines():
         bare, indent = line.strip(), len(line) - len(line.lstrip())
@@ -148,6 +152,14 @@ def open_parts(body: str | None) -> list:
 def closes(text: str | None) -> set:
     """The numbers of the issues a closing keyword in <text> names, whatever their repository."""
     return {str(int(n)) for n in CLOSES.findall(text or "")}
+
+
+def commit_message(headline: str, body: str) -> str:
+    """A commit's message from the two halves gh gives. GitHub cuts a long subject, in the middle
+    of a word too: the headline then ends in an ellipsis and the body opens with one."""
+    if headline.endswith("\u2026") and body.startswith("\u2026"):
+        return headline[:-1] + body[1:]
+    return f"{headline}\n\n{body}"
 
 
 def early_closes(left: list, body: str | None, title: str = "", linked: list = (),
@@ -323,7 +335,7 @@ def main(argv: list) -> int:
             return 2
     early = early_closes(left, body, said.get("title", ""),
                          [i["number"] for i in said.get("closingIssuesReferences", [])],
-                         [(c["oid"], f"{c['messageHeadline']}\n\n{c['messageBody']}")
+                         [(c["oid"], commit_message(c["messageHeadline"], c["messageBody"]))
                           for c in said.get("commits", [])])
     if early:
         print("\n".join(f"verified_line: {why}" for why in early), file=sys.stderr)

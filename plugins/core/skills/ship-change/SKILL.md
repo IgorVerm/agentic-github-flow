@@ -220,8 +220,10 @@ Your own pull request, in pull-request mode, until it is merged or the user take
      never `gh pr ready` or `gh pr merge` yourself. It marks the draft ready and merges only when
      every condition in its header holds. A refusal for a path that merges only on the user's
      word (rules, guards, hooks, permission settings, the installer, CI or deployment
-     configuration, the merge and push gates, the switch itself), for removed checks or for the
-     third findings round waits for the user: ask, and on their word merge as below.
+     configuration, the merge and push gates, the switch itself), for removed checks, for the
+     third findings round, or for a closing keyword in a commit message of an issue with an open
+     part (no new commit cures it; on either route, reopen that issue after the merge) waits for
+     the user: ask, and on their word merge as below.
    - **Not switched on:** tell the user that the pull request is ready to merge (green checks,
      the approving review and its commit) and wait for their word on it.
    - **On the user's word,** on either route: `gh pr ready <n> -R <owner/repo>`, then

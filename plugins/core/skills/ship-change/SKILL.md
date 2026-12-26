@@ -8,9 +8,9 @@ description: Land finished work from a task branch in the mode the repository us
 The user decides every push, unless a standing grant covers the push of your own task branch
 in pull-request mode (step 6), or the repository switched automatic pushing of the landing
 branch on in local-main mode ([local-main.md](local-main.md) §5). This skill prepares
-everything first, so that the user's yes is the last step. It never force-pushes, and it marks a pull request ready, or merges it, only when
-the user says so for that pull request or where the user switched automatic merging on in the
-repository (step 8).
+everything first, so that the user's yes is the last step. It never force-pushes, and it marks a
+pull request ready, or merges it, only on the user's word for that pull request or where they
+switched automatic merging on (step 8).
 
 Work starts on a branch in a worktree, in both modes. `python3 <plugin>/scripts/new_worktree.py <task>`,
 run from the repository's primary checkout (from a chat's worktree with `-C <primary
@@ -60,7 +60,7 @@ The review route, in both modes:
 
 - **Small change:** one bounded, low-risk change with an obvious diff, simple checks and a simple
   rollback (copy, documentation, an isolated fix that keeps existing contracts). You check it; no
-  separate review.
+  separate review, but for step 8 item 2.
 - **Independent review:** anything larger, or risky whatever its size: several components, a
   shared interface, a data migration, authentication, permissions, security, deployment,
   dependencies, agent rules, guards, hooks. A context that did not write the change (a fresh
@@ -207,9 +207,10 @@ Your own pull request, in pull-request mode, until it is merged or the user take
 3. **Findings and failures become new commits** on the branch (never `--amend`), pushed as in
    step 7, under the grant without asking (`push_branch.py --grant <…>` alone: the pull request
    is open), and then, where item 2 asks for a review, a re-review of the new head, which reads
-   the commits since those findings. After the third review with findings, stop and report to the
-   user: a person decides from there. A change in the landing branch is merged in (step 2); a
-   review of an earlier head still counts across conflict-free merges of the landing branch alone
+   the commits since those findings. A fix that makes a small change risky moves it to the
+   independent route. After the third review with findings, stop and report to the user: a person
+   decides from there. A change in the landing branch is merged in (step 2); a review of an
+   earlier head still counts across conflict-free merges of the landing branch alone
    (`merge_pr.py`'s header).
 4. **Wait for CI** in the foreground: `gh pr checks <n> --watch`, called again when the tool's
    timeout ends it.
@@ -225,8 +226,8 @@ Your own pull request, in pull-request mode, until it is merged or the user take
      third findings round, or for a closing keyword in a commit message of an issue with an open
      part (no new commit cures it; on either route, reopen that issue after the merge) waits for
      the user: ask, and on their word merge as below.
-   - **Not switched on:** tell the user it is ready to merge (checks, any approving review)
-     and wait for their word.
+   - **Not switched on:** tell the user it is ready to merge (checks; the approving review, or
+     that only you checked it) and wait for their word.
    - **On the user's word:** `gh pr ready <n> -R <owner/repo>`, then
      `gh pr merge <n> -R <owner/repo> --<method> --match-head-commit <sha> --delete-branch`,
      with the method the repository uses. The word covers deleting the branch on GitHub. Never
@@ -234,5 +235,6 @@ Your own pull request, in pull-request mode, until it is merged or the user take
      **The word keeps holding for this pull request** while later commits only fix review findings
      or failing checks, or bring the landing branch in (versions raised included), and the new
      head, `<sha>`, meets the conditions above. Ask again when a commit makes a gate let more
-     through, when the scope grows, or when the third review has findings.
+     through, when the scope grows, also to a path that merges only on their word, or when the
+     third review has findings.
 6. **After the merge:** the `cleanup-merged` skill.

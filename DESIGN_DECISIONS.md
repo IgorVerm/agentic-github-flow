@@ -21,8 +21,8 @@ and the sentence on mode and route on the issue go: no script, hook, test or ski
 What stays open of a `Check:` is said by `cleanup-merged` step 4, as before. **Unchanged:** the
 rules against lost work and leaked secrets, no push, publication or merge without his yes, the
 guards, hooks and permission lists. **Binds:** `rules/core.md` §Work and documents, `ship-change`
-steps 1 and 8, `issue-handover` step 7 and `method.md` §4, `codex-issue-chats`. **Detail:** issue
-#289.
+steps 1 and 8, `issue-handover` step 7 and `method.md` §4, `cleanup-merged` step 4,
+`codex-issue-chats`. **Detail:** issue #289.
 
 ## Efficient design: the line names the heaviest event, with a number, 2026-12-26
 

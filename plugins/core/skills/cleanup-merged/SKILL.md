@@ -17,7 +17,7 @@ the scripts read it themselves.
 1. **Prove the merge.** Pull-request mode: `gh pr view <number or branch> --json state,mergedAt,mergeCommit,headRefName,headRefOid`
    must say `MERGED`. Local-main mode (the `ship-change` skill's `local-main.md`): the push of
    the landing branch is verified, `git ls-remote origin refs/heads/<landing>` equal to
-   `git rev-parse <landing>`; a repository without a remote has nothing to publish, and its
+   `git rev-parse <landing>`, or `push_landing.py` just exited 0; a repository without a remote has nothing to publish, and its
    landing is the merge. Not merged: stop and tell the user.
 2. **Remove the worktree and the local branch:**
    `python3 <plugin>/scripts/remove_merged_worktree.py [-C <primary checkout>] <worktree>`, or `--sweep` for every

@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -49,6 +50,8 @@ a = sys.argv[1:]
 def fail(text):
     print(text, file=sys.stderr); sys.exit(1)
 if a[:2] == ['repo', 'view']:
+    if s['hangs']:
+        import time; time.sleep(60)
     if not s['default']:
         fail('gh: Could not resolve to a Repository')
     print(json.dumps({'defaultBranchRef': {'name': s['default']}}))
@@ -95,7 +98,7 @@ class PushLanding(unittest.TestCase):
         with open(stub, 'w') as f:
             f.write(STUB)
         self.gh = {'default': 'main', 'issues': {'7': [], '8': []}, 'unreadable': [], 'rules': [],
-                   'no_answer': [], 'server_down': False}
+                   'no_answer': [], 'server_down': False, 'hangs': False}
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith(('GIT_', 'GH_', 'XDG_', 'AGENTIC_GITHUB_FLOW_'))
                     and k != 'CLAUDE_PROJECT_DIR'}
@@ -238,17 +241,20 @@ class PushLanding(unittest.TestCase):
         self.assertPushes()
 
     def test_a_landing_during_the_run_waits(self):
-        sys.path.insert(0, CORE)
-        try:
-            tool = importlib.import_module('push_landing')
-        finally:
-            sys.path.remove(CORE)
+        tool = self.module('push_landing')
         start = self.on_origin()
         first = self.land()
         self.land({'b.txt': 'b\n'})
         self.assertEqual(tool.moves(self.repo, 'main', first, start), ([(start, first)], None))
         self.git(self.repo, 'reset', '-q', '--hard', start)  # or moved back during the run
         self.assertIn('cannot be read', tool.moves(self.repo, 'main', first, start)[1])
+
+    def module(self, name):
+        sys.path.insert(0, CORE)
+        try:
+            return importlib.import_module(name)
+        finally:
+            sys.path.remove(CORE)
 
     def test_dry_run_pushes_nothing(self):
         self.land()
@@ -314,6 +320,19 @@ class PushLanding(unittest.TestCase):
         self.assertRefused('origin/HEAD is stale', code=2)
         self.gh['default'] = ''
         self.assertRefused("cannot read acme/tool's default branch", code=2)
+
+    def test_github_that_does_not_answer_in_time(self):
+        self.gh['hangs'] = True
+        with open(self.state, 'w', encoding='utf-8') as f:
+            json.dump(self.gh, f)
+        real = subprocess.run
+
+        def hurried(*args, **kw):
+            return real(*args, **dict(kw, timeout=2) if kw.get('timeout') else kw)
+        command = json.loads(self.env['AGENTIC_GITHUB_FLOW_GH'])
+        with mock.patch.dict(os.environ, self.env), \
+                mock.patch.object(subprocess, 'run', hurried):
+            self.assertIsNone(self.module('push_branch').default_branch(command, 'acme/tool'))
 
     def test_the_mode(self):
         self.land()
@@ -521,6 +540,22 @@ class PushLanding(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn('Landing settings or a line naming them changes', r.stdout)
         self.assertEqual(self.on_origin(), before)
+
+    def test_a_removed_critical_check_from_a_subfolder(self):
+        rows = ('| critical paths | `pay/*` |\n| removed checks | `reviewer` |\n'
+                '| check triggers | `tests/triggers.json` |\n')
+        section = '\n## Verification\n\n| Setting | Value |\n|---|---|\n' + rows
+        for rel, text in (('HANDOFF.md', handoff(ROWS + ON, section)),
+                          ('tests/triggers.json', '{"tests/a.py": ["pay/*", "*page.py"]}\n'),
+                          ('pay/p.py', 'x = 1\n'), ('web/page.py', 'x = 1\n')):
+            self.commit(self.repo, {rel: text}, 'settings')
+        self.git(self.repo, 'push', '-q', 'origin', 'main')  # the user's yes
+        self.land({'tests/a.py': 'x = 1\n'})
+        for where in (self.task, os.path.join(self.task, 'web')):
+            with self.subTest(where=where):
+                r = self.run_tool('--dry-run', '-C', where)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn('whose trigger paths are critical (pay/p.py)', r.stdout)
 
     def test_a_removed_check(self):
         self.land({'tests/a.py': 'x = 1\n'})

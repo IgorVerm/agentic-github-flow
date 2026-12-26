@@ -263,6 +263,7 @@ def main(argv: list) -> int:
         return 2
 
     top = git(path, "rev-parse", "--show-toplevel").stdout.strip()
+    path = top or path  # a subfolder would narrow what some git commands list
     url = git(path, "remote", "get-url", "origin").stdout.strip()
     command = gh_command()
     m = GITHUB_URL.match(url)

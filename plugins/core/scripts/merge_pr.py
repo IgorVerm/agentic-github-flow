@@ -236,8 +236,8 @@ def handoff_reasons(path: str, merge_base: str, head: str, name: str, changed: l
     """The reasons a change of HANDOFF.md (<name>) merges only on the user's word."""
     before = git(path, "show", f"{merge_base}:{name}").stdout
     after = git(path, "show", f"{head}:{name}").stdout
-    diff = git(path, "diff", "--no-relative", "-U0", merge_base, head, "--",
-               f":(top,literal){name}").stdout.splitlines()  # <path> may be a subfolder
+    diff = git(path, "diff", "--no-relative", "--no-color", "--no-ext-diff", "--no-textconv",
+               "--text", "-U0", merge_base, head, "--", f":(top,literal){name}").stdout.splitlines()
     lines = [l for l in diff if l[:1] in "+-" and not l.startswith(("+++", "---"))]
     reasons = []
     if any(GUARDED_LINE.search(l) for l in lines) or \
@@ -380,8 +380,8 @@ def removal_reasons(path: str, base_ref: str, text: str | None, removed: list) -
             why = "no entry for it in the trigger map"
         else:
             if tree is None:
-                tree = [f for f in git(path, "ls-tree", "-r", "-z", "--name-only",
-                                       base_ref).stdout.split("\0") if f]
+                tree = [f for f in git(path, "ls-tree", "--full-tree", "-r", "-z",
+                                       "--name-only", base_ref).stdout.split("\0") if f]
             # a pattern without a wildcard is a file or a folder of the landing branch
             pats += [t.rstrip("/") + "/*" for t in pats if not any(c in t for c in "*?[")]
             paths = {f for f in tree if matches(f, pats)}
@@ -624,6 +624,7 @@ def main(argv: list) -> int:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import repo_trust  # beside this file: may git run in another repository (#220)
     repo_trust.apply(path)
+    path = git(path, "rev-parse", "--show-toplevel").stdout.strip() or path  # not a subfolder
     command = gh_command()
     m = GITHUB_URL.match(git(path, "remote", "get-url", "origin").stdout.strip())
     origin_repo = f"{m.group(1)}/{m.group(2)}" if m else None

@@ -38,9 +38,10 @@ per part, so a landing with several issues names the issue of each (#283):
 It too starts at the beginning of a line outside a fence. A line meant as one that is not of this
 form does not parse, so that no open part is missed: a line that opens with the words `check
 open` in any case, with a colon or an issue's number right after them, whatever Markdown stands
-before or around them (a list item, a quote, a table cell, a heading, bold, a code span, an
-indent), also in a code block that never closes. Any other wording is prose, the reviewer's to
-read. Without an open part there is no line, and a body from before the form parses as it did. With
+before or around them (a list item, a quote, a table cell, a heading, bold, an indent), also in a
+code block that never closes. In a code span it takes the issue's number: prose names the prefix
+in one. Any other wording is prose, the reviewer's to read.
+Without an open part there is no line, and a body from before the form parses as it did. With
 one, `goal` speaks for the parts that were shown. An open part holds back the closing of its
 issue, never the landing: the body says `Refs #<n>`, merge_pr.py refuses a merge that would
 close it, and the cleanup-merged skill's step 4 says when the issue may close. In a hand-over the

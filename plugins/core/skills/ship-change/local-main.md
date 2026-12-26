@@ -21,7 +21,9 @@ After SKILL steps 1 to 3 and 5, write the landing comment (below) to a file outs
 repository, then from your worktree, as a call of its own:
 `python3 <plugin>/scripts/promote_main.py --body-file <file> --issue <n> <commit>`
 ([promote_main.py](../../scripts/promote_main.py); `--issue` once per issue the landing
-closes, `--no-issue "<reason>"` for a change without one, `--dry-run` to check only).
+names, also one that stays open for a part of its `Check:`, since the cleanup looks for that part
+in the issue's own comments; `--no-issue "<reason>"` for a change without one, `--dry-run` to
+check only).
 Before it changes anything it asks `landing.py` again and refuses unless the mode is local
 main, reads the row `verification gate` (as `push_branch.py` does: `enforce` refuses without a
 `Verified:` line in the file that parses, and without `--issue` or `--no-issue`; `observe`

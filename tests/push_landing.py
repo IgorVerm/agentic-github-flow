@@ -17,11 +17,11 @@ broken on its own, with nothing on origin moved: the switch (missing, `off`, on 
 commits alone, a stale origin/HEAD), the mode (pull request, unknown, a server that forbids the
 push or cannot be read), the ref (origin ahead, a pushurl), the landing (a commit on main itself,
 no comment, one for another commit, one that names the commit only further on, another account's,
-an edited one, one without overlap or
-`Verified:` line, an issue that cannot be read, no issue named, no reflog, a branch moved back),
-the paths (a protected path, the settings sections, also when a later commit takes the change
-back or the commits are signed, a removed test), the hook (none, its own refusal of a secret), and `git ls-remote` that
-does not show the commit. Planted values are built by concatenation. Offline.
+an edited one, one without overlap or `Verified:` line, an issue that cannot be read, no issue
+named, no reflog, a branch moved back), the paths (a protected path, the settings sections, also
+when a later commit takes the change back or the commits are signed, a removed test), the hook
+(none, its own refusal of a secret), and `git ls-remote` that does not show the commit. Planted
+values are built by concatenation. Offline.
 """
 import importlib
 import json
@@ -492,7 +492,7 @@ class PushLanding(unittest.TestCase):
             self.git(self.repo, 'merge', '-q', '--ff-only', sha)
             self.gh['issues']['7'].append(self.comment(sha))
         # the two together change nothing against origin's commit: only the commits show it
-        self.assertRefused('word: %s (%s)' % (ci, added[:12]))
+        self.assertRefused("paths that leave only on the user's word", '%s (%s)' % (ci, added[:12]))
 
     def test_the_sections_that_hold_the_switch(self):
         self.land({'HANDOFF.md': handoff(ROWS + ON, 'a note\n')})

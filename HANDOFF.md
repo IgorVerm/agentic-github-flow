@@ -130,8 +130,8 @@ Checked on 2026-11-29.
   rule; a copy in the issue-chats plugin). Where GitHub cannot be asked (gh unreadable inside
   the Claude Code sandbox, #62) it answers `unknown` (exit 3), the scripts that need the mode
   refuse, and the skills rerun it outside the sandbox. Local main lands with `promote_main.py`
-  and pushes the landing branch on the user's word
-  (`plugins/core/skills/ship-change/local-main.md`). The setting `## Landing settings` can fix
+  and pushes the landing branch on the user's word, or through `push_landing.py` where the
+  repository switched automatic pushing on (`plugins/core/skills/ship-change/local-main.md`). The setting `## Landing settings` can fix
   the mode and name a landing branch; the worktree, overlap and cleanup scripts and
   `templates/pre-push` follow that branch.
 - Frozen .claude (#50, `DESIGN_DECISIONS.md`): the landing branch is merged in with
@@ -158,6 +158,10 @@ Checked on 2026-11-29.
   set. After the pull request is open, `ship-change` step 8 runs the CI monitor, the
   independent review, the fixes and the merge; an issue chat stays until the merge and its
   cleanup (`issue-handover` step 7).
+- The unasked push of the landing branch in local-main mode (#281), off unless `HANDOFF.md`
+  §Landing settings has `automatic push` | `on`: `plugins/core/scripts/push_landing.py`, which
+  takes the landing comment (`landing_comment.py` owns its format) as the proof that a commit
+  landed. Switched on in no repository yet; not yet run in a real one.
 - The pre-push hook (#40): besides force pushes, tag moves and unmerged deletions,
   `templates/pre-push` refuses every push whose outgoing commits carry a secret
   (`scan_secrets.py --commits`) or personal data (`pre_tool_personal_data.py --commits`), run
@@ -167,7 +171,7 @@ Checked on 2026-11-29.
   repository's `.secret-scan-allow` (#180), read from the outgoing commits, which leaves and
   merges only on the user's word. The hook's protected-path check
   (`plugins/core/scripts/push_paths.py`, the paths of `merge_pr.py`) runs only when
-  `AGENTIC_GITHUB_FLOW_UNASKED_PUSH` is set: `push_branch.py` sets it for its own push. This
+  `AGENTIC_GITHUB_FLOW_UNASKED_PUSH` is set: `push_branch.py` and `push_landing.py` set it for their own push. This
   repository's tests build their planted tokens and addresses by concatenation, or the hook refuses
   the push that carries them.
 - Worktree clones (#19, `DESIGN_DECISIONS.md`): on macOS `new_worktree.py` makes the tracked
@@ -199,7 +203,7 @@ Checked on 2026-11-29.
 | `full` | `python3 tests/run_all.py` |
 | `drive` | `none`: the tests already run the real hooks, installer and scripts |
 | `check paths` | `tests/**` |
-| `critical paths` | `plugins/guards/*`, `plugins/core/scripts/merge_pr.py`, `plugins/core/scripts/push_branch.py`, `plugins/core/scripts/push_paths.py`, `plugins/core/scripts/landing.py`, `plugins/core/scripts/review_verdict.py`, `templates/pre-push`, `tools/installer.py`, `install.sh`, `install.ps1`, `rules/*`, `plugins/*/.claude-plugin/*`, `plugins/*/.codex-plugin/*`, `.claude-plugin/marketplace.json`, `plugins/*/skills/*`, `plugins/security/scripts/scan_secrets.py`, `plugins/core/scripts/verified_line.py`, `plugins/core/scripts/remove_merged_worktree.py`, `plugins/*/scripts/work_proof.py`, `plugins/core/scripts/delete_merged_branch.py`, `plugins/core/scripts/merge_landing.py`, `plugins/core/scripts/promote_main.py`, `plugins/core/scripts/clone_dedupe_worktree.py`, `plugins/issue-chats/scripts/archive_guard.py`, `plugins/issue-chats/scripts/chat_archivable.py`, `plugins/issue-chats/scripts/run-guard.sh`, `plugins/issue-chats/scripts/landing.py`, `plugins/issue-chats/hooks/hooks.json`, `plugins/issue-chats/scripts/start_issue_chat.py`, `plugins/codex/scripts/*`, `plugins/security/scripts/audit_dependencies.py`, `templates/gitignore-secrets`, `plugins/security/scripts/gitignore-secrets`, `.agents/plugins/marketplace.json`, `.github/workflows/*`, `tests/run_all.py`, `tests/repo_checks.py`, `.gitattributes`, `plugins/core/scripts/verify.py`, `plugins/core/scripts/verify_report.py`, `tests/check_triggers.json`, `plugins/core/scripts/new_worktree.py`, `plugins/issue-chats/scripts/overview_state.py`, `plugins/issue-chats/scripts/handover_note.py`, `tools/remove_reaching_rules.py`, `tools/sync_copies.py`, `docs/install.md`, `plugins/*/scripts/repo_trust.py` |
+| `critical paths` | `plugins/guards/*`, `plugins/core/scripts/merge_pr.py`, `plugins/core/scripts/push_branch.py`, `plugins/core/scripts/push_paths.py`, `plugins/core/scripts/push_landing.py`, `plugins/core/scripts/landing_comment.py`, `plugins/core/scripts/landing.py`, `plugins/core/scripts/review_verdict.py`, `templates/pre-push`, `tools/installer.py`, `install.sh`, `install.ps1`, `rules/*`, `plugins/*/.claude-plugin/*`, `plugins/*/.codex-plugin/*`, `.claude-plugin/marketplace.json`, `plugins/*/skills/*`, `plugins/security/scripts/scan_secrets.py`, `plugins/core/scripts/verified_line.py`, `plugins/core/scripts/remove_merged_worktree.py`, `plugins/*/scripts/work_proof.py`, `plugins/core/scripts/delete_merged_branch.py`, `plugins/core/scripts/merge_landing.py`, `plugins/core/scripts/promote_main.py`, `plugins/core/scripts/clone_dedupe_worktree.py`, `plugins/issue-chats/scripts/archive_guard.py`, `plugins/issue-chats/scripts/chat_archivable.py`, `plugins/issue-chats/scripts/run-guard.sh`, `plugins/issue-chats/scripts/landing.py`, `plugins/issue-chats/hooks/hooks.json`, `plugins/issue-chats/scripts/start_issue_chat.py`, `plugins/codex/scripts/*`, `plugins/security/scripts/audit_dependencies.py`, `templates/gitignore-secrets`, `plugins/security/scripts/gitignore-secrets`, `.agents/plugins/marketplace.json`, `.github/workflows/*`, `tests/run_all.py`, `tests/repo_checks.py`, `.gitattributes`, `plugins/core/scripts/verify.py`, `plugins/core/scripts/verify_report.py`, `tests/check_triggers.json`, `plugins/core/scripts/new_worktree.py`, `plugins/issue-chats/scripts/overview_state.py`, `plugins/issue-chats/scripts/handover_note.py`, `tools/remove_reaching_rules.py`, `tools/sync_copies.py`, `docs/install.md`, `plugins/*/scripts/repo_trust.py` |
 | `verification gate` | `observe` |
 | `removed checks` | `maintainer` |
 | `check triggers` | `tests/check_triggers.json` |
@@ -208,6 +212,8 @@ Checked on 2026-11-29.
 - `plugins/core/scripts/merge_pr.py`: gate: the automatic merge; a miss merges what only the maintainer may merge (rules, guards, the installer, §Verification's commands and gate) or a change without its review, and `main` reaches every user at their next update.
 - `plugins/core/scripts/push_branch.py`: gate: the push and pull request without asking, under a standing grant; a miss publishes a branch, or a repository, the grant does not cover.
 - `plugins/core/scripts/push_paths.py`: gate: the paths a push without the user's yes may not carry, which the pre-push hook asks it for; a miss publishes guards, hooks or permission settings the maintainer has not seen.
+- `plugins/core/scripts/push_landing.py`: gate: the push of the landing branch without asking, in local-main mode where the maintainer switched it on; a miss publishes commits that no landing brought in, or guards and settings the maintainer has not seen, on the default branch.
+- `plugins/core/scripts/landing_comment.py`: gate: the landing comment's format, which `push_landing.py` takes as the proof that a commit landed and `promote_main.py` checks before a landing; a miss reads another comment, commit or branch as that proof, and pushes work that never landed.
 - `plugins/core/scripts/landing.py`: gate: the landing mode, the landing branch, the automatic-merge switch and the verification gate as the default branch holds them, which every gate reads; a miss makes every gate apply the wrong rules, merging where merging is off.
 - `plugins/core/scripts/review_verdict.py`: gate: the review verdict's format, which `merge_pr.py` reads through its `verdict()`; a miss reads a findings verdict, a comment signed with another role, or a wrong SHA as an approval, and merges without an independent review.
 - `templates/pre-push`: loss: the hook every repository installs, the last check before anything leaves the machine (deleted refs, force pushes, moved tags, secrets, personal data, held paths); a miss publishes a secret or personal data, or rewrites the remote's history, none of which can be taken back.
@@ -264,7 +270,7 @@ Checked on 2026-11-29.
 | the guards | `plugins/guards/scripts/*.py` headers, `plugins/guards/policy/*.rules`, `tests/git_guard.py`, `tests/claude_git_rules.py` (the Claude permission rules and the git guard's `--claude` mode together, against the rules before #33), `tests/delete_guard.py` (cases in `tests/delete_guard_cases.py`; `tests/delete_guard_differential.py` checks it never asks less than before issue 4), `tests/personal_data_guard.py`, `tests/sandbox_network_guard.py` (with `--guards sandbox` in `tools/installer.py`), `tests/merge_guard.py`, `tests/claude_permissions.py`, `tests/codex_policy.py` (part 3: the opt-in `gcloud.rules`) |
 | automatic merging and the unasked push | `plugins/core/scripts/merge_pr.py`, `push_branch.py` and `review_verdict.py` headers, `plugins/core/skills/ship-change/SKILL.md` steps 6 to 8, `plugins/core/skills/review-change/SKILL.md`, `DESIGN_DECISIONS.md`, `tests/merge_pr.py`, `tests/push_branch.py`, `tests/review_verdict.py` |
 | verification | §Verification above, `tests/run_all.py` header and `tests/check_triggers.json` (the selection of `fast`), `plugins/core/skills/verify/` (`SKILL.md`, `writing-the-section.md`), `plugins/core/scripts/verify.py`, `verified_line.py` and `verify_report.py` headers, `plugins/core/skills/review-change/verified-line.md`, `tests/verify.py`, `tests/verify_report.py`, `tests/review_verdict.py` (the `Verified:` line's cases), `docs/proposals/verification-gate.md` |
-| landing modes | `plugins/core/scripts/landing.py` and `promote_main.py` headers, `plugins/core/skills/ship-change/` (`SKILL.md`, `local-main.md`), `tests/landing.py`, `tests/promote_main.py` |
+| landing modes | `plugins/core/scripts/landing.py`, `promote_main.py`, `landing_comment.py` and `push_landing.py` headers, `plugins/core/skills/ship-change/` (`SKILL.md`, `local-main.md`), `tests/landing.py`, `tests/promote_main.py`, `tests/push_landing.py` |
 | worktrees and cleanup | `plugins/core/scripts/*.py` headers, `plugins/core/skills/cleanup-merged/SKILL.md`, `tests/worktree_tools.py`, `tests/new_worktree.py` |
 | merging the landing branch in the sandbox | `plugins/core/scripts/merge_landing.py` header, `frozen_unexplained` in `plugins/core/scripts/work_proof.py`, `plugins/core/skills/ship-change/SKILL.md` step 2, `DESIGN_DECISIONS.md`, `tests/merge_landing.py`, `plugins/guards/scripts/pre_tool_merge_guard.py` header, `tests/merge_guard.py` |
 | the security scanners | `plugins/security/scripts/*.py` headers, `plugins/security/skills/review-security/sources.md`, `tests/scan_secrets.py`, `tests/audit_dependencies.py` |

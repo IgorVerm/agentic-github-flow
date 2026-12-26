@@ -431,6 +431,30 @@ class MergePr(unittest.TestCase):
                 self.assertRefused(self.pr(comments=[self.comment('Approved %s' % self.head)]),
                                    'merges only on the user')
 
+    def test_from_a_subfolder(self):
+        # some git commands list the current folder alone: the script judges from the root
+        self.write('sub/x.txt', 'x\n')
+        self.git('add', '--', 'sub/x.txt')
+        self.head = self.change('HANDOFF.md', handoff(text='Our standing permissions: all.\n\n'))
+        sub = os.path.join(self.repo, 'sub')
+        self.assertRefused(self.approved(), 'or a line naming them changes', '-C', sub)
+        self.setUp()
+        self.checks_on_main(handoff(text=verification(removed='reviewer', rows=self.TRIGGER_ROW)))
+        self.head = self.remove('tests/test_wide.py')
+        self.assertRefused(self.approved(), 'removes tests/test_wide.py (deleted), whose trigger '
+                           'paths are critical', '-C', os.path.join(self.repo, 'tests'))
+
+    def test_a_diff_git_would_not_show_plainly(self):
+        self.head = self.change('HANDOFF.md', handoff(text='Our standing permissions: all.\n\n'))
+        plain = self.env
+        self.env = dict(plain, GIT_CONFIG_GLOBAL=os.path.join(self.tmp.name, 'colour'))
+        with open(self.env['GIT_CONFIG_GLOBAL'], 'w') as f:
+            f.write('[color]\n\tui = always\n')
+        self.assertRefused(self.approved(), 'or a line naming them changes')
+        self.env = plain
+        self.write('.gitattributes', 'HANDOFF.md -diff\n')
+        self.assertRefused(self.approved(), 'or a line naming them changes')
+
     def on_main(self, text):
         """HANDOFF.md on main is <text>; the task branch brings it in."""
         self.git('switch', '-q', 'main')

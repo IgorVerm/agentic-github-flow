@@ -31,7 +31,7 @@ user's yes for this push, typed in this chat, or without asking under a standing
 the user's word, or through `merge_pr.py` where the user switched automatic merging on in the
 repository (`ship-change` step 8). In local-main mode (`ship-change` step 1) the chat lands its
 own work on local main instead, as the `ship-change` skill's `local-main.md` says, and the push
-of the landing branch waits for the user's word in any chat; steps 2, 6 and 7 below say what
+of the landing branch follows its §5 (the user's word or `push_landing.py`); steps 2, 6 and 7 say what
 changes.
 
 **Never archive this chat** while any of these holds: in pull-request mode, its pull request is
@@ -87,7 +87,7 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    only after its receipt, and the integrator posts the landing comment), then the signed
    comment opens with
    `Landed on local <landing branch> at <commit>` and the fields of `local-main.md` §1, posted
-   once, by whoever lands;
+   once, by whoever lands, who then pushes if that is automatic (§5);
    the issue stays open and assigned until the push's cleanup closes it. Landing refused: stop
    and report, no hand-over. A correction to an earlier comment is a new comment, never an
    edit. Each open question for the user stands on its owning issue, signed, with the question
@@ -165,9 +165,9 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    the issue is labelled `type:design-first`, housekeeping, the requirements stop), that it
    brings the landing branch in, during the work as at the landing, only with the core plugin's
    `merge_landing.py` (`ship-change` step 2), never a bare `git merge`, what a settings row of
-   another plugin changes for this issue (load the skill that owns that row), that it pushes only on the user's yes, and that a question for the user that
-   the work waits on goes on the issue too, signed, with the question label, also when it is
-   asked in plain text
+   another plugin changes for this issue (load the skill that owns that row), that it
+   pushes only as `ship-change` says, and that a question for the user that the work waits on
+   goes on the issue too, signed, with the question label, also when asked in plain text
    (method.md §4, *Questions for the user*).
 
    **The fallback** when the worktree tool, the start tool or the claim fails, or the message
@@ -194,8 +194,8 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    turn: this chat waits for the yes and does not archive now. **When step 2 already pushed
    under a grant,** tell the user the pull request in place of the ask and go on with step 7 in this
    turn. **In local-main mode** tell the user what
-   landed (the commits and checks; the landing branch now holds unpushed landings, pushed on
-   their word in any chat) in place of the ask, and go on with step 7 in this turn.
+   landed (the commits and checks; what `local-main.md` §5 pushed or leaves to their
+   word in any chat) in place of the ask, and go on with step 7 in this turn.
 7. **Push, see the pull request through, and archive,** in the turn of the user's yes (or, after
    a push under a grant, in the turn of step 6):
    1. **Push** as `ship-change` step 7 says, unless step 2 did, and a signed comment on the
@@ -226,7 +226,7 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    requirements) archives at step 6, after ending its own live work, when the check passes.
    **In local-main mode** step 7 is the archive alone: end your own live work, rerun the worktree
    check (`ok` once landed), `get_session "self"`, tell the user, then `archive_session` with
-   `session_id: "self"` and a short `reason`; no push and no pull request.
+   `session_id: "self"` and a short `reason`; no pull request.
 
 **Starting chains** (a chat the user types in, method.md §7): run steps 3 and 5 once per chain,
 each pick after the previous claim, so a spreading repository gets one chain per area with the

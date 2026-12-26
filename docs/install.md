@@ -273,6 +273,7 @@ written out):
 ```json
 "python3 ~/.agentic-github-flow/plugins/core/scripts/landing.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/push_branch.py *",
+"python3 ~/.agentic-github-flow/plugins/core/scripts/push_landing.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/merge_pr.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/review_verdict.py *",
 "python3 ~/.agentic-github-flow/plugins/core/scripts/verified_line.py *",
@@ -314,7 +315,7 @@ owns the rule): it refuses an include, a key it does not know to be harmless, a 
 not https or ssh, or a `.git` in which git finds another repository than
 the script read, naming what it found. Then it runs git there with no fsmonitor and no hooks (so
 `new_worktree.py` does not run that repository's `post-checkout` hook), except the push of
-`push_branch.py`, which runs the installed clone's `templates/pre-push` and needs the
+`push_branch.py` and `push_landing.py`, which runs the installed clone's `templates/pre-push` and needs the
 repository's own `pre-push` hook to be a version of it. This needs git 2.31 or later. A sweep
 checks each worktree it visits the same way and keeps one that fails. In the session's own
 repository git runs as before, but a fetch does not go on into submodules. In every repository,
@@ -446,12 +447,13 @@ which stays the same across versions. Write the rule, and the script's
 `sandbox.excludedCommands` entries (*Routine commands under the sandbox*), in each spelling the
 agents use: with `~` and with the home folder written out.
 Never name the copy under `~/.claude/plugins/cache/`. Where the person grants unasked pushes or
-switches automatic merging on (below), allow the core plugin's two gates the same way, never
-`git push`, `gh pr ready` or `gh pr merge` themselves:
+switches automatic merging or pushing on (below), allow the core plugin's gates for it the same
+way, never `git push`, `gh pr ready` or `gh pr merge` themselves:
 
 ```json
 "Bash(python3 ~/.agentic-github-flow/plugins/core/scripts/push_branch.py *)",
-"Bash(python3 ~/.agentic-github-flow/plugins/core/scripts/merge_pr.py *)"
+"Bash(python3 ~/.agentic-github-flow/plugins/core/scripts/merge_pr.py *)",
+"Bash(python3 ~/.agentic-github-flow/plugins/core/scripts/push_landing.py *)"
 ```
 
 An allow rule for `mcp__ccd_session_mgmt__set_session_effort` lets a chat give the next one the
@@ -535,6 +537,7 @@ agreement, through a branch like any other change:
   | landing | `auto` |
   | landing branch | `main` |
   | automatic merge | `off` |
+  | automatic push | `off` |
   ```
 
   `landing` takes `pull request`, `local main` or `auto`; `local main` cannot overrule a server
@@ -544,6 +547,10 @@ agreement, through a branch like any other change:
   result in the body, and no change to a protected path. The rules: the headers of
   [`landing.py`](../plugins/core/scripts/landing.py) and
   [`merge_pr.py`](../plugins/core/scripts/merge_pr.py) (`EXCLUDED` lists the protected paths).
+  `automatic push` is the same switch for local-main mode, off by default too: with `on`, an agent
+  pushes the landing branch through `push_landing.py` right after a landing, only when every
+  landing that goes out has its landing comment on its issue and none changes a protected path. The
+  rules: the header of [`push_landing.py`](../plugins/core/scripts/push_landing.py).
 - **The push grant:** the line `standing grant | push_branch.py` (a table row works too) in the
   repository's `HANDOFF.md` §Standing permissions, or in the person's own overlay file outside
   the repository and outside the clone, lets an agent push its own task branch and open its pull

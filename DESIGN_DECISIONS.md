@@ -29,6 +29,24 @@ it took no prompt away.
 `plugins/guards/policy/claude-permissions.json`, `tests/gh_api_cases.py`, `XARGS_PASS` in
 `tests/delete_guard_cases.py`. **Detail:** issue #282.
 
+## Local-main: landed work is pushed without asking where the user switches it on, 2026-12-25
+
+**Decision (the maintainer),** through the overview chat, chosen there by button: "Ja, openen en
+starten (Recommended)" (yes, open and start it), on one script that pushes landed work without
+asking, only in a repository where he switched it on. In a private repository in local-main mode
+14 pushes in 24 hours had each asked him twice. **What** (the form is the implementer's, on #281,
+not the maintainer's words): the row `automatic push` | `on` in `HANDOFF.md` §Landing settings,
+off when missing, no overlay; `push_landing.py` pushes the landing branch alone, and only when
+each move of the local landing branch since origin's commit is proven by the unedited landing
+comment for exactly that commit. One landing held back holds the whole push. What leaves only
+on the user's word (protected paths, the settings sections, removed checks) still asks, and so
+does a bare `git push`. **Rejected:** an allow rule for `git push` of the landing branch (it checks
+nothing); proof by the commits' `(#n)` alone (a commit made on the landing branch has one too);
+pushing only the part before a held landing (a second kind of push for a rare case).
+**Binds:** `rules/core.md` §Git, `plugins/core/scripts/push_landing.py`, `landing_comment.py`,
+`landing.py` (and its copy), `merge_pr.py` (`EXCLUDED`), `ship-change` `local-main.md` §5,
+`issue-handover`, `docs/install.md`. **Detail:** issue #281.
+
 ## Local-main: the author proposes the `Verified:` line, the integrator judges it, 2026-12-24
 
 **Decision (the maintainer),** on #274, through the overview chat, chosen there by button:

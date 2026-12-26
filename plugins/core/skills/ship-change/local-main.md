@@ -2,8 +2,8 @@
 
 Read with [SKILL.md](SKILL.md); `<landing>` and `<plugin>` are as defined there. Landing means
 the commit is on the local landing branch of the primary checkout. Pushing that branch is a
-separate step and needs the user's word (§5). Nothing is rebased, squashed or forced to make a
-landing work. Commits name the issue as `(#n)` without a closing keyword: the issue is closed
+separate step and needs the user's word, unless the repository switched automatic pushing on
+(§5). Nothing is rebased, squashed or forced to make a landing work. Commits name the issue as `(#n)` without a closing keyword: the issue is closed
 after the push is verified, by the `cleanup-merged` skill.
 
 Between pushes the local landing branch is ahead of origin's: `new_worktree.py` and the overlap
@@ -92,7 +92,8 @@ The issue stays open, assigned to you, until the push.
    §1's landing comment, signed by the reviewer, with the landing branch's commit
    before, S, which commit each check covered, the efficient design result as checked, and
    the landing's one `Verified:` line: the author's proposed line where the reviewer confirmed
-   it, else the reviewer's corrected one. The author posts no second landing comment.
+   it, else the reviewer's corrected one. The author posts no second landing comment. With
+   automatic pushing on, the reviewer then pushes (§5).
 
 ## 3. When the landing branch moved: reusing evidence
 
@@ -113,7 +114,27 @@ A landed commit is "landed, awaiting push": never call it pushed or published. R
 landings, branches and worktrees at the end of a session. Failed or abandoned work stays on its
 branch until the user decides; a correction after a landing is a new change or `git revert`.
 
-## 5. Push the landing branch, on the user's word
+## 5. Push the landing branch
+
+**Automatic pushing switched on** (`landing.py --explain` says `automatic push: on`: the row
+`automatic push` | `on` in `HANDOFF.md` §Landing settings, which only the user sets, off when
+missing): right after each landing whoever landed runs, as a call of its own,
+`python3 <plugin>/scripts/push_landing.py` in its worktree
+([push_landing.py](../../scripts/push_landing.py), whose header owns the conditions). Every
+landing that goes out needs its landing comment, so one with `--no-issue` waits for the user.
+- Exit 0: pushed and verified, or nothing to push. Go on with 6 and 7 below.
+- Exit 1: it names each reason, and nothing went out: one landing held back holds the push.
+  Origin ahead: 1 below. A secret or personal data, or GitHub forbids the push: a yes does not
+  help; stop and report. Anything else: ask the user as in 3, with the reasons; their yes covers
+  the range, pushed as in 4.
+- Exit 2: nothing was pushed, and what it could not read was not judged. GitHub not read (the
+  sandbox, a long issue that timed out): run it again as a call of its own; still so, ask the
+  user as in 3, with the reason.
+- Exit 3: pushed, but origin does not show the commit: stop and report.
+
+Never fall back to a bare `git push` without the user's yes.
+
+**Otherwise, on the user's word:**
 
 1. `git fetch origin`. `origin/<landing>` must be an ancestor of the local `<landing>`
    (`git merge-base --is-ancestor origin/<landing> <landing>`). If not, someone else pushed:

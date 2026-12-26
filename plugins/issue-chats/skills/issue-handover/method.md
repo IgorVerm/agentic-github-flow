@@ -36,7 +36,9 @@ step 1): a chat's task ends when its work has *landed* on the local landing bran
 lands it). Whoever lands posts the landing comment, once; the chat hands over and archives
 itself in that same turn: its commits are on local main, where the primary checkout keeps
 them, so the archive loses nothing.
-The push of the landing branch stays the user's word, given in any chat (`local-main.md` §5);
+The push of the landing branch stays the user's word, given in any chat, unless the repository
+switched automatic pushing on: then whoever lands pushes through `push_landing.py`
+(`local-main.md` §5);
 its cleanup closes the landed issues.
 
 ## 1. The settings section switches it on
@@ -50,8 +52,8 @@ the next ready issue, starts the chat for it and archives chats that pass the wo
 without asking again, and in local-main mode lands the chat's work on local main (local work).
 It never covers a push, a merge or marking a pull request ready: those stay on the user's word
 for each push and each pull request, unless a standing grant covers the push of a chat's own
-task branch, or the user switched automatic merging on in `## Landing settings`
-(`ship-change` steps 1 and 6 to 8). Deleting the section switches all of it off.
+task branch, or the user switched automatic merging, or in local-main mode automatic pushing, on
+in `## Landing settings` (`ship-change` steps 1 and 6 to 8, `local-main.md` §5). Deleting the section switches all of it off.
 
 The skills read their values from it; a row left out takes its default:
 
@@ -103,7 +105,7 @@ The method: the `issue-handover` skill's method file (agentic-github-flow-issue-
 This section switches on its standing permission in this repository: picking and claiming the
 next ready issue, starting its chat, and archiving chats that pass the worktree check. Pushes,
 merges and ready-marking follow the `ship-change` skill: the user's word, unless a standing
-grant or the `automatic merge` row of §Landing settings says otherwise.
+grant or the row `automatic merge` or `automatic push` of §Landing settings says otherwise.
 
 | Setting | Value |
 |---|---|
@@ -163,7 +165,7 @@ goes once its worktree passes the worktree check.
 7. **At most five chains at once** (§1). Nobody polls. A chat waits for long runs in the
    foreground of its turn, not for a background notification (§4).
 8. **One overview chat at most, and it builds nothing** (§8): the user's overview, the chains'
-   start and the pushes on the user's word; it hands itself over like an issue chat. The user
+   start and the pushes that wait for the user's word; it hands itself over like an issue chat. The user
    can still start chains from any chat they type in (§7).
 9. **Work in flight stays in its worktree.** A chat that takes over a branch in flight, named in
    the issue's newest state comment, works in that branch's worktree; its own new worktree stays
@@ -367,8 +369,10 @@ what no narrow allow rule covers, and on `start_session` leaving a card in a tur
 notification began. So:
 
 - **A chat pushes only on the user's yes for that push,** typed in that chat, or under a
-  standing grant through `push_branch.py`; the settings section never covers a push. The one
-  narrow allow rule each of `push_branch.py` and `merge_pr.py` needs is the user's to add (§7).
+  standing grant through `push_branch.py`, or, for the landing branch in local-main mode,
+  through `push_landing.py` where the repository switched automatic pushing on; the settings
+  section never covers a push. The one narrow allow rule each of these scripts and
+  `merge_pr.py` needs is the user's to add (§7).
 - **No `--amend`:** a fix is a new commit.
 - **A correction to an issue comment is a new comment,** never an edit.
 - **Commands run as single calls,** not chained with other steps: `git commit -m "…" --
@@ -515,9 +519,9 @@ core plugin's `overlap_check.py`) the same
 way; and `start_session`, `detach_session`, `set_session_effort` and `request_keep_awake`; an
 allow rule for
 `archive_session` only together with the guard hook; and, where the user grants the push of a
-chat's own task branch or switches automatic merging on, the core plugin's `push_branch.py`
-and `merge_pr.py` the same way (never `git push`, `gh pr merge` or `gh pr ready`
-themselves). Never a broad allow, and every ask and deny
+chat's own task branch or switches automatic merging or pushing on, the core plugin's
+`push_branch.py`, `merge_pr.py` and `push_landing.py` the same way (never `git push`,
+`gh pr merge` or `gh pr ready` themselves). Never a broad allow, and every ask and deny
 rule stays. A rule or a sandbox exclusion never names the copy under `~/.claude/plugins/cache/`:
 its folder names the version, so an update silently breaks it; `install.sh --update` names each
 one left. The installation guide of this repository, `docs/install.md`, has the rule's form.
@@ -546,13 +550,14 @@ claim, brief. With `spread over areas` on, each claim takes its area before the 
 the chains start one per area with the most important ready work (critical and high first).
 From then on every chat starts its successor itself; the user reads along in the sidebar section
 and says push in each chat whose branch is ready; in local-main mode they say push of the
-landing branch in any chat when they want the landings published. New work whose requirements are open is not
+landing branch in any chat when they want the landings published, unless automatic pushing is on
+(`local-main.md` §5). New work whose requirements are open is not
 started: it gets the requirements label and a requirements chat (skill `requirements`).
 
 ## 8. The overview chat
 
 One chat keeps the user's overview of a repository: what runs, what waits on the user, starting
-chains (§7), each push on the user's word (`ship-change`), and the housekeeping after it
+chains (§7), each push that waits for the user's word (`ship-change`), and the housekeeping after it
 (`cleanup-merged`, `archive-finished-chats`). It builds nothing: work it finds becomes an issue
 (skill `open-issue`) for an issue chat, a review goes to a subagent, and a review's advice
 becomes an issue only as `ship-change` step 1 says (*A review's advice*). It reads overviews, issue

@@ -75,6 +75,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from landing import GITHUB_URL, gh_command, landing_ref, not_asked  # noqa: E402
+from landing_comment import LANDED, LANDED_AT  # noqa: E402
 from merge_pr import findings_rounds  # noqa: E402
 from review_verdict import verdict  # noqa: E402
 from verified_line import KINDS, PREFIX, disputed, lines, parse  # noqa: E402
@@ -86,8 +87,6 @@ DAY = re.compile(r"\A\d{4}-\d{2}-\d{2}\Z")
 REVERTS = re.compile(r"This reverts commit ([0-9a-f]{7,40})")
 FIELDS = "number,title,mergedAt,mergeCommit,body,comments,reviews"
 ISSUE_FIELDS = "number,title,closedAt,comments"
-LANDED = re.compile(r"\A\s*\N{ROBOT FACE}[^\n(]*\([^)\n]*\):\s*(?:\*\*)?Landed on local\b")
-LANDED_AT = re.compile(r"Landed on local \S+ at `?([0-9a-f]{7,40})\b")
 OLD_LINE = re.compile(r"^[ \t]*(?:(?:[-*+]|>)[ \t]*)*(?:\*\*|__|`)?Verified(?:\*\*|__|`)?[ \t]*:",
                       re.M)
 LATER = ("The control set, `Missed by:` lines and misses per stage, per period: "

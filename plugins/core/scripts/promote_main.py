@@ -26,7 +26,7 @@ the first check that fails, changing nothing:
      lands; `enforce` refuses a body that fails this, and a landing without --body-file.
      Then the landing comment (#231). With --issue <n> (repeatable; it needs --body-file) the
      body's first line opens `🤖 <model> (<role>): Landed on local <landing branch>
-     at <sha>`, as verify_report.py reads it (its LANDED and LANDED_AT), <sha> a prefix of the
+     at <sha>` (landing_comment.py owns the format), <sha> a prefix of the
      candidate, and the body holds an overlap result (`overlap: <result>`); any role may land.
      Each issue, open or closed, is read with `gh issue view` in -R <owner>/<repo>, else in the
      remote's repository on github.com: a gh that is missing, cannot run (the sandbox), is
@@ -76,13 +76,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from landing import (LOCAL, UNKNOWN, GITHUB_URL, OUTSIDE, SETTING_ADVICE, NotAsked,  # noqa: E402
                      SettingError, Unknown, decide, gh_command, gh_json, message)
+from landing_comment import comment_reason, landed_sha  # noqa: E402  (its format)
 from merge_pr import gate_reason  # noqa: E402  (the gate as push_branch.py and merge_pr.py read it)
-from verify_report import LANDED, LANDED_AT  # noqa: E402  (the reader of the landing comment)
 
-# the landing comment's overlap result: `; overlap: <result>` in its first line (local-main.md
-# §1), or a line `Overlap check: <result>` as a pull request body has it; a result,
-# not an empty label or the template's `<result>`
-OVERLAP_RESULT = re.compile(r"\boverlap(?: check)?[ \t]*:[ \t]*[^\s;<]", re.I)
 GH_TIMEOUT_S = 120
 
 
@@ -124,40 +120,6 @@ def local_paths() -> set[str]:
     s |= set(z(git("ls-files", "-z", "--others", "--exclude-standard")))
     s |= set(z(git("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")))
     return s
-
-
-def first_line(body: str) -> str:
-    stripped = body.lstrip()
-    return stripped.splitlines()[0] if stripped else ""
-
-
-def landed_sha(body: str) -> str | None:
-    """The sha the first line of a landing comment names, or None when it does not open as
-    one (verify_report.py's LANDED and LANDED_AT, on the first line alone)."""
-    line = first_line(body)
-    m = LANDED_AT.search(line) if LANDED.match(line) else None
-    return m.group(1) if m else None
-
-
-def comment_reason(body: str, lb: str, cand: str) -> str | None:
-    """Why <body> is not the landing comment of <cand> on <lb>, or None."""
-    line = first_line(body)
-    form = (f"`\N{ROBOT FACE} <model> (<role>): Landed on local {lb} at <sha>: ...` "
-            "(local-main.md \N{SECTION SIGN}1)")
-    if not LANDED.match(line):
-        return f"the landing comment's first line must open with {form}; it is {line[:80]!r}"
-    m = LANDED_AT.search(line)
-    if not m:
-        return f"the landing comment's first line names no `at <sha>`: {form}"
-    branch = m.group(0)[len("Landed on local "):].split(" at ")[0].strip("`")
-    if branch != lb:
-        return f"the landing comment names the branch {branch}, not the landing branch {lb}"
-    if not cand.startswith(m.group(1)):
-        return f"the landing comment names {m.group(1)}, which is not the candidate {cand[:10]}"
-    if not OVERLAP_RESULT.search(body):
-        return ("the landing comment has no overlap result (`overlap: <result>`, "
-                "local-main.md \N{SECTION SIGN}1)")
-    return None
 
 
 def gh_said(e: Exception) -> str:

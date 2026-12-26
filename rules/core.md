@@ -78,9 +78,10 @@ Agents have destroyed hours of uncommitted work with `reset --hard` and `checkou
   over 50 MB. Only a pull request body may close its issue with a closing keyword, because the
   merge publishes it.
 - **Ask before every push** (a task branch; `main` only in local-main mode), unless a standing
-  grant covers your own task branch: then push it through `push_branch.py`. Mark ready or merge
-  only on the user's word for it, or through `merge_pr.py` where `HANDOFF.md` switches
-  automatic merging on.
+  grant covers your own task branch: then push it through `push_branch.py`, or `HANDOFF.md`
+  switches automatic pushing of the landing branch on: then through `push_landing.py`. Mark
+  ready or merge only on the user's word for it, or through `merge_pr.py` where `HANDOFF.md`
+  switches automatic merging on.
 - **Never commit, print or log a secret.** Real configuration lives in ignored `.env` files;
   read key names, not values. If a secret was committed, stop and tell the user the file and the
   commit; it is revoked first.

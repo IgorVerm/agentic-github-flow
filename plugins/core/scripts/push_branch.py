@@ -33,8 +33,9 @@ hold:
   mode      landing.py (beside this file) decides pull request for the repository from the
             setting or from what it read on GitHub, not as its safe default for what it could
             not tell (SAFE_DEFAULT); in local-main mode the push of the landing branch is the
-            integration and stays the user's word; a mode landing.py could not decide, because
-            GitHub could not be asked from here (the sandbox), refuses with its reason;
+            integration: the user's word, or push_landing.py's; a mode landing.py could not
+            decide, because GitHub could not be asked from here (the sandbox), refuses with its
+            reason;
   hook      the agentic-github-flow pre-push hook (templates/pre-push) is installed where git runs
             it (core.hooksPath, else the repository's hooks folder), so the secret scan and the
             personal-data check run on every outgoing commit and fail closed;
@@ -155,11 +156,11 @@ def grant_reason(path: str, top: str, grant: str) -> str | None:
 
 def default_branch(command: list, repo: str) -> str | None:
     """The repository's default branch as GitHub reports it now, or None when unreadable."""
-    r = gh(command, "repo", "view", repo, "--json", "defaultBranchRef")
     try:
+        r = gh(command, "repo", "view", repo, "--json", "defaultBranchRef")
         name = (json.loads(r.stdout).get("defaultBranchRef") or {}).get("name") \
             if r.returncode == 0 else None
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, OSError, subprocess.TimeoutExpired):
         name = None
     return name if isinstance(name, str) and name else None
 
@@ -266,7 +267,7 @@ def main(argv: list) -> int:
         reasons.append(f"landing mode unknown: {checks[-1]}")
     elif mode != PR:
         reasons.append(f"the repository lands on {mode}, not through pull requests: the push of "
-                       "the landing branch is the user's word")
+                       "the landing branch is the user's word, or push_landing.py's")
     elif checks and checks[-1].endswith(SAFE_DEFAULT):
         reasons.append(f"pull-request mode is only the safe default ({checks[-1]}): set "
                        "`landing` in HANDOFF.md §Landing settings, or ask the user")

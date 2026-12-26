@@ -6,8 +6,9 @@ description: Land finished work from a task branch in the mode the repository us
 # Landing a finished branch
 
 The user decides every push, unless a standing grant covers the push of your own task branch
-in pull-request mode (step 6). This skill prepares everything first, so that the user's yes is
-the last step. It never force-pushes, and it marks a pull request ready, or merges it, only when
+in pull-request mode (step 6), or the repository switched automatic pushing of the landing
+branch on in local-main mode ([local-main.md](local-main.md) §5). This skill prepares
+everything first, so that the user's yes is the last step. It never force-pushes, and it marks a pull request ready, or merges it, only when
 the user says so for that pull request or where the user switched automatic merging on in the
 repository (step 8).
 
@@ -41,8 +42,8 @@ Run it again at every landing, with `--explain` to see the signals it read, and 
 mode over from an earlier task. A repository fixes its mode in `HANDOFF.md`, merged like any
 other change: `landing` is `pull request`, `local main` (which cannot overrule a server that
 requires pull requests) or `auto` (detect); `landing branch`, left out, is the remote's default
-branch; `automatic merge` is `on` or, left out, off (step 8). A value cell holds the value
-alone:
+branch; `automatic merge` is `on` or, left out, off (step 8), and so is `automatic push`, for
+the landing branch in local-main mode (local-main.md §5). A value cell holds the value alone:
 
 ```markdown
 ## Landing settings
@@ -52,6 +53,7 @@ alone:
 | landing | `auto` |
 | landing branch | `main` |
 | automatic merge | `off` |
+| automatic push | `off` |
 ```
 
 The review route, in both modes:

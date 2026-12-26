@@ -554,6 +554,7 @@ class RepoTrust(unittest.TestCase):
              ('-C', target, '--paths', 'f.txt', '--no-github', '--base', 'main')),
             (os.path.join(CORE, 'new_worktree.py'), ('-C', target, '9-probe', '--base', 'main', '--no-fetch')),
             (os.path.join(CORE, 'push_branch.py'), ('-C', target, '--dry-run')),
+            (os.path.join(CORE, 'push_landing.py'), ('-C', target, '--dry-run')),
             (os.path.join(CORE, 'promote_main.py'), ('-C', target, 'HEAD', '--dry-run')),
             (os.path.join(CORE, 'merge_pr.py'), ('1', '-C', target, '--dry-run')),
             (os.path.join(CORE, 'review_verdict.py'), ('head', '1', '-C', target)),
@@ -594,7 +595,7 @@ class RepoTrust(unittest.TestCase):
                 self.assertIn('post-checkout hook of this other repository is not run', r.stdout)
                 self.assertTrue(os.path.isfile(os.path.join(self.hooks + '-worktrees', '9-probe',
                                                             'f.txt')))
-            if tool.endswith('push_branch.py'):  # its pre-push hook is no version of the template
+            if tool.endswith(('push_branch.py', 'push_landing.py')):  # its pre-push hook is no version of the template
                 self.assertIn('is not a version of templates/pre-push', r.stderr)
             else:
                 self.assertNotIn('refused (#220)', r.stderr, (tool, r.stderr))

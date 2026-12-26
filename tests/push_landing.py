@@ -16,10 +16,11 @@ origin's newer main in, main alone whatever push.followTags says. Each refusal i
 broken on its own, with nothing on origin moved: the switch (missing, `off`, on in the outgoing
 commits alone, a stale origin/HEAD), the mode (pull request, unknown, a server that forbids the
 push or cannot be read), the ref (origin ahead, a pushurl), the landing (a commit on main itself,
-no comment, one for another commit, another account's, an edited one, one without overlap or
+no comment, one for another commit, one that names the commit only further on, another account's,
+an edited one, one without overlap or
 `Verified:` line, an issue that cannot be read, no issue named, no reflog, a branch moved back),
 the paths (a protected path, the settings sections, also when a later commit takes the change
-back, a removed test), the hook (none, its own refusal of a secret), and `git ls-remote` that
+back or the commits are signed, a removed test), the hook (none, its own refusal of a secret), and `git ls-remote` that
 does not show the commit. Planted values are built by concatenation. Offline.
 """
 import importlib
@@ -34,7 +35,8 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from pre_push_checks import EMAIL, NAME, TOKEN, install_clone, install_hook  # noqa: E402
+from pre_push_checks import (EMAIL, NAME, TOKEN, install_clone, install_hook,  # noqa: E402
+                             sign_head)
 import unknown_mode  # noqa: E402
 
 CORE = os.path.join(os.path.dirname(HERE), 'plugins', 'core', 'scripts')
@@ -416,6 +418,11 @@ class PushLanding(unittest.TestCase):
                 ('no landing comment for it', [self.comment('0' * 40)]),
                 ('no landing comment for it', [dict(good, viewerDidAuthor=False)]),
                 ('no landing comment for it', [dict(good, body='It is ' + good['body'][2:])]),
+                # the commit stands further on in the line, not where the landing is named (#288)
+                ('no landing comment for it', [dict(good, body=good['body'].replace(
+                    'Landed on', 'Landed on local main; was Landed on', 1))]),
+                ('no landing comment for it', [dict(good, body=good['body'].replace(
+                    'Landed on', 'Landed on local main at %s; not Landed on' % ('0' * 40), 1))]),
                 ('edited after it was posted', [dict(good, includesCreatedEdit=True)]),
                 ('edited after it was posted',
                  [{k: v for k, v in good.items() if k != 'includesCreatedEdit'}]),
@@ -469,6 +476,23 @@ class PushLanding(unittest.TestCase):
                 self.land({rel: 'changed\n'})
                 self.assertRefused('paths that leave only on the user\'s word', rel)
                 self.git(self.repo, 'push', '-q', 'origin', 'main')  # the user's yes
+
+    def test_a_protected_path_added_and_removed_in_signed_landings(self):  # #288
+        ci = '.github/workflows/ci.yml'
+        added = None
+        for step in ('add', 'remove'):
+            self.git(self.task, 'merge', '-q', '--ff-only', 'main')
+            if step == 'add':
+                self.commit(self.task, {ci: 'on: push\n'}, 'a workflow (#7)')
+            else:
+                self.git(self.task, 'rm', '-q', '--', ci)
+                self.git(self.task, 'commit', '-q', '-m', 'without it (#7)')
+            sha = sign_head(self.task, self.env)
+            added = added or sha
+            self.git(self.repo, 'merge', '-q', '--ff-only', sha)
+            self.gh['issues']['7'].append(self.comment(sha))
+        # the two together change nothing against origin's commit: only the commits show it
+        self.assertRefused('word: %s (%s)' % (ci, added[:12]))
 
     def test_the_sections_that_hold_the_switch(self):
         self.land({'HANDOFF.md': handoff(ROWS + ON, 'a note\n')})

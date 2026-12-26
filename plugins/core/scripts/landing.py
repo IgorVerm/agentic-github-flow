@@ -6,8 +6,8 @@ Usage: python3 landing.py [-C <checkout>] [--explain | --branch]
 The ship-change skill runs it at every landing and follows its last line; promote_main.py and the
 issue chats ask it too. It prints `landing branch: <name>` and last `landing: pull request`,
 `landing: local main` or `landing: unknown`; --explain first prints one `check:` line per signal
-it read, the line `automatic merge: on` or `automatic merge: off`, and the line
-`verification gate: off`, `observe` or `enforce`. With --branch it prints
+it read, the lines `automatic merge: on` or `off` and `automatic push: on` or `off`, and the
+line `verification gate: off`, `observe` or `enforce`. With --branch it prints
 only the landing branch, which needs no GitHub. First match wins:
 
   1. setting   HANDOFF.md, section `## Landing settings`, row `landing`: `pull request` gives
@@ -50,6 +50,8 @@ the remote's default branch (`origin/HEAD`), else `main`. The row `automatic mer
 automatic merging on for this repository when its value is `on`; missing or any other value is
 off (the maintainer's ruling of 2026-11-11: off by default, switched on at will like the mode).
 merge_pr.py (beside this file) reads it through automatic_merge() and refuses while it is off.
+The row `automatic push` is the same switch for the push of the landing branch in local-main
+mode (#281): push_landing.py reads it through automatic_push() and refuses while it is off.
 The row `verification gate` of the section `## Verification` (its name may stand in backticks)
 is `off`, `observe` or `enforce`; off when it is missing, enforce for any other value (an
 empty cell too).
@@ -76,6 +78,7 @@ import sys
 
 PR, LOCAL, UNKNOWN = "pull request", "local main", "unknown"
 AUTO_MERGE = "automatic merge"
+AUTO_PUSH = "automatic push"
 SAFE_DEFAULT = "the safe default"  # ends the check line of a pull request it could not tell
 SECTION = re.compile(r"^## Landing settings[ \t]*$(.*?)(?=^## |\Z)", re.M | re.S)
 VERIFICATION = re.compile(r"^## Verification[ \t]*$(.*?)(?=^## |\Z)", re.M | re.S)
@@ -202,6 +205,11 @@ def landing_setting(path: str = ".") -> str | None:
 def automatic_merge(path: str = ".") -> bool:
     """Whether the row `automatic merge` is `on`; off when it is missing or says anything else."""
     return (row(settings_text(path), AUTO_MERGE) or "").lower() == "on"
+
+
+def automatic_push(path: str = ".") -> bool:
+    """Whether the row `automatic push` is `on`; off when it is missing or says anything else."""
+    return (row(settings_text(path), AUTO_PUSH) or "").lower() == "on"
 
 
 def landing_branch(path: str = ".") -> str:
@@ -516,6 +524,7 @@ def main(argv: list) -> int:
         print(f"check: {line}")
     if explain:
         print(f"automatic merge: {'on' if automatic_merge(path) else 'off'}")
+        print(f"automatic push: {'on' if automatic_push(path) else 'off'}")
         gate, how = verification_gate(path)
         print(f"verification gate: {gate}" + (f" ({how})" if "unknown value" in how else ""))
     print(f"landing branch: {branch}")

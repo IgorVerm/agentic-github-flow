@@ -33,9 +33,9 @@ requires it.
 - **GitHub issues are the work queue.** New work becomes an issue; the agent says on the issue
   when it starts, and signs every comment it posts under your account with `🤖`.
 - **Finished work lands the way the repository lands work:** through a pull request, or, in a
-  repository of your own that you alone write to, on your local `main`. Either way you decide
-  every push, and nothing is merged without your word unless you switched that on for the
-  repository ([How finished work lands](#how-finished-work-lands)).
+  repository of your own that you alone write to, on your local `main`. Either way nothing is
+  pushed or merged without your word unless you switched that on
+  ([How finished work lands](#how-finished-work-lands)).
 - **Another agent reviews larger work:** a larger or risky change is reviewed by an agent that
   did not write it, on the exact commit; a small, low-risk change (a fix in one place, a
   document) the author checks itself. A pull request an agent merges on its own always needs
@@ -102,14 +102,16 @@ found:
   a branch, then moves your local `main` forward to the checked commit; you push `main` when you
   want.
 
-Two switches, both yours and both off by default, change who presses the button. A repository
+Three switches, all yours and all off by default, change who presses the button. A repository
 can let agents merge their own pull requests once every check is green and another agent
-approved; and you can let agents push their own task branch without asking, in your own
-repositories. Neither ever covers changes to the rules, the guards, permission settings, hooks,
-the installer, CI or deployment configuration: those always wait for you. How to set them:
-[install.md, Per repository](install.md#per-repository); the exact conditions:
+approved; a repository that lands on local main can let them push `main` once every landing in
+it is recorded on its issue; and you can let agents push their own task branch without asking,
+in your own repositories. None ever covers changes to the rules, the guards, permission
+settings, hooks, the installer, CI or deployment configuration: those always wait for you. How
+to set them: [install.md, Per repository](install.md#per-repository); the exact conditions:
 [`landing.py`](../plugins/core/scripts/landing.py),
-[`merge_pr.py`](../plugins/core/scripts/merge_pr.py) and
+[`merge_pr.py`](../plugins/core/scripts/merge_pr.py),
+[`push_landing.py`](../plugins/core/scripts/push_landing.py) and
 [`push_branch.py`](../plugins/core/scripts/push_branch.py).
 
 ## Using it at work

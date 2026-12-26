@@ -119,7 +119,7 @@ EXCLUDED = (
     "rules/core.md", "AGENTS.md", "*/AGENTS.md", "AGENTS.override.md", "*/AGENTS.override.md",
     "CLAUDE.md", "*/CLAUDE.md",
     "*/merge_pr.py", "*/landing.py", "*/review_verdict.py", "*/push_branch.py", "*/push_paths.py",
-    "*/verified_line.py", "*/repo_trust.py",
+    "*/push_landing.py", "*/landing_comment.py", "*/verified_line.py", "*/repo_trust.py",
     "plugins/guards/*", "*/settings.json", "*/settings.local.json", ".claude/*", ".codex/*",
     "*.claude-plugin/*", "*.codex-plugin/*", ".agents/*",  # but see MANIFESTS
     "hooks/*", "plugins/*/hooks/*", "hooks.json", "*/hooks.json", "templates/pre-push",
@@ -236,7 +236,8 @@ def handoff_reasons(path: str, merge_base: str, head: str, name: str, changed: l
     """The reasons a change of HANDOFF.md (<name>) merges only on the user's word."""
     before = git(path, "show", f"{merge_base}:{name}").stdout
     after = git(path, "show", f"{head}:{name}").stdout
-    diff = git(path, "diff", "-U0", merge_base, head, "--", name).stdout.splitlines()
+    diff = git(path, "diff", "--no-relative", "--no-color", "--no-ext-diff", "--no-textconv",
+               "--text", "-U0", merge_base, head, "--", f":(top,literal){name}").stdout.splitlines()
     lines = [l for l in diff if l[:1] in "+-" and not l.startswith(("+++", "---"))]
     reasons = []
     if any(GUARDED_LINE.search(l) for l in lines) or \
@@ -281,6 +282,24 @@ def verification_cell(text: str | None, name: str) -> str | None:
         if len(cells) >= 2 and cells[0].replace("`", "").strip().lower() == name:
             return cells[1]
     return None
+
+
+def name_status(path: str, before: str, after: str) -> tuple | None:
+    """(the changed paths, both sides of a rename; [(status, old, new)]) between two commits, or
+    None when git cannot list them."""
+    names = git(path, "diff", "--no-relative", "--name-status", "-z", "--find-renames", before,
+                after)
+    if not before or names.returncode != 0:
+        return None
+    parts = [p for p in names.stdout.split("\0") if p]
+    changed, entries, j = [], [], 0
+    while j < len(parts):
+        n = 2 if parts[j][:1] in ("R", "C") else 1
+        pair = parts[j + 1:j + 1 + n]
+        changed += pair
+        entries.append((parts[j], pair[0], pair[-1]))
+        j += 1 + n
+    return changed, entries
 
 
 def items(value: str | None) -> list:
@@ -361,8 +380,8 @@ def removal_reasons(path: str, base_ref: str, text: str | None, removed: list) -
             why = "no entry for it in the trigger map"
         else:
             if tree is None:
-                tree = [f for f in git(path, "ls-tree", "-r", "-z", "--name-only",
-                                       base_ref).stdout.split("\0") if f]
+                tree = [f for f in git(path, "ls-tree", "--full-tree", "-r", "-z",
+                                       "--name-only", base_ref).stdout.split("\0") if f]
             # a pattern without a wildcard is a file or a folder of the landing branch
             pats += [t.rstrip("/") + "/*" for t in pats if not any(c in t for c in "*?[")]
             paths = {f for f in tree if matches(f, pats)}
@@ -605,6 +624,7 @@ def main(argv: list) -> int:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import repo_trust  # beside this file: may git run in another repository (#220)
     repo_trust.apply(path)
+    path = git(path, "rev-parse", "--show-toplevel").stdout.strip() or path  # not a subfolder
     command = gh_command()
     m = GITHUB_URL.match(git(path, "remote", "get-url", "origin").stdout.strip())
     origin_repo = f"{m.group(1)}/{m.group(2)}" if m else None
@@ -694,18 +714,11 @@ def main(argv: list) -> int:
         reasons.append(why)
 
     merge_base = git(path, "merge-base", base_ref, head).stdout.strip()
-    names = git(path, "diff", "--name-status", "-z", "--find-renames", merge_base, head)
-    if not merge_base or names.returncode != 0:
+    listed = name_status(path, merge_base, head)
+    if listed is None:
         reasons.append("cannot list the changed paths")
     else:
-        parts = [p for p in names.stdout.split("\0") if p]
-        changed, entries, j = [], [], 0
-        while j < len(parts):
-            n = 2 if parts[j][:1] in ("R", "C") else 1
-            pair = parts[j + 1:j + 1 + n]
-            changed += pair
-            entries.append((parts[j], pair[0], pair[-1]))
-            j += 1 + n
+        changed, entries = listed
         held = sorted({p for p in changed if excluded(p, extra)
                        and not version_only(path, merge_base, head, p)})
         if held:

@@ -40,13 +40,14 @@ Landings on local main (the ship-change skill's local-main.md, §1): the issues 
 after the period's start that hold a landing comment, a comment whose signature
 `🤖 <model> (<role>):` is followed by `Landed on local`. The newest one is the issue's landing;
 an issue closed with none is counted apart, as closed without one (in a repository that lands by
-pull request, every closed issue is). With a commit, an issue is closed at the push, after its
-landing, so its landing counts only when the comment's `Landed on local <branch> at <sha>` names
-a commit between --since and the ref, as a pull request's merge commit must. The landing
-comment's line is read as a body's is. A landing comment (or body) of the older form, which gave
-the line as a bullet or in bold (`- **Verified:** ...`), has no line verified_line.py finds, but
-a `Verified` and a colon at the start of a line outside a fenced block, after a bullet, `>` or
-emphasis marks: it counts as one that does not parse, not as one missing. Before #226 the
+pull request, every closed issue is); a landing whose issue stays open for a part of its
+`Check:` (`Check open:`, #283) counts once that issue closes. With a commit, an issue is closed
+at the push, after its landing, so its landing counts only when the comment's `Landed on local
+<branch> at <sha>` names a commit between --since and the ref, as a pull request's merge commit
+must. The landing comment's line is read as a body's is. A landing comment (or body) of the older
+form, which gave the line as a bullet or in bold (`- **Verified:** ...`), has no line
+verified_line.py finds, but a `Verified` and a colon at the start of a line outside a fenced
+block, after a bullet, `>` or emphasis marks: it counts as one that does not parse, not as one missing. Before #226 the
 record a reviewer posted on landing it (local-main.md §2, step 4) had no prescribed opening, so a
 landing recorded that way and not opened with `Landed on local` counts as closed without a
 landing comment. The control set, `Missed by:` lines and misses per stage, over the periods of

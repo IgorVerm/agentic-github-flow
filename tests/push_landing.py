@@ -413,16 +413,17 @@ class PushLanding(unittest.TestCase):
         sha = self.land(comment=False)
         good = self.comment(sha)
         later = '2026-12-25T09:30:00Z'
+        further, other = (dict(good, body=good['body'].replace('Landed on', opens, 1)) for opens in (
+            'Landed on local main; was Landed on',
+            'Landed on local main at %s; not Landed on' % ('0' * 40)))
         for text, comments in (
                 ('no landing comment for it', []),
                 ('no landing comment for it', [self.comment('0' * 40)]),
                 ('no landing comment for it', [dict(good, viewerDidAuthor=False)]),
                 ('no landing comment for it', [dict(good, body='It is ' + good['body'][2:])]),
                 # the commit stands further on in the line, not where the landing is named (#288)
-                ('no landing comment for it', [dict(good, body=good['body'].replace(
-                    'Landed on', 'Landed on local main; was Landed on', 1))]),
-                ('no landing comment for it', [dict(good, body=good['body'].replace(
-                    'Landed on', 'Landed on local main at %s; not Landed on' % ('0' * 40), 1))]),
+                ('names no `at <sha>` where it opens', [further]),
+                ('which is not the candidate', [other]),
                 ('edited after it was posted', [dict(good, includesCreatedEdit=True)]),
                 ('edited after it was posted',
                  [{k: v for k, v in good.items() if k != 'includesCreatedEdit'}]),
@@ -431,7 +432,10 @@ class PushLanding(unittest.TestCase):
                 ('no `Verified:` line', [self.comment(sha, verified='\n')]),
                 ('needs a colon', [self.comment(sha, verified='\n\nVerified: tests\n')]),
                 # the newest comment for the commit is the one that counts
-                ('no overlap result', [good, self.comment(sha, overlap='', createdAt=later)])):
+                ('no overlap result', [good, self.comment(sha, overlap='', createdAt=later)]),
+                # and one that names it further on is judged, not skipped for the older one (#288)
+                ('names no `at <sha>` where it opens', [good, dict(further, createdAt=later)]),
+                ('which is not the candidate', [good, dict(other, createdAt=later)])):
             with self.subTest(text=text):
                 self.gh['issues']['7'] = comments
                 self.assertRefused('is not proven', text)

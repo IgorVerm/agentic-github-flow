@@ -42,6 +42,16 @@ def landed_sha(body: str) -> str | None:
     return m.group(1) if m else None
 
 
+def names_landing(body: str, commit: str) -> bool:
+    """Whether <body> opens as a landing comment and names <commit> as landed anywhere in its
+    first line. Wider than landed_sha() on purpose: push_landing.py picks the newest of these
+    and comment_reason() judges it, so one of the wrong form is refused, not skipped for an
+    older one (#288)."""
+    line = first_line(body)
+    return bool(LANDED.match(line)) and any(commit.startswith(m.group(1))
+                                            for m in LANDED_AT.finditer(line))
+
+
 def comment_reason(body: str, lb: str, cand: str) -> str | None:
     """Why <body> is not the landing comment of <cand> on <lb>, or None."""
     line = first_line(body)

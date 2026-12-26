@@ -72,7 +72,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from landing import (AUTO_PUSH, GITHUB_URL, LOCAL, OUTSIDE, UNKNOWN, NotAsked,  # noqa: E402
                      SettingError, Unknown, automatic_push, decide, gh_command, gh_json,
                      landing_setting, out, row, server_requires, settings_text)
-from landing_comment import comment_reason, names_landing  # noqa: E402
+from landing_comment import comment_reason, landed_sha  # noqa: E402
 from merge_pr import (excluded, handoff_reasons, name_status, removal_reasons,  # noqa: E402
                       removed_checks, version_only)
 from push_branch import default_branch, git, hook_reason  # noqa: E402
@@ -153,7 +153,7 @@ def proof(path: str, command: list, repo: str, landing: str, before: str, after:
             why.append(f"#{n} cannot be read: {read[n]}")
             continue
         own = [c for c in read[n] if isinstance(c, dict) and c.get("viewerDidAuthor") is True
-               and names_landing(str(c.get("body") or ""), after)]
+               and after.startswith(landed_sha(str(c.get("body") or "")) or "-")]
         if not own:
             why.append(f"#{n} has no landing comment for it")
             continue

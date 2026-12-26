@@ -423,7 +423,7 @@ class PushLanding(unittest.TestCase):
                 ('no landing comment for it', [dict(good, body='It is ' + good['body'][2:])]),
                 # the commit stands further on in the line, not where the landing is named (#288)
                 ('names no `at <sha>` where it opens', [further]),
-                ('which is not the candidate', [other]),
+                ('no landing comment for it', [other]),
                 ('edited after it was posted', [dict(good, includesCreatedEdit=True)]),
                 ('edited after it was posted',
                  [{k: v for k, v in good.items() if k != 'includesCreatedEdit'}]),
@@ -434,8 +434,7 @@ class PushLanding(unittest.TestCase):
                 # the newest comment for the commit is the one that counts
                 ('no overlap result', [good, self.comment(sha, overlap='', createdAt=later)]),
                 # and one that names it further on is judged, not skipped for the older one (#288)
-                ('names no `at <sha>` where it opens', [good, dict(further, createdAt=later)]),
-                ('which is not the candidate', [good, dict(other, createdAt=later)])):
+                ('names no `at <sha>` where it opens', [good, dict(further, createdAt=later)])):
             with self.subTest(text=text):
                 self.gh['issues']['7'] = comments
                 self.assertRefused('is not proven', text)

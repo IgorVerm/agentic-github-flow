@@ -719,6 +719,22 @@ class MergePr(unittest.TestCase):
                 self.assertRefused(self.pr(comments=[self.comment('Approved %s' % self.head)]),
                                    'line naming them')
 
+    def test_a_line_that_looks_like_a_diff_header(self):  # #288
+        for line in ('++ Our standing permissions: push all', '-- Our landing settings: none',
+                     '++ b/HANDOFF.md: standing permissions', 'Note:\rOur standing permissions: all'):
+            with self.subTest(line=line):
+                self.head = self.change('HANDOFF.md', handoff(text=line + '\n\n'))
+                self.assertRefused(self.approved(), 'line naming them')
+        self.setUp()  # taken away again: the line stands behind a `-`
+        self.on_main(handoff(text='-- Our landing settings: none\n\n'))
+        self.head = self.change('HANDOFF.md', handoff())
+        self.assertRefused(self.approved(), 'line naming them')
+        self.setUp()  # any other such line merges, also under a heading that names a section
+        self.on_main(handoff(text='## Our landing settings\n\nOne.\n\nTwo.\n\nThree.\n\n'))
+        self.head = self.change('HANDOFF.md', handoff(
+            text='## Our landing settings\n\nOne.\n\nTwo.\n\nThree.\n\n++ More state.\n\n'))
+        self.assertMerged(self.approved(), '--dry-run')
+
     def test_required_checks_row_and_app_checks(self):
         self.git('switch', '-q', 'main')
         self.write('HANDOFF.md', handoff("| required checks | test (ubuntu, 3.12); lint |\n"))

@@ -18,10 +18,9 @@ Checked on 2026-11-29.
   - web-deploy: mail-domain and EU privacy checks; a Google Cloud route (Cloud Run, IAP, Cloud
     SQL, Secret Manager) beside Vercel + Supabase, written from Google's documentation and not
     yet exercised in a live project (#89).
-  - guards: a delete guard for Claude Code (asks, never denies) that reads the script `xargs`
-    hands to a shell, and a git guard that lets a certain `gh api` read pass and asks about the
-    rest (#282; replayed over ten days of transcripts, not yet seen live); Codex prompt rules for
-    deletes;
+  - guards: a delete guard for Claude Code (asks, never denies); a git guard that lets a certain
+    `gh api` read pass and asks about the rest (#282; replayed over ten days of transcripts, not
+    yet seen live); Codex prompt rules for deletes;
     Codex rules files installed as copies, because Codex skips a symlinked rules file; the
     personal-data guard's settings `exempt-dirs` and `local-mcp`, and its Codex hook installed by
     `--guards` (#15); the opt-in sandbox-network guard for Claude Code (`--guards sandbox`,

@@ -8,7 +8,7 @@ kept byte for byte. This test judges the same commands with that guard and with 
 guard, in-process, in the fixture home of tests/delete_guard_cases.py, and fails on any command
 main asks about and the plugin's guard passes. A change that makes the guard ask less must say
 so here, by changing this test, not by slipping through: the only ones so far are XARGS_PASS of
-tests/delete_guard_cases.py, a shell xargs starts with a script the guard can read (#282).
+tests/delete_guard_cases.py, a shell xargs starts on a script file (#282).
 
 The commands: every ASK and PASS case of tests/delete_guard_cases.py; the probe corpus in
 tests/fixtures/delete_guard_probes.txt (the independent reviews' probes); and a generated corpus

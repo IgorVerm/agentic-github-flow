@@ -1585,12 +1585,15 @@ def command_name(word):
 def judge_command(tokens, depth, cmd=None, scan=True):
     """Judge one simple command, given as its words; cmd is the Command they came from."""
     k = 0
-    while k < len(tokens) and (SETS.fullmatch(tokens[k]) or base(tokens[k]) in LEADING):
-        if tokens[k].startswith('GIT_CONFIG'):
-            return 'changes git configuration through the environment'
-        k += 1
-    if tokens[k:k + 1] == ['for'] and tokens[k + 2:k + 3] == ['do']:  # `for f do CMD`
-        return judge_command(tokens[k + 3:], depth, cmd, scan)
+    while k < len(tokens):
+        if tokens[k] in ('for', 'select') and tokens[k + 2:k + 3] in (['do'], ['{']):
+            k += 3  # `for f do CMD`
+        elif SETS.fullmatch(tokens[k]) or base(tokens[k]) in LEADING:
+            if tokens[k].startswith('GIT_CONFIG'):
+                return 'changes git configuration through the environment'
+            k += 1
+        else:
+            break
     tokens = tokens[k:]
     if not tokens:
         return None

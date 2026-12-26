@@ -16,7 +16,8 @@ file that is missing, only mentions the script (as the core rules do), lies in a
 this repository or in the installed clone, a HANDOFF.md that only mentions it or grants it on
 the task branch alone, the default branch (as GitHub reports it now, whatever origin/HEAD
 says; unreadable refuses), a detached HEAD, local-main mode, pull-request mode only as the
-safe default, no hook or another hook, a protected path, no
+safe default, no hook or another hook, a protected path
+(also in a signed commit under `log.showSignature`), no
 overlap result, a branch behind origin's, and under the row `verification gate` set to
 `enforce` (or a value it does not know) a body without a `Verified:` line that parses, which
 `observe` only reports; the hook's own refusal (a secret) is the script's
@@ -34,7 +35,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from pre_push_checks import EMAIL, NAME, TOKEN, install_clone, install_hook  # noqa: E402
+from pre_push_checks import (EMAIL, NAME, TOKEN, install_clone, install_hook,  # noqa: E402
+                             sign_head)
 import unknown_mode  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, '..'))
@@ -350,6 +352,14 @@ class PushBranch(unittest.TestCase):
                 self.commit(rel, 'changed\n')
                 self.assertRefused(rel)
                 self.assertEqual(self.on_origin('agent/7-p%d' % n), '')
+
+    def test_a_protected_path_in_a_signed_commit(self):  # #288
+        self.commit('.github/workflows/ci.yml', 'on: push\n')
+        sha = sign_head(self.repo, self.env)
+        # refused by the script itself, before the hook
+        self.assertRefused("paths that leave only on the user's word: .github/workflows/ci.yml "
+                           '(%s)' % sha[:12])
+        self.assertEqual(self.on_origin(), '')
 
     def test_the_hooks_own_refusal_is_a_refusal(self):
         self.commit('src/config.txt', 'token = ' + TOKEN + '\n')

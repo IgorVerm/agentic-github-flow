@@ -40,12 +40,10 @@ command (or a `run_in_terminal` call) that:
   `rm -rf ${CLEAN:-~+}` in a repository ask);
 - deletes recursively a repository or worktree root (a folder holding `.git`, or one directly
   holding such folders) or a `.git` folder; worktrees go through the cleanup-merged skill;
-- deletes what `xargs` or GNU `parallel` hands over: the command xargs runs (the word after its
-  options, and the next one too after an option the guard does not know) names a delete program
-  (`… | xargs rm`, `xargs -n1 dirname | xargs rm -rf`, `xargs -i rm -rf {}`);
-- hands what `xargs` reads to a shell, which may run it as commands: `xargs sh`,
-  `xargs sh -c '…'` whatever the script says, `xargs -I{} bash {}`. Only a script file named
-  literally passes, `xargs bash x.sh`, as `bash x.sh` does (#282; judge_xargs_shell);
+- deletes what `xargs` or GNU `parallel` hands over, or hands it to a shell: the command
+  xargs runs (the word after its options, and the next one too after an option the guard does
+  not know) names a delete program or a shell (`… | xargs rm`,
+  `xargs -n1 dirname | xargs rm -rf`, `xargs -i rm -rf {}`, `xargs -I{} sh -c '…'`);
 - runs `find … -delete` or `find … -exec rm` (also `-exec sh -c '…rm…'`, `-exec sudo rm`) from a
   folder outside a git worktree and the temporary folders;
 - starts a shell that reads its commands from a pipe (`echo … | sh`) while the command names a
@@ -107,9 +105,8 @@ with links resolved. On Windows, Git Bash paths (`/c/Users/…`, `/cygdrive/c/�
 or `C:/…` are read as the same drive paths; on every system WSL's `/mnt/<letter>/…` is also
 judged as that Windows drive.
 
-Not seen: deletes by a script file or program the command starts (`python3 x.py`, `bash x.sh`,
-also when xargs starts it for each name, `shutil.rmtree` in `python -c`), `rsync --delete`,
-`mv` over a folder, `dd`, `diskutil`, a
+Not seen: deletes by a script file or program the command starts (`python3 x.py`,
+`shutil.rmtree` in `python -c`), `rsync --delete`, `mv` over a folder, `dd`, `diskutil`, a
 remote command run through `ssh`, text written into a running shell, a link the same command
 creates before deleting through it, a computed command name whose text names no delete and
 has no `-rf`-style flag (`$PROG -r x` with PROG set outside the command), a non-recursive
@@ -1159,72 +1156,6 @@ def xargs_options(args):
     return k, True
 
 
-# --- xargs with a shell (#282) -------------------------------------------------------------
-XARGS_SHELLS = {'sh', 'bash', 'dash'}
-SHELL_FLAG = re.compile(r'-[exuvfl]+')  # not `-c` and `-s`; `-o` and `-O` take a word
-# words that may stand between xargs and the shell
-NUMBER_WRAPPERS = {'timeout', 'gtimeout', 'nice', 'nohup', 'time'}
-WRAPPER_NUMBER = re.compile(r'\d+(\.\d+)?[smhd]?', re.A)
-OWN_ASSIGN = re.compile(r'[A-Za-z_][A-Za-z0-9_]*=[^$`]*', re.A)
-# a script file named through a variable: the literal rest keeps an option (`-c`) out
-FILE_IN_VARIABLE = re.compile(r'(\$\w+|\$\{\w+\})(/[\w.-]+)+', re.A)
-
-
-def xargs_replaced(args):
-    """The texts xargs replaces with a name (`-I{}`, `-J %`, `-i`, `--replace=R`) in its options."""
-    found, k = [], 0
-    while k < len(args):
-        raw = args[k].raw()
-        long_form = re.match(r'--replace(?:=(.*))?$', raw, re.S)
-        if long_form:
-            found.append(long_form.group(1) or '{}')
-        elif raw.startswith('-') and not raw.startswith('--'):
-            for j, ch in enumerate(raw[1:], 2):
-                if ch in 'nILPsdEJRSa':  # the rest of the cluster, or the next word, is its value
-                    value = raw[j:] or (args[k + 1].raw() if k + 1 < len(args) else '')
-                    k += not raw[j:]
-                    if ch in 'IJ':
-                        found.append(value)
-                    break
-                if ch in 'iel':
-                    if ch == 'i':
-                        found.append(raw[j:] or '{}')
-                    break
-        k += 1
-    return found
-
-
-def judge_xargs_shell(options, between, rest, state):
-    """The reason to ask about a shell that xargs starts, or None (#282). options: xargs'
-    own; between: the wrapper's words (`env A=b`); rest: the shell and its words.
-
-    `bash x.sh` passes as the direct call of the same file does, so what the file does is not
-    seen. Every other form asks: a name becomes the script (`xargs sh`), its file
-    (`xargs -I{} bash {}`), or a word of a script (`sh -c '…'`). Reading such a script was built
-    and taken out again: three reviews of #286 each found a form in which a name still ran."""
-    asks = ('hands what xargs reads to a shell (%s), which may run it as commands'
-            % ' '.join(w.raw() for w in rest))
-    replaced = xargs_replaced(options)
-    if name_of(rest[0]) not in XARGS_SHELLS or any(
-            '$' in r or '`' in r or any(r in w.raw() for w in between)
-            for r in replaced) or not all(
-            w.raw() == 'env' or w.raw() in NUMBER_WRAPPERS or WRAPPER_NUMBER.fullmatch(w.raw())
-            or OWN_ASSIGN.fullmatch(w.raw()) for w in between):
-        return asks
-    k = 1
-    while k < len(rest) and SHELL_FLAG.fullmatch(rest[k].raw()):
-        k += 1
-    if k >= len(rest) or rest[k].raw()[:1] in ('-', '+', ''):
-        return asks
-    name, value = rest[k].raw(), evaluate(rest[k], state.values())
-    # an unquoted variable may be empty, and the name then becomes the file; `{-c,}` is an option
-    if any(r in name or r in value.text for r in replaced) or value.split or value.glob or \
-            name.startswith('/dev/') or re.search(r'(?<!\$)\{', name) or \
-            value.computed and not (value.quoted and FILE_IN_VARIABLE.fullmatch(name)):
-        return asks
-    return None
-
-
 def judge_xargs(args, state, depth):
     k, sure = xargs_options(args)
     named = [name_of(w) for w in args] if not sure else []
@@ -1235,8 +1166,6 @@ def judge_xargs(args, state, depth):
         return ('deletes what xargs hands over (%s): xargs splits paths on spaces, so the '
                 'targets are not the paths that were listed' % ' '.join(w.raw() for w in args))
     if SHELLS & set(named):
-        if sure:
-            return judge_xargs_shell(args[:k], args[k:len(args) - len(rest)], rest, state)
         return ('hands what xargs reads to a shell (%s), which may run it as commands'
                 % ' '.join(w.raw() for w in args))
     if not sure:  # an option it does not know may take the next words: try every start

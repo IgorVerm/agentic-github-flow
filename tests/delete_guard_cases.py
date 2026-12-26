@@ -263,48 +263,14 @@ ASK = [
     (''.join('f%d() { echo %d; }; ' % (n, n) for n in range(16))
      + "trap 'rm -rf Documents' EXIT; cd ~", REPO),
     ("time trap 'echo \"' EXIT; function g { cd ~; }; g; rm -rf Documents", REPO),
-    # `for f do CMD` on one line hid CMD
+    # `for f do CMD` on one line hid CMD (#282)
     ('for f do rm -rf ~/Documents; done', REPO), ('time for f do rm -rf ~/Documents; done', REPO),
     ('for f { rm -rf ~/Documents; }', REPO), ('select f do rm -rf ~/Documents; done', REPO),
-    # xargs with a shell (#282): a name becomes the script, or its file
-    ('ls | xargs sh', REPO), ('ls | xargs -n1 bash', REPO), ('ls | xargs sh -c', REPO),
-    ('ls | xargs -I{} sh -c {}', REPO), ('ls | xargs -I{} bash {}', REPO),
-    ('ls | xargs sh -s', REPO), ('ls | xargs bash -x', REPO), ('ls | xargs bash $F', REPO),
-    ('ls | xargs bash "$F"', REPO), ('ls | xargs bash $D/x.sh', REPO), ('ls | xargs bash ""', REPO),
-    ('ls | xargs bash {-c,}', REPO), ("ls | xargs bash $'-c'", REPO), ('ls | xargs bash \\-c', REPO),
-    ("F='x.sh y'; ls | xargs bash $F", REPO), ('ls | xargs bash tools/*.sh', REPO),
-    ('ls | xargs bash /dev/stdin', REPO), ('ls | xargs bash <(cat x)', REPO),
-    ('ls | xargs bash - x.sh', REPO), ('ls | xargs bash +x x.sh', REPO), ('ls | xargs sh <<< x', REPO),
-    ('ls | xargs bash -o errexit x.sh', REPO), ('ls | xargs --new-option sh x.sh', REPO),
-    # each way to name the text that a name replaces, in the file or before the shell
-    ('ls | xargs -I % bash tools/%', REPO), ('ls | xargs -i bash tools/{}', REPO),
-    ('ls | xargs -iX bash X/x.sh', REPO), ('ls | xargs --replace bash {}/x.sh', REPO),
-    ('ls | xargs --replace=X bash X/x.sh', REPO), ('ls | xargs -0 -P 4 -I{} bash {}/x.sh', REPO),
-    ('ls | xargs -0I{} bash {}/x.sh', REPO), ('ls | xargs -J % bash % x.sh', REPO),
-    ('ls | xargs -I{} bash "$D/{}"', REPO), ('R={}; ls | xargs -I{} bash "$R/x.sh"', REPO),
-    ('ls | xargs -I "$R" bash x.sh', REPO), ('ls | xargs -I "`cat r`" bash x.sh', REPO),
-    ("ls | xargs -I '' bash x.sh", REPO), ('ls | xargs -I{} env {} sh x.sh', REPO),
-    ('ls | xargs -I{} env BASH_ENV={} sh x.sh', REPO),
-    ('ls | xargs env BASH_ENV=$F bash x.sh', REPO), ('ls | xargs sudo sh x.sh', REPO),
-    ('ls | xargs zsh x.sh', REPO),
-    # a script in the command, whatever it says
-    ('ls | xargs sh -c \'cat "$@"\' _', REPO), ("ls | xargs -I{} sh -c 'cat {}'", REPO),
-    ("ls | xargs sh -ec 'echo \"$1\"' _", REPO), ("ls | xargs bash -x -c 'echo \"$1\"' _", REPO),
-    ("ls | xargs env A=b sh -c 'echo 1' _", REPO), ("ls | xargs timeout 60 sh -c 'echo 1'", REPO),
-    ('ls | xargs sh -c \'rm "$@"\' _', REPO), ('ls | xargs sh -c "$S"', REPO),
 ]
 if LINK:
     ASK.append(('rm -rf "%s/liblink/"' % R, REPO))
 
-# a script file xargs hands to a shell (#282): these asked before, and
-# tests/delete_guard_differential.py names them as the only ones that no longer do
-XARGS_PASS = [
-    ('ls | xargs -n1 bash tools/x.sh', REPO), ('ls | xargs -I{} bash "$D/x.sh" {} "$A"', REPO),
-    ('ls | xargs -P 4 -I{} bash -x /tmp/session-1/x.sh {}', REPO),
-    ('ls | xargs env A=b nice sh x.sh', REPO), ('ls | xargs -n1 timeout 60 dash "${D}/x.sh"', REPO),
-]
-
-PASS = XARGS_PASS + [
+PASS = [
     ('rm -rf "%s/target"' % R, REPO), ('rm -rf target', REPO), ('rm -rf ./build dist', REPO),
     ('rm -rf node_modules', REPO), ('rm -rf build/*', REPO),
     ('rm -f "%s/a.txt" 2>/dev/null' % R, REPO),

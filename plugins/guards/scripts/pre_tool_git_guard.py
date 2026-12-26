@@ -76,9 +76,11 @@ Reader is not certain of, any method, field or `--input` asks (gh_net). The ask 
 the policy file (a spelled-out POST, PATCH or PUT, `graphql …mutation`, `--input`) are the net
 under a hook that did not run; the deny rules for DELETE stand apart from this and come first.
 Not seen: a call from another program's code (`subprocess.run(['gh', 'api', …])` in Python), one
-in a script file written earlier, one through `ssh`, `su -c` or `script`, one whose `api` is computed without a method
-or field beside it (`gh "$@"`), an option inside what `xargs` hands over, and gh commands other
-than `api`.
+in a script file written earlier, one through `ssh`, `su -c` or `script`, one through an alias or
+a variable that holds `gh` (`$GH api …`), one whose `api` is computed without a method or field
+beside it (`gh "$@"`), a computed word that may turn out to be an option and its field
+(`"${f}title=x"`, #290), an option inside what `xargs` hands over, and gh commands other than
+`api`.
 
 How it fails in Claude Code, where the `git -C` spellings, and a `gh api` write that the narrow
 rules do not spell, rest on this hook alone: a missing script makes Python exit 2, which blocks

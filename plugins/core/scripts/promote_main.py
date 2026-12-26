@@ -21,9 +21,9 @@ the first check that fails, changing nothing:
      merge_pr.py's gate_reason(), as push_branch.py reads it. --body-file is the landing
      comment's body (read as UTF-8 before anything else, relative to the calling directory),
      which this script posts on each --issue once it landed; with the gate on it must hold one
-     `Verified:` line that parses (verified_line.py owns the format). `off` does not read it;
-     `observe` prints `OBSERVED, not refused` and lands; `enforce` refuses without such a
-     line, and without --body-file.
+     `Verified:` line that parses, and no `Check open:` line that does not (verified_line.py
+     owns both formats). `off` does not read it; `observe` prints `OBSERVED, not refused` and
+     lands; `enforce` refuses a body that fails this, and a landing without --body-file.
      Then the landing comment (#231). With --issue <n> (repeatable; it needs --body-file) the
      body's first line opens `🤖 <model> (<role>): Landed on local <landing branch>
      at <sha>` (landing_comment.py owns the format), <sha> a prefix of the

@@ -76,24 +76,23 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    Then a signed comment on the issue whose text after the signature opens with
    `ready to push:`: the branch, its head commit, the checks and their results, and one line per
    overlap hit (the next chat's pick reads this opening: the area is free again, method.md §1).
-   **Under a standing grant for the push** (`ship-change` step 6) push now instead, as
-   `ship-change` step 7 says, and open the comment with `pull request opened: #<number>` with
+   **Under a standing grant for the push** (`ship-change` step 6) push now instead (`ship-change`
+   step 7) and open the comment with `pull request opened: #<number>` with
    the same fields; a refusal of `push_branch.py` makes it `ready to push:` and the ask of
    step 6.
-   The issue stays open and assigned; the merge closes it. **In local-main mode** land the work
-   instead (`local-main.md` §1; for the independent route a subagent that did not write it
-   reviews and lands it, §2, from a hand-over with `Proposed Verified:`; where a client's
-   adapter has the author start that integrator itself, the author ends its turn or hands over
-   only after its receipt, and the integrator posts the landing comment), then the signed
-   comment opens with
-   `Landed on local <landing branch> at <commit>` and the fields of `local-main.md` §1, posted
-   once, by whoever lands, who then pushes if that is automatic (§5);
-   the issue stays open and assigned until the push's cleanup closes it. Landing refused: stop
-   and report, no hand-over. A correction to an earlier comment is a new comment, never an
+   The issue stays open and assigned; the merge closes it, unless a part of its `Check:` is open.
+   **In local-main mode** land the work instead (`local-main.md` §1; for the independent route a
+   subagent that did not write it reviews and lands it, §2, from a hand-over with `Proposed
+   Verified:`; where a client's adapter has the author start that integrator itself, the author
+   ends its turn or hands over only after its receipt, and the integrator posts the landing
+   comment), then the signed comment opens with `Landed on local <landing branch> at <commit>`
+   and the fields of `local-main.md` §1, posted once by whoever lands, who then pushes if that
+   is automatic (§5); the issue stays open and assigned until the push's cleanup. Landing
+   refused: stop and report, no hand-over. Correct an earlier comment with a new one, never an
    edit. Each open question for the user stands on its owning issue, signed, with the question
-   label (method.md §1), never GitHub's built-in `question`. Once the user answers one, the
-   chat records the answer there and removes the label in the same step, unless another
-   question on that issue is still open (method.md §4, *Questions for the user*).
+   label (method.md §1), never GitHub's built-in `question`. Once the user answers one, the chat
+   records the answer there and removes the label in the same step, unless another question on
+   that issue is still open (method.md §4, *Questions for the user*).
 3. **Pick the next issue:** `git fetch origin`, then
    `python3 <plugin>/scripts/next_issue.py -C <this worktree>`, with `--area <area label>` when
    this chain is limited to an area. It prints the ready issues in pick order:
@@ -102,7 +101,8 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    `spread over areas` on, the rest from an area no chat works in yet comes first. Exit 3:
    GitHub was not read, stop here. Take the first line unless you say in one line why another
    matters more. Skip an issue whose body names `after #n` for an issue that is still open
-   (`gh issue view <n> --json state`). Read the chosen issue, then run the overlap check of
+   (`gh issue view <n> --json state`), unless only a `Check open:` part it does not need is left.
+   Read the chosen issue, then run the overlap check of
    `ship-change` step 5 with `--paths <the code paths the issue names> --issue <n>` in place of
    `--branch`: exit 0 none; 1 read each listed note and keep one line per hit for the claim (how
    the work stays compatible, or that it waits); a listed branch whose newest commit is older
@@ -204,10 +204,9 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
       a review subagent given only the pull request number, findings and failures as new
       commits (pushed under the grant without asking, else each push on the user's yes), the
       wait for CI. With automatic merging switched on, `merge_pr.py <n> --ready` merges. Without
-      it, or when `merge_pr.py` refuses for a path that merges only on the user's word, tell the
-      user that the pull request is ready to merge, and end the turn: the chat stays and merges
-      in the turn of their word. A refusal for anything else (a red check, a review requesting
-      changes) is more work of item 2.
+      it, or on a refusal that step 8 item 5 leaves to the user, tell them what waits for their
+      word and why, and end the turn; the chat merges in the turn of their word. Any other refusal
+      (a red check, requested changes) is more work of item 2.
    3. **After the merge:** the `cleanup-merged` skill for this chat's worktree, with `-C
       <primary checkout>`: exit 1 `KEPT … in use by process` is expected while this chat runs
       in it, a later sweep takes it,

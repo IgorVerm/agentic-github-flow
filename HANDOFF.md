@@ -86,7 +86,11 @@ Checked on 2026-11-29.
   `ship-change` step 4 writes it (in local-main mode it stands in the landing comment; for an
   independent reviewer the author proposes it in the hand-over: `local-main.md` §1 and §2, #226,
   #274), `review-change` step 4 checks it against the diff and reruns a
-  task check from its issue comment. The gate (#156): the row `verification gate` (`off` when missing) makes
+  task check from its issue comment. A part of an issue's `Check:` that a landing does not show
+  stands beside it as `Check open: #<n>: <part>; can show it: <who or what>` (#283, the same
+  owner): it holds back the closing of that issue, never the landing. `merge_pr.py` refuses a
+  merge that would close it, whatever the gate; `cleanup-merged` step 4 closes only once each
+  part is shown or dropped, which no script judges. The gate (#156): the row `verification gate` (`off` when missing) makes
   `push_branch.py` and `merge_pr.py` check that the body's line parses, and `promote_main.py`
   the landing comment it is given with `--body-file` in local-main mode (#187), which it checks
   before the landing and posts on each `--issue` after it (#231); `observe` prints

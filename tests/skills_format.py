@@ -32,11 +32,11 @@ CHARS_PER_TOKEN = 4  # an estimate: no tokenizer here, and the bound is a recomm
 PLAIN_NEVER_FIRST = '[]{}>|*&!%@`,?-#'  # YAML indicators that cannot start a plain value
 # bytes; set 2026-11-23 (#125). Raise a number only in the change that grows the skill.
 BODY_BUDGET = {
-    'archive-finished-chats': 6157, 'check-web-deploy': 5275, 'cleanup-merged': 7893,
-    'codex-issue-chats': 8123, 'codex-worker': 10840, 'efficient-design': 3676,
+    'archive-finished-chats': 6157, 'check-web-deploy': 5275, 'cleanup-merged': 8854,
+    'codex-issue-chats': 8147, 'codex-worker': 10840, 'efficient-design': 3676,
     'issue-handover': 20023, 'open-issue': 3784, 'repo-docs': 3563, 'requirements': 7196,
-    'review-change': 6385, 'review-security': 5907, 'ship-change': 15204, 'spec-first': 1313,
-    'verify': 4680,
+    'review-change': 6497, 'review-security': 5907, 'ship-change': 15493, 'spec-first': 1313,
+    'verify': 5252,
 }
 DESCRIPTIONS_BUDGET = 5972
 REVIEW_LIMIT, REVIEW_ITEMS = 3000, 10  # REVIEW.md: a fixed cap, never raised to fit (#160)

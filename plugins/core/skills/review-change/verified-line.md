@@ -23,8 +23,9 @@ line's format belongs to `verified_line.py`, the kinds of evidence and the admis
 3. **It fits the change.** Check that the evidence is in proportion to what changed, and that
    the check it meets is the issue's own `Check:`, not another. Go through that `Check:` part by
    part: each is shown by the line's evidence or named by a `Check open:` line for that issue. A
-   part that is neither, "not run" in prose included, is a finding, and so is a closing keyword
-   for an issue with an open part (`check --pr` refuses that one). Where `full` is CI's (the
+   part that is neither, "not run" in prose included, is a finding, and so is a merge that would
+   close an issue with an open part: `check --pr` refuses it, by the body, the title, the commit
+   messages and GitHub's own list of linked issues. Where `full` is CI's (the
    `verify` skill's step 2), `fast` is in proportion; a line claiming a `full` run that did not
    happen is a finding.
 4. **A `standing-check`** must protect a path under `critical paths` in the base's

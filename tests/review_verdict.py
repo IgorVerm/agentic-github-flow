@@ -339,6 +339,12 @@ class VerifiedLine(unittest.TestCase):
                      '**Check open:** #12: the page; can show it: a phone',
                      '- **Check open**: #12: the page; can show it: a phone',
                      '  Check open: #12: the page; can show it: a phone',
+                     '- [ ] Check open: #12: the page; can show it: a phone',
+                     '> Check open: #12: the page; can show it: a phone',
+                     '*Check open:* #12: the page; can show it: a phone',
+                     '### Check open: #12: the page; can show it: a phone',
+                     '2. __Check open__: #12: the page; can show it: a phone',
+                     '`Check open: #12: the page; can show it: a phone`',
                      'check open: #12: the page; can show it: a phone'):
             body = self.body('Verified: tests: ran\n' + line)
             for read in (vl.open_parts, vl.parse):
@@ -347,6 +353,22 @@ class VerifiedLine(unittest.TestCase):
                         read(body)
                     self.assertIn('`Check open: #<n>: <part>; can show it: <who or what>`',
                                   str(e.exception))
+
+    def test_a_code_block_hides_no_open_part(self):
+        line = 'Check open: #12: the page; can show it: a phone\n'
+        given = [('12', 'the page', 'a phone')]
+        for before in ('- ```\n  a log\n  ```\n',              # opened on a bullet's own line
+                       '10. ~~~\n    a log\n    ~~~\n',
+                       '- ```\n  a log\nNo longer in the list.\n',  # ended by the list item's end
+                       '```a``` in a line of prose\n',
+                       '```\n    ```\n```\n'):                 # too deep to close it
+            with self.subTest(before=before):
+                self.assertEqual(vl.open_parts(before + line), given)
+        # on GitHub this is code to the end of the body: said, not passed over
+        with self.assertRaises(ValueError) as e:
+            vl.open_parts('```\na log\n' + line)
+        self.assertIn('a code block that is never closed', str(e.exception))
+        self.assertEqual(vl.open_parts('- ```\n  ' + line + '  ```\n'), [])  # an example in a list
 
     def test_closing_keywords(self):
         for text, issues in (
@@ -373,7 +395,8 @@ class VerifiedLine(unittest.TestCase):
                                  ['tests: ran', 'open: #12: the page (can show it: a phone)'])
         r = run('Closes #12')
         self.assertEqual(r.returncode, 1)
-        self.assertIn('closes #12, whose Check has an open part', r.stderr)
+        self.assertIn('would close #12, whose Check has an open part', r.stderr)
+        self.assertIn('`Refs #12` in the body', r.stderr)
 
     def test_a_task_check_lives_on_the_issue(self):
         pull = 'https://github.com/acme/tool/pull/7#issuecomment-99'
@@ -432,6 +455,27 @@ class VerifiedLine(unittest.TestCase):
             r, _ = run('--pr', '7', '-C', tmp, '-R', 'acme/tool', views=[{'number': 7}])
             self.assertEqual(r.returncode, 2)
             self.assertIn('cannot read pull request 7', r.stderr)
+            # with an open part it asks what else would close the issue than the body
+            body = self.body('Verified: tests: ran\nCheck open: #12: the page; can show it: a '
+                             'phone\n\nRefs #12')
+            rest = {'body': body, 'title': 'The page (#12)', 'closingIssuesReferences': [],
+                    'commits': [{'oid': HEAD, 'messageHeadline': 'the page (#12)',
+                                 'messageBody': ''}]}
+            args = ('--pr', '7', '-C', tmp, '-R', 'acme/tool')
+            r, log = run(*args, views=[{'body': body}, rest])
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(log[1][-1], 'body,title,closingIssuesReferences,commits')
+            closing = [dict(rest['commits'][0], messageBody='Closes #12')]
+            for over, said in (({'title': 'Fixes #12'}, 'the title'),
+                               ({'commits': closing}, 'commit a1b2c3d4e5'),
+                               ({'closingIssuesReferences': [{'number': 12}]}, 'Development')):
+                with self.subTest(said=said):
+                    r, _ = run(*args, views=[{'body': body}, dict(rest, **over)])
+                    self.assertEqual(r.returncode, 1, r.stdout)
+                    self.assertIn('would close #12, whose Check has an open part', r.stderr)
+                    self.assertIn(said, r.stderr)
+            r, _ = run(*args, views=[{'body': body}, {'body': body}])
+            self.assertEqual(r.returncode, 2)
             # no origin on github.com and no -R; a usage error never asks gh
             self.assertEqual(run('--pr', '7', '-C', tmp, views=[{}])[0].returncode, 2)
             for args in (['--pr', 'x'], ['--pr', '7', '--body-file', '-'],

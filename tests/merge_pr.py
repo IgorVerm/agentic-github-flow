@@ -530,28 +530,36 @@ class MergePr(unittest.TestCase):
 
     def test_an_open_part_holds_back_the_close(self):
         def pr(text, closing=(), **over):
-            refs = [{'number': n, 'repository': {'name': name, 'owner': {'login': 'acme'}}}
-                    for n, name in closing]
+            refs = [{'number': n} for n in closing]
             return self.approved(**{'body': self.pr()['body'] + text, 'title': 'The page (#12)',
                                     'closingIssuesReferences': refs, **over})
         held = 'would close #12, whose Check has an open part'
         # the gate is off here: the condition holds all the same
-        self.assertRefused(pr(self.OPEN, [(12, 'tool')]), held)  # linked by hand, no keyword
-        self.assertRefused(pr(self.OPEN + '\nCloses #12\n'), held)
-        self.assertRefused(pr(self.OPEN, title='Fixes #12'), held)
+        r = self.assertRefused(pr(self.OPEN, [12]), held)  # linked by hand, no keyword
+        self.assertIn('unlink #12 under Development', r.stdout)
+        r = self.assertRefused(pr(self.OPEN + '\nCloses #12\n', [12]), held)
+        self.assertIn('`Refs #12` in the body', r.stdout)
+        self.assertNotIn('Development', r.stdout)  # GitHub's list follows the body
+        r = self.assertRefused(pr(self.OPEN, title='Fixes #12'), held)
+        self.assertIn('the title', r.stdout)
+        for hidden in ('- [ ] ' + self.OPEN, '> ' + self.OPEN):
+            self.assertRefused(pr(hidden + '\nCloses #12\n', [12]), 'can show it: <who or what>')
         self.assertRefused(pr(self.OPEN.replace('; can show it: a phone', '')),
                            'can show it: <who or what>')
         self.assertRefused(pr(self.OPEN, closingIssuesReferences=None), 'cannot read which issues')
         r = self.assertMerged(pr(self.OPEN + '\nRefs #12, closes #13\n',
-                                 [(13, 'tool'), (12, 'other')]), '--dry-run')
+                                 [13]), '--dry-run')
         self.assertIn('#12 stays open: the page at 375 px (can show it: a phone)', r.stdout)
         # without the line GitHub is not asked again, and the close is not judged
-        self.assertMerged(pr('\nCloses #12\n', [(12, 'tool')]), '--dry-run')
+        self.assertMerged(pr('\nCloses #12\n', [12]), '--dry-run')
         self.assertEqual(len([a for a in self.log if a[:2] == ['pr', 'view']]), 1)
         # a keyword in a commit message closes too, and GitHub's list does not name it
         self.git('commit', '-q', '--allow-empty', '-m', 'the page', '-m', 'Closes #12')
+        sha = self.git('rev-parse', 'HEAD')
         self.head = self.change('skills.md', 'v2\n')
-        self.assertRefused(pr(self.OPEN), held)
+        r = self.assertRefused(pr(self.OPEN), held)
+        self.assertIn(f'commit {sha[:10]}', r.stdout)  # which cannot be reworded once pushed
+        self.assertIn("the user's word", r.stdout)
 
     TRIGGERS = {'tests/test_app.py': ['app.txt'], 'tests/test_guard.py': ['plugins/guards/*'],
                 'tests/test_ghost.py': ['gone/*'], 'tests/test_wide.py': '*',

@@ -60,7 +60,7 @@ It holds one `Verified:` line per landing (the `verify` skill's step 5), plain a
 its line, no bullet or bold: the form [verified_line.py](../../scripts/verified_line.py) parses.
 Beside it stands a `Check open:` line for each part of an issue's `Check:` that the landing does
 not show, for each issue it names (the `verify` skill's step 6). The issue stays open, assigned
-to you, until the push, and after it while a part is open (§5).
+to you, until the push; with an open part it stays open after it too (§5).
 
 ## 2. Independent review: the reviewer lands it
 

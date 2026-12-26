@@ -76,24 +76,23 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    Then a signed comment on the issue whose text after the signature opens with
    `ready to push:`: the branch, its head commit, the checks and their results, and one line per
    overlap hit (the next chat's pick reads this opening: the area is free again, method.md §1).
-   **Under a standing grant for the push** (`ship-change` step 6) push now instead, as
-   `ship-change` step 7 says, and open the comment with `pull request opened: #<number>` with
+   **Under a standing grant for the push** (`ship-change` step 6) push now instead (`ship-change`
+   step 7) and open the comment with `pull request opened: #<number>` with
    the same fields; a refusal of `push_branch.py` makes it `ready to push:` and the ask of
    step 6.
-   The issue stays open and assigned; the merge closes it. **In local-main mode** land the work
-   instead (`local-main.md` §1; for the independent route a subagent that did not write it
-   reviews and lands it, §2, from a hand-over with `Proposed Verified:`; where a client's
-   adapter has the author start that integrator itself, the author ends its turn or hands over
-   only after its receipt, and the integrator posts the landing comment), then the signed
-   comment opens with
-   `Landed on local <landing branch> at <commit>` and the fields of `local-main.md` §1, posted
-   once, by whoever lands;
-   the issue stays open and assigned until the push's cleanup closes it. Landing refused: stop
-   and report, no hand-over. A correction to an earlier comment is a new comment, never an
-   edit. Each open question for the user stands on its owning issue, signed, with the question
-   label (method.md §1), never GitHub's built-in `question`. Once the user answers one, the
-   chat records the answer there and removes the label in the same step, unless another
-   question on that issue is still open (method.md §4, *Questions for the user*).
+   The issue stays open and assigned; the merge closes it, unless a part of its `Check:` is open.
+   **In local-main mode** land the work instead (`local-main.md` §1; for the independent route a
+   subagent that did not write it reviews and lands it, §2, from a hand-over with `Proposed
+   Verified:`; where a client's adapter has the author start that integrator itself, the author
+   ends its turn or hands over only after its receipt, and the integrator posts the landing
+   comment), then the signed comment opens with `Landed on local <landing branch> at <commit>`
+   and the fields of `local-main.md` §1, posted once, by whoever lands; the issue stays open and
+   assigned until the push's cleanup. Landing refused: stop and report, no hand-over. Correct an
+   earlier comment with a new one, never an edit. Each open question for the user stands on its
+   owning issue, signed, with the question label (method.md §1), never GitHub's built-in
+   `question`. Once the user answers one, the chat records the answer there and removes the label
+   in the same step, unless another question on that issue is still open (method.md §4,
+   *Questions for the user*).
 3. **Pick the next issue:** `git fetch origin`, then
    `python3 <plugin>/scripts/next_issue.py -C <this worktree>`, with `--area <area label>` when
    this chain is limited to an area. It prints the ready issues in pick order:

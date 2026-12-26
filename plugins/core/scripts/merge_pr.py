@@ -117,7 +117,7 @@ from landing import (AUTO_MERGE, PR, GITHUB_URL, UNKNOWN, SettingError, Unknown,
                      automatic_merge, decide, gh_command, gh_json, row, settings_text,
                      verification_gate)
 from review_verdict import verdict  # noqa: E402
-from verified_line import body_closes, closes, open_parts  # noqa: E402
+from verified_line import early_closes, open_parts  # noqa: E402
 from verified_line import parse as parse_verified  # noqa: E402
 
 # Paths that merge only on the user's word: the always-loaded rules and a repository's own
@@ -405,9 +405,9 @@ def findings_rounds(pr: dict, login: str) -> int:
 
 
 def open_part_reasons(command: list, repo: str, number: str, body: str | None,
-                      messages: str) -> tuple:
+                      commits: list) -> tuple:
     """(the reasons the merge would close an issue with an open part, the open parts);
-    <messages> are the commit messages the merge brings in. GitHub is asked only when <body>
+    <commits> are those the merge brings in, as (sha, message). GitHub is asked only when <body>
     names an open part."""
     try:
         left = open_parts(body)
@@ -418,17 +418,11 @@ def open_part_reasons(command: list, repo: str, number: str, body: str | None,
     r = gh(command, "pr", "view", number, "-R", repo, "--json", "closingIssuesReferences,title")
     try:
         said = json.loads(r.stdout) if r.returncode == 0 else {}
-        linked = {str(i["number"]) for i in said["closingIssuesReferences"]
-                  if f"{i['repository']['owner']['login']}/{i['repository']['name']}".lower()
-                  == repo.lower()}
+        linked = [i["number"] for i in said["closingIssuesReferences"]]
+        return early_closes(left, body, said["title"], linked, commits), left
     except (ValueError, KeyError, TypeError):
         return ["cannot read which issues the merge closes, and the body names an open part: "
                 + (r.stderr.strip()[:200] or "no closingIssuesReferences in gh's answer")], left
-    closed = linked | body_closes(body) | closes(said.get("title")) | closes(messages)
-    return [f"the merge would close #{n}, whose Check has an open part "
-            f"({'; '.join(p for m, p, _ in left if m == n)}): `Refs #{n}` in place of a closing "
-            "keyword, and no link to it under Development"
-            for n in sorted({n for n, _, _ in left} & closed, key=int)], left
 
 
 def required_checks(command: list, repo: str, branch: str, named: list) -> set:
@@ -749,8 +743,9 @@ def main(argv: list) -> int:
             reasons += handoff_reasons(path, merge_base, head, name, changed)
         reasons += removal_reasons(path, base_ref, text, removed_checks(
             path, merge_base, head, entries, text))
-    messages = git(path, "log", "--no-show-signature", "--format=%B", head, "--not", base_ref)
-    why, left = open_part_reasons(command, repo, number, pr.get("body"), messages.stdout)
+    log = git(path, "log", "--no-show-signature", "--format=%H%n%B%x00", head, "--not", base_ref)
+    why, left = open_part_reasons(command, repo, number, pr.get("body"), [
+        tuple(c.strip().split("\n", 1)) for c in log.stdout.split("\0") if "\n" in c.strip()])
     reasons += why
     rounds = findings_rounds(pr, login)
     if rounds >= FINDINGS_ROUNDS:

@@ -70,8 +70,7 @@ The review route, in both modes:
   still review it on GitHub. In local-main mode the reviewer also lands it.
 
 On either route, whoever checks the change checks the `Efficient design:` and `Verified:` lines
-of step 4 against the diff (the core rule *Work grows with what changed*); a reviewer who lands
-gets the latter as a proposal.
+of step 4 against the diff; a reviewer who lands gets the latter as a proposal.
 
 **A review's advice** (what need not block) has one outcome, the first that fits
 (`DESIGN_DECISIONS.md`, 2026-12-01): small advice inside the change's scope is fixed before it
@@ -126,15 +125,19 @@ and tracked files a fast-forward already rewrote) when it equals the merge's ver
 
 Write the title and body to a file outside the repository. The body starts with
 `🤖 <model> (<role>):` and holds what changed and why, how it was checked, what is not covered,
-a line `Overlap check: <result>` (step 5), a line `Efficient design: <result>` (the
-`efficient-design` skill; `no part runs repeatedly or over growing data` when that is so), one
-line `Verified: <kind>: <evidence>` (the `verify` skill's step 5 chooses the evidence;
+a line `Overlap check: <result>` (step 5), the `Efficient design:` lines (below), one line
+`Verified: <kind>: <evidence>` (the `verify` skill's step 5 chooses the evidence;
 [verified_line.py](../../scripts/verified_line.py) owns the format, and
 `python3 <plugin>/scripts/verified_line.py check --body-file <file>` exits 0 when it parses), and
-`Closes #<n>` for the issue it finishes (a closing keyword is right here: the merge is the
-verified publication). An issue with a part of its `Check:` not shown gets a `Check open:` line
-(the `verify` skill's step 6) and `Refs #<n>` instead. Draft or ready: draft while an
-independent review is still open.
+`Closes #<n>` for the issue it finishes. An issue with a part of its `Check:` not shown gets a
+`Check open:` line (the `verify` skill's step 6) and `Refs #<n>` instead. Draft or ready: draft
+while an independent review is still open.
+
+**`Efficient design:`** one short line per part that runs repeatedly or over growing data; no
+such part, no line; a small fixed size, only its bound. It gives the ordinary event and the
+heaviest (an edit, a load, everything changing at once), what each grows with, and a
+number, measured where cheap, else counted (items touched at the largest size); say which.
+"Holds" is no line.
 
 ## 5. The overlap check
 
@@ -155,9 +158,6 @@ repository without a GitHub remote.
 - Exit 3 (GitHub not read; any branch hits it lists count as for exit 1): run it again; go on
   without the pull requests and claims only with that limitation stated in the body.
 
-It does not block by itself: the merge on GitHub, or `promote_main.py` in local-main mode, is
-where the branches meet.
-
 ## 6. Ask, or push under a standing grant
 
 **A standing grant** for the push of your own task branch, written where
@@ -169,7 +169,7 @@ mode read from the setting or from GitHub, the pre-push hook installed, no path 
 on the user's word, the overlap result in the body. Whatever it refuses is asked as below.
 
 **Otherwise,** one message to the user: the branch, how many commits, the checks and their
-results, the overlap check's result, the `Efficient design:` line, the pull request title, draft
+results, the overlap check's result, any `Efficient design:` lines, the pull request title, draft
 or ready. Wait for an explicit yes for this push. A yes for an earlier push does not cover this
 one.
 
@@ -201,8 +201,8 @@ Your own pull request, in pull-request mode, until it is merged or the user take
 
 1. **CI monitor.** Where the client watches a session's pull request (the Claude desktop app:
    `set_monitor` with `auto_fix: true` and the pull request's URL), switch it on for the pull
-   request you opened: it wakes the session on a failing check, a merge conflict or a review
-   comment. Never the client's own auto-merge (`set_auto_merge`): merging goes through item 5.
+   request you opened: it wakes the session. Never the client's own auto-merge
+   (`set_auto_merge`): merging goes through item 5.
 2. **Independent review.** A subagent given only the pull request number, and for a
    re-review the links of the earlier findings comments, runs the `review-change` skill and
    posts its verdict for the head commit, on either route of step 1.

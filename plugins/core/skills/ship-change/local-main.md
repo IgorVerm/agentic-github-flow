@@ -124,9 +124,10 @@ missing): right after each landing whoever landed runs, as a call of its own,
 landing that goes out needs its landing comment, so one with `--no-issue` waits for the user.
 - Exit 0: pushed and verified, or nothing to push. Go on with 6 and 7 below.
 - Exit 1: it names each reason, and nothing went out: one landing held back holds the push.
-  Origin ahead: 1 below. A secret or personal data, or GitHub forbids the push: a yes does not
-  help; stop and report. Anything else: ask the user as in 3, with the reasons; their yes covers
-  the range, pushed as in 4.
+  Origin ahead: 1 below. The repository now lands through a pull request: a yes does not help,
+  2 below says what to do. A secret or personal data, or GitHub forbids the push: a yes does not
+  help either; stop and report. Anything else: ask the user as in 3, with the reasons; their yes covers the range, pushed as
+  in 4.
 - Exit 2: nothing was pushed, and what it could not read was not judged. GitHub not read (the
   sandbox, a long issue that timed out): run it again as a call of its own; still so, ask the
   user as in 3, with the reason.

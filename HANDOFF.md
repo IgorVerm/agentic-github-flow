@@ -303,7 +303,7 @@ The method: the `issue-handover` skill's method file (agentic-github-flow-issue-
 section switches on its standing permission in this repository: picking and claiming the next ready
 issue, starting its chat, and archiving chats that pass the worktree check. Pushes, merges and
 ready-marking follow the `ship-change` skill: the user's word, unless a standing grant or the
-`automatic merge` row of §Landing settings says otherwise. Switched on by Igor, 2026-11-11: "zet de
+`automatic merge` or `automatic push` row of §Landing settings says otherwise. Switched on by Igor, 2026-11-11: "zet de
 knop aan" (#51).
 
 | Setting | Value |

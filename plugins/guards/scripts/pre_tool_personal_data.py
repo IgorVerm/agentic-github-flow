@@ -828,7 +828,9 @@ NEW_BLOB = re.compile(r'^index [0-9a-f,]+\.\.([0-9a-f]+)', re.M)
 
 PUSH_DIFF = ['-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c',
              'diff.mnemonicPrefix=false', '-c', 'diff.relative=false', '-c', 'log.showRoot=true',
-             'log', '--no-walk=unsorted', '--stdin', '--cc', '--no-renames', '--no-color', '-U0',
+             # a signature's lines would hide the `@@commit` header (#288)
+             'log', '--no-show-signature', '--no-walk=unsorted', '--stdin', '--cc',
+             '--no-renames', '--no-color', '-U0',
              '--no-ext-diff', '--text', '--no-textconv', '--full-index', '--format=@@commit %H']
 OBJECT_ID = re.compile(r'[0-9a-f]{40}(?:[0-9a-f]{24})?')
 OTHERS_LABEL = "an e-mail address (someone's personal data)"

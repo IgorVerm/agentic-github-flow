@@ -11,8 +11,9 @@ and the common steps of `issue-handover`: leave nothing half-held, make the bran
 and record it, pick the next ready unclaimed issue with its overlap check, start the next chat,
 claim its issue and hand over the brief, push (on the user's yes or under a standing grant), see
 the pull request through to its merge, and archive only after the merge and its cleanup (in
-local-main mode: land the work, tell the user, and archive once it has landed). Every chain
-hands itself over; there is no standing coordinator chat. This skill replaces only the
+local-main mode: land the work, push the landing branch only on the user's yes or where the
+repository switched automatic pushing on, tell the user, and archive once it has landed). Every
+chain hands itself over; there is no standing coordinator chat. This skill replaces only the
 Claude-specific calls of that procedure: the background start with `start_issue_chat.py`, the
 desktop app's session tools and the archive guard hook. It adds two steps of its own: the
 check before the work (*The check first* below), and on the independent local-main route the

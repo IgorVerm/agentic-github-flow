@@ -522,7 +522,8 @@ NEW_BLOB = re.compile(r'^index [0-9a-f,]+\.\.([0-9a-f]+)', re.M)
 # current folder or without its `b/` prefix, a root commit without its diff.
 DIFF_OPTIONS = ['--no-color', '-U0', '--no-ext-diff', '--text', '--no-textconv']
 DIFF_CONFIG = ['-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c',
-               'diff.mnemonicPrefix=false', '-c', 'diff.relative=false', '-c', 'log.showRoot=true']
+               'diff.mnemonicPrefix=false', '-c', 'diff.relative=false', '-c', 'log.showRoot=true',
+               '-c', 'log.showSignature=false']  # its lines would hide the `@@commit` header (#288)
 OBJECT_ID = re.compile(r'[0-9a-f]{40}(?:[0-9a-f]{24})?')
 
 

@@ -397,6 +397,10 @@ class LandingComment(Repo):
             'not opened with Landed': ROBOT + ' Test (author): landed it; overlap: none\n'
                                       'Landed on local main at %s\n' % sha[:10],
             "another commit's sha": self.comment(self.before[:10]),
+            'another sha in the signature': self.comment(sha[:10]).replace(
+                'Test (', 'Landed on local main at %s (' % ('0' * 10), 1),
+            'the sha only further on': self.comment(sha[:10]).replace(
+                'Landed on', 'Landed on local main; was Landed on', 1),
             'another branch': self.comment(sha[:10], branch='editor'),
             'no Overlap': self.comment(sha[:10], overlap=''),
             'an empty overlap result': self.comment(sha[:10], overlap='overlap: ; '),

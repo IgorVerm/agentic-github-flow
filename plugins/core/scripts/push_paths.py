@@ -52,20 +52,25 @@ def held(repo: str, ids: list) -> list:
     extra = [p for p in re.split(r"[,\s]+", row(settings_text(repo), "merge on the user's word")
                                  or "") if p]
     # log.showRoot=false would list no paths for a root commit (one merged in from an orphan
-    # branch), so the user's configuration is pinned here as scan_secrets.py pins it (#180)
+    # branch), so the user's configuration is pinned here as scan_secrets.py pins it (#180);
+    # log.showSignature=true would print a signed commit's check before its header line (#288)
     out = git(repo, ["-c", "core.quotePath=false", "-c", "diff.relative=false",
                      "-c", "log.showRoot=true", "log",
-                     "--no-walk=unsorted", "--stdin", "--cc", "--name-only", "--no-renames", "-z",
-                     "--format=@@commit %H %P"], "".join(c + "\n" for c in commits))
-    found, commit, parent = [], "", ""
+                     "--no-show-signature", "--no-walk=unsorted", "--stdin", "--cc",
+                     "--name-only", "--no-renames", "-z", "--format=@@commit %H %P"],
+              "".join(c + "\n" for c in commits))
+    found, commit, parent, read = [], "", "", set()
     for field in out.split("\0"):  # paths unquoted; a newline may separate header and paths
         field = field[1:] if field.startswith("\n") else field
         if field.startswith("@@commit "):
             shas = field.split()[1:]
             commit, parent = shas[0], (shas[1] if len(shas) > 1 else "")
+            read.add(commit)
         elif field and commit and excluded(field, extra) and not (
                 parent and version_only(repo, parent, commit, field)):
             found.append((field, commit[:12]))
+    if read != set(commits):
+        raise RuntimeError("git log did not list every outgoing commit")
     return found
 
 

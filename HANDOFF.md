@@ -126,8 +126,8 @@ Checked on 2026-11-29.
 - Efficient design (#37): the core skill `efficient-design` is a checklist at design and review
   (work per frame, request or job run grows with what changed, not with all data), and the core
   rule *Work grows with what changed* has the author write an `Efficient design:` line for each
-  part that runs repeatedly, its heaviest event and a number in it (#287; the content:
-  `ship-change` step 4), and the reviewer check it.
+  part that runs repeatedly or over growing data, its heaviest event and a number in it (#287;
+  the content: `ship-change` step 4), and the reviewer check it.
 - Landing modes (#13): finished work lands through a pull request or on local main, detected
   per repository at every landing by `plugins/core/scripts/landing.py` (its header owns the
   rule; a copy in the issue-chats plugin). Where GitHub cannot be asked (gh unreadable inside
@@ -159,8 +159,8 @@ Checked on 2026-11-29.
   `plugins/core/scripts/push_branch.py`, which refuses without the pre-push hook, for a
   protected path or without the overlap line, and pushes with `AGENTIC_GITHUB_FLOW_UNASKED_PUSH`
   set. After the pull request is open, `ship-change` step 8 runs the CI monitor, the
-  independent review, the fixes and the merge; an issue chat stays until the merge and its
-  cleanup (`issue-handover` step 7).
+  independent review (on that route, and always with automatic merging on), the fixes and the
+  merge; an issue chat stays until the merge and its cleanup (`issue-handover` step 7).
 - The unasked push of the landing branch in local-main mode (#281), off unless `HANDOFF.md`
   §Landing settings has `automatic push` | `on`: `plugins/core/scripts/push_landing.py`, which
   takes the landing comment (`landing_comment.py` owns its format) as the proof that a commit

@@ -3,6 +3,27 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Agent-made procedure trimmed: four changes, 2026-12-26
+
+**Decision (the maintainer),** on #289, through the overview chat, chosen there by button:
+"Ja, openen en starten" (yes, open and start it), on the four changes below. Two read-only checks
+of 2026-12-26 found that the prohibitions rest mostly on his words or on real accidents and stay,
+and that the excess is procedure agents added: 49 question cards about pushes and merges in four
+days, and a review asked for small changes too, against his "enkel groter werk" (only larger work).
+**What** (the wording is the implementer's, on #289, not the maintainer's words): (1) his word on
+a merge keeps holding for that pull request while later commits only fix review findings or
+failing checks, or bring the landing branch in, each new head with green checks and, on the
+independent route, an approving review; a commit that makes a gate let more through, a grown
+scope or a third review with findings asks again. (2) The author checks a small, low-risk change;
+`merge_pr.py` still asks for an approving review where it merges by itself. (3) A number or limit
+an agent proposed holds only for the case the maintainer said yes to. (4) The `merged:` comment
+and the sentence on mode and route on the issue go: no script, hook, test or skill reads them.
+What stays open of a `Check:` is said by `cleanup-merged` step 4, as before. **Unchanged:** the
+rules against lost work and leaked secrets, no push, publication or merge without his yes, the
+guards, hooks and permission lists. **Binds:** `rules/core.md` §Work and documents, `ship-change`
+steps 1 and 8, `issue-handover` step 7 and `method.md` §4, `cleanup-merged` step 4,
+`codex-issue-chats`. **Detail:** issue #289.
+
 ## Efficient design: the line names the heaviest event, with a number, 2026-12-26
 
 **Decision (the maintainer),** on #287, through the overview chat: "akkoord" (agreed), on the

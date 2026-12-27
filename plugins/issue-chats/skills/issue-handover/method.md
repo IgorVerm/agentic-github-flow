@@ -27,8 +27,7 @@ and merge on the user's word for that pull request, or through `merge_pr.py` whe
 switched automatic merging on in the repository (`ship-change` steps 6 to 8). So a chat's task
 ends when its branch is *ready to push*: the chat hands over then, without waiting for the push
 or for CI, so the chain goes on. It stays to see its own pull request through (`ship-change`
-step 8: the CI monitor, an independent review, fixes as new commits, the merge) and leaves the
-sidebar only after the merge and its cleanup.
+step 8) and leaves the sidebar only after the merge and its cleanup.
 
 **In local-main mode** (the core plugin's `landing.py` decides per repository, `ship-change`
 step 1): a chat's task ends when its work has *landed* on the local landing branch (the
@@ -221,14 +220,10 @@ Each issue chat runs this:
    does not apply).
 4. **Push, see it through, and leave:** when the user says yes, in a later turn, or right
    after a push under a grant, the chat pushes and opens the pull request (`ship-change`
-   step 7) and comments `pull request opened: #<n>` on the issue. Then `ship-change` step 8:
-   the CI monitor on, a review subagent given only the pull request number, findings as new
-   commits and a new review, the wait for CI; with automatic merging switched on,
-   `merge_pr.py --ready` merges, otherwise the chat tells the user the pull request is ready to
-   merge and waits for their word in a later turn. After the merge: `cleanup-merged`, a signed
-   `merged: #<n> at <commit>` comment on the issue, its own live work ended, the worktree check,
-   the archive. Without a yes for the push it stays; the user can say push in it at any time, or
-   tell it what to change first.
+   step 7) and comments `pull request opened: #<n>` on the issue. Then `ship-change` step 8,
+   up to the merge by `merge_pr.py` or on the user's word in a later turn. After the merge:
+   `cleanup-merged`, its own live work ended, the worktree check, the archive. Without a yes for
+   the push it stays; the user can say push in it at any time, or tell it what to change first.
 
 Why that order. The claim and the brief name the issue, so the next chat reads its state from
 GitHub, not from a document. The CLI starts the next chat, not this one's `start_session`, so it

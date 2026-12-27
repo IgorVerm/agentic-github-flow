@@ -42,8 +42,8 @@ ask the user where the policy is and which data may go into a prompt, and follow
 - **Measure instead of guessing.** A claim about performance, counts or behaviour comes from a
   measurement when one is cheap; report the number and its source, and label estimates.
 - **Work grows with what changed** (the `efficient-design` skill). For a part that runs
-  repeatedly, your `Efficient design:` line names the heaviest event and a number; a reviewer
-  checks it. Needless work on all data goes back without a stated bound.
+  repeatedly or over growing data, your `Efficient design:` line names the heaviest event and a
+  number; a reviewer checks it. Needless work on all data goes back without a stated bound.
 - **Code and git are the current state; documents explain why.** Before you rely on a path,
   command or count a document names, check it exists and correct the document if not.
 - **Fix the cause** with the smallest change that is correct at the layer where it lives.
@@ -104,7 +104,8 @@ Agents have destroyed hours of uncommitted work with `reset --hard` and `checkou
 - **Each repository keeps the same few documents** (the `repo-docs` skill has the layout and
   the skill standard); a change that makes one untrue updates it in the same change.
 - **The user, or the maintainers the repository names, decides.** Record a ruling in
-  `DESIGN_DECISIONS.md` with their words.
+  `DESIGN_DECISIONS.md` with their words. A number or limit an agent proposed holds only for the
+  case they said yes to; elsewhere it is a new proposal, named as yours.
 
 ## Memory
 

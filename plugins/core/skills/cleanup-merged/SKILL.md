@@ -54,10 +54,10 @@ the scripts read it themselves.
    close it with a signed comment naming the pull request and the merge commit, or in local-main
    mode `Landed in <landing sha>; verified on remote <landing> at <remote tip>.` with what landed
    and the checks. Resolved in part: comment what remains and leave it open.
-   Record in the signed comment each branch the sweep printed as DELETED that had a remote
-   copy or belongs to that issue, with its head SHA: the SHA is the way back until git prunes
-   the commit. Branches that existed only locally and belong to no such issue are not
-   published; they go in the report. Open no issue just to hold SHAs.
+   A signed comment this step posts records each branch the sweep printed as DELETED that had a
+   remote copy or belongs to that issue, with its head SHA: the SHA is the way back until git
+   prunes the commit. No comment due, or a branch only local and of no such issue: the report
+   alone. Open no issue just to hold SHAs.
    A closed issue keeps no question label: when its labels show one, remove it with
    `gh issue edit <n> --remove-label <label>` (the question label of the `open-issue` skill).
 5. **Report** what was removed and what was kept, with the reasons, and every DELETED branch

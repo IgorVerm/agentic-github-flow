@@ -91,8 +91,7 @@ options: [install.md, step 2](install.md#2-ask-the-decisions)):
 
 ## How finished work lands
 
-At every landing the agent checks how the repository lands work, and says on the issue what it
-found:
+At every landing the agent checks how the repository lands work:
 
 - **Pull request:** the agent pushes its branch and opens a pull request, and you (or your
   team's reviewers) merge it. This is the mode for every team's repository, and whenever

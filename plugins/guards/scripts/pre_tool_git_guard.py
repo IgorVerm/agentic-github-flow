@@ -67,6 +67,11 @@ plugin's hooks.json runs it for Bash and for the terminal tool (`mcp__*__run_in_
 which gets no permission rules. tests/claude_git_rules.py checks the rules and this mode
 together against the rules as they stood before #33, each in some fifty spellings.
 
+The question for a `gh api` call with a method or a field comes from the permission rules, which
+carry no text and miss some spellings (`gh api -f a=b <path>`, `-fa=b`). For a call with either
+this hook adds a note for the chat that names gh_read.py, the script that only reads (#293),
+where it is installed; it decides nothing about the call.
+
 How it fails in Claude Code, where the `git -C` spellings now rest on this hook alone: a missing
 script makes Python exit 2, which blocks every Bash call; a crash before main() (a broken
 import) exits 1, which Claude Code lets through unchecked. Errors inside main() pass on purpose
@@ -83,7 +88,7 @@ Usage as a hook: reads JSON on stdin (`--claude` for Claude Code). For tests:
 `pre_tool_git_guard.py [--claude] --check '<command>'` prints the reason and exits 2 for a
 block, 3 for an ask (`--claude` only), or exits 0.
 """
-import bisect, json, re, shlex, sys, time
+import bisect, json, os, re, shlex, sys, time
 
 SHELLS = {'sh', 'bash', 'zsh', 'dash', 'ksh'}
 INTERPRETERS = {'python', 'python3', 'node', 'perl', 'ruby'}
@@ -1634,6 +1639,22 @@ def check_ask(command):
     return judge_ask(command)
 
 
+GH_READ = '~/.agentic-github-flow/plugins/core/scripts/gh_read.py'
+GH_READ_NOTE = (
+    'A `gh api` call with a method or a field waits for the user. For one that only reads, use '
+    "`python3 %s '<path>?<query string>'` (also --paginate) or `python3 %s graphql -f "
+    "query='<text>'` (also variables), as a call of its own: it takes --jq too, and cannot "
+    'write.' % (GH_READ, GH_READ))
+
+
+def names_gh_read(command):
+    """Whether to tell the chat of gh_read.py (#293). A note, never a decision: the text is only
+    searched, so a wrong guess costs one sentence."""
+    return bool(re.search(r'\bgh\s+api\s', command)
+                and re.search(r'\s(?:-X|-f|-F|--method|--field|--raw-field)', command)
+                and os.path.isfile(os.path.expanduser(GH_READ)))
+
+
 def main():
     args = sys.argv[1:]
     claude = '--claude' in args
@@ -1673,6 +1694,9 @@ def main():
                   sys.stdout)
         return 0
     if not reason:
+        if claude and args[:1] != ['--check'] and names_gh_read(command):
+            json.dump({'hookSpecificOutput': {'hookEventName': 'PreToolUse',
+                                              'additionalContext': GH_READ_NOTE}}, sys.stdout)
         return 0
     sys.stderr.write(
         'Blocked by the git guard (agentic-github-flow rules, §Git): this command %s. '

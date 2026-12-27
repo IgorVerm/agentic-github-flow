@@ -51,8 +51,8 @@ user's request supplies it.
   integrator has accepted the hand-over. In the author's turn, before `issue-handover` step 3:
   1. **Freeze the source:** the branch clean at an exact commit S, and the hand-over of §2 step 1
      on the issue: S in full, the branch, the worktree, the checks and the evidence paths, what
-     is not covered, the `Efficient design:`, `Proposed Verified:` and `Proposed Check open:`
-     lines. Write nothing more to the branch.
+     is not covered, any `Efficient design:` lines, the `Proposed Verified:` line and any
+     `Proposed Check open:` lines. Write nothing more to the branch.
   2. **Look first:** in `list_threads`, any integrator of this issue. One at S: go to 4 with it;
      if it had sent S back, first send it the URL of the new hand-over at S and the ask to accept
      anew before it lands (`send_message_to_thread`): in 4 only an acceptance after that message
@@ -92,9 +92,8 @@ user's request supplies it.
   its own.
 - **Status:** report in this chat; the issue's claim and state comments keep their duties. Do
   not send routine status to other chats.
-- **Archive:** after the merge, the cleanup, the `merged:` comment and the worktree check
-  (`chat_archivable.py` says `ok`; `issue-handover` step 7), or in local-main mode after the landing comment
-  and that check, use `set_thread_archived`, only within the settings section's grant or the user's
+- **Archive:** after the merge, the cleanup and the worktree check (`chat_archivable.py` says
+  `ok`; `issue-handover` step 7), or in local-main mode after the landing comment and that check, use `set_thread_archived`, only within the settings section's grant or the user's
   request. Archiving a Codex chat and removing a worktree are separate: never use `archive_worktree`
   or a deletion for repository cleanup; that is the `cleanup-merged` skill after the merge.
 - **Fallback:** when tools or authorization are missing, keep the prepared brief and the exact

@@ -55,7 +55,7 @@ landing, when the repository keeps `archive_implementations.md`, add its line
 ```text
 🤖 <model> (<role>): Landed on local <landing> at <sha>: <what>; checks: <what ran, result>; overlap: <result>
 
-Efficient design: <SKILL step 4: a line per part, or none>
+Efficient design: <SKILL step 4; one such line per part, no part no line>
 Verified: <kind>: <evidence>
 ```
 

@@ -126,8 +126,8 @@ Checked on 2026-11-29.
 - Efficient design (#37): the core skill `efficient-design` is a checklist at design and review
   (work per frame, request or job run grows with what changed, not with all data), and the core
   rule *Work grows with what changed* has the author write an `Efficient design:` line for each
-  part that runs repeatedly, its heaviest event and a number in it (#287; the content:
-  `ship-change` step 4), and the reviewer check it.
+  part that runs repeatedly or over growing data, its heaviest event and a number in it (#287;
+  the content: `ship-change` step 4), and the reviewer check it.
 - Landing modes (#13): finished work lands through a pull request or on local main, detected
   per repository at every landing by `plugins/core/scripts/landing.py` (its header owns the
   rule; a copy in the issue-chats plugin). Where GitHub cannot be asked (gh unreadable inside
@@ -159,8 +159,8 @@ Checked on 2026-11-29.
   `plugins/core/scripts/push_branch.py`, which refuses without the pre-push hook, for a
   protected path or without the overlap line, and pushes with `AGENTIC_GITHUB_FLOW_UNASKED_PUSH`
   set. After the pull request is open, `ship-change` step 8 runs the CI monitor, the
-  independent review, the fixes and the merge; an issue chat stays until the merge and its
-  cleanup (`issue-handover` step 7).
+  independent review (on that route, and always with automatic merging on), the fixes and the
+  merge; an issue chat stays until the merge and its cleanup (`issue-handover` step 7).
 - The unasked push of the landing branch in local-main mode (#281), off unless `HANDOFF.md`
   §Landing settings has `automatic push` | `on`: `plugins/core/scripts/push_landing.py`, which
   takes the landing comment (`landing_comment.py` owns its format) as the proof that a commit
@@ -206,7 +206,7 @@ Checked on 2026-11-29.
 | `full` | `python3 tests/run_all.py` |
 | `drive` | `none`: the tests already run the real hooks, installer and scripts |
 | `check paths` | `tests/**` |
-| `critical paths` | `plugins/guards/*`, `plugins/core/scripts/merge_pr.py`, `plugins/core/scripts/push_branch.py`, `plugins/core/scripts/push_paths.py`, `plugins/core/scripts/push_landing.py`, `plugins/core/scripts/landing_comment.py`, `plugins/core/scripts/landing.py`, `plugins/core/scripts/review_verdict.py`, `templates/pre-push`, `tools/installer.py`, `install.sh`, `install.ps1`, `rules/*`, `plugins/*/.claude-plugin/*`, `plugins/*/.codex-plugin/*`, `.claude-plugin/marketplace.json`, `plugins/*/skills/*`, `plugins/security/scripts/scan_secrets.py`, `plugins/core/scripts/verified_line.py`, `plugins/core/scripts/remove_merged_worktree.py`, `plugins/*/scripts/work_proof.py`, `plugins/core/scripts/delete_merged_branch.py`, `plugins/core/scripts/merge_landing.py`, `plugins/core/scripts/promote_main.py`, `plugins/core/scripts/clone_dedupe_worktree.py`, `plugins/issue-chats/scripts/archive_guard.py`, `plugins/issue-chats/scripts/chat_archivable.py`, `plugins/issue-chats/scripts/run-guard.sh`, `plugins/issue-chats/scripts/landing.py`, `plugins/issue-chats/hooks/hooks.json`, `plugins/issue-chats/scripts/start_issue_chat.py`, `plugins/codex/scripts/*`, `plugins/security/scripts/audit_dependencies.py`, `templates/gitignore-secrets`, `plugins/security/scripts/gitignore-secrets`, `.agents/plugins/marketplace.json`, `.github/workflows/*`, `tests/run_all.py`, `tests/repo_checks.py`, `.gitattributes`, `plugins/core/scripts/verify.py`, `plugins/core/scripts/verify_report.py`, `tests/check_triggers.json`, `plugins/core/scripts/new_worktree.py`, `plugins/issue-chats/scripts/overview_state.py`, `plugins/issue-chats/scripts/handover_note.py`, `tools/remove_reaching_rules.py`, `tools/sync_copies.py`, `docs/install.md`, `plugins/*/scripts/repo_trust.py` |
+| `critical paths` | `plugins/guards/*`, `plugins/core/scripts/merge_pr.py`, `plugins/core/scripts/push_branch.py`, `plugins/core/scripts/push_paths.py`, `plugins/core/scripts/push_landing.py`, `plugins/core/scripts/landing_comment.py`, `plugins/core/scripts/landing.py`, `plugins/core/scripts/review_verdict.py`, `templates/pre-push`, `tools/installer.py`, `install.sh`, `install.ps1`, `rules/*`, `plugins/*/.claude-plugin/*`, `plugins/*/.codex-plugin/*`, `.claude-plugin/marketplace.json`, `plugins/*/skills/*`, `plugins/security/scripts/scan_secrets.py`, `plugins/core/scripts/verified_line.py`, `plugins/core/scripts/remove_merged_worktree.py`, `plugins/*/scripts/work_proof.py`, `plugins/core/scripts/delete_merged_branch.py`, `plugins/core/scripts/merge_landing.py`, `plugins/core/scripts/promote_main.py`, `plugins/core/scripts/clone_dedupe_worktree.py`, `plugins/issue-chats/scripts/archive_guard.py`, `plugins/issue-chats/scripts/chat_archivable.py`, `plugins/issue-chats/scripts/run-guard.sh`, `plugins/issue-chats/scripts/landing.py`, `plugins/issue-chats/hooks/hooks.json`, `plugins/issue-chats/scripts/start_issue_chat.py`, `plugins/codex/scripts/*`, `plugins/security/scripts/audit_dependencies.py`, `templates/gitignore-secrets`, `plugins/security/scripts/gitignore-secrets`, `.agents/plugins/marketplace.json`, `.github/workflows/*`, `tests/run_all.py`, `tests/repo_checks.py`, `.gitattributes`, `plugins/core/scripts/verify.py`, `plugins/core/scripts/verify_report.py`, `tests/check_triggers.json`, `plugins/core/scripts/new_worktree.py`, `plugins/issue-chats/scripts/overview_state.py`, `plugins/issue-chats/scripts/handover_note.py`, `tools/remove_reaching_rules.py`, `tools/sync_copies.py`, `docs/install.md`, `plugins/*/scripts/repo_trust.py`, `plugins/core/scripts/gh_read.py` |
 | `verification gate` | `observe` |
 | `removed checks` | `maintainer` |
 | `check triggers` | `tests/check_triggers.json` |
@@ -227,6 +227,7 @@ Checked on 2026-11-29.
 - `plugins/*/.claude-plugin/*`: silent: the Claude Code manifests; a version out of step leaves every installed copy on old files (both clients cache plugins per version), a broken manifest keeps the plugin, the guards among them, from loading.
 - `plugins/*/.codex-plugin/*`: silent: the Codex manifests, with the same loss in Codex.
 - `plugins/*/scripts/repo_trust.py`: loss: decides whether an excluded script, running outside the Claude Code sandbox, may run git in another repository and with which settings (#220); a miss runs a command that a sandboxed call wrote into that repository's configuration or hooks, outside the sandbox, with everything the person can reach, keys included.
+- `plugins/core/scripts/gh_read.py`: loss: reads GitHub under a standing permission, outside the sandbox and without a question; a miss lets an agent write or delete on GitHub with the user's login, or read a token out of the environment, while nobody is asked.
 - `.claude-plugin/marketplace.json`: silent: the Claude Code marketplace: which plugins exist, where and at which version; a miss leaves users without a plugin, the guards among them, or on its old files.
 - `plugins/*/skills/*`: gate: the procedures both clients load in every user's sessions (landing, review, cleanup, verification); a skill outside what both accept is not loaded, and a wrong step leads agents to push, merge or remove work the way the gates were meant to stop.
 - `plugins/security/scripts/scan_secrets.py`: loss: the secret scan of the pre-push hook, the `review-security` skill and `tests/repo_checks.py`; a miss lets a committed secret leave the machine.
@@ -292,6 +293,7 @@ live here); the paths that merge only on the user's word still do.
 |---|---|
 | landing | `pull request` |
 | automatic merge | `on` |
+| merge on the user's word | `plugins/core/scripts/gh_read.py` |
 
 `main` is protected on GitHub by the ruleset "main: pull request and CI on three platforms"
 (id 26891172, active since 2026-11-09, read 2026-11-30 with

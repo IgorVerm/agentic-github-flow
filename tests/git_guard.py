@@ -8,9 +8,10 @@ BLOCK lists commands the core rules' §Git forbids, in the spellings the Codex p
 messages that merely mention a forbidden command, which must pass. The hook contract (JSON on
 stdin, exit 2 to block) is exercised for one case of each kind. Under `--claude` (Claude Code,
 #33) ASK lists what the user approves per call (exit 3 with --check, "ask" on stdout as a hook),
-CLAUDE_PASS commits whose message names an asked command, and every BLOCK stays blocked.
+CLAUDE_PASS commits whose message names an asked command, and every BLOCK stays blocked. The
+note that names gh_read.py for a `gh api` call decides nothing (#293).
 """
-import json, os, subprocess, sys, time
+import json, os, subprocess, sys, tempfile, time
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plugins', 'guards', 'scripts',
                     'pre_tool_git_guard.py')
@@ -570,6 +571,32 @@ event = {'tool_name': 'mcp__terminal__run_in_terminal', 'tool_input': {'command'
 if subprocess.run([sys.executable, HOOK, '--claude'], input=json.dumps(event), capture_output=True,
                   text=True).returncode != 2:
     failures.append('hook contract (--claude): the terminal tool is judged like Bash')
+
+# #293: a `gh api` call with a method or a field gets a note that names gh_read.py, where that is
+# installed, and never a decision
+with tempfile.TemporaryDirectory() as home:
+    script = os.path.join(home, '.agentic-github-flow', 'plugins', 'core', 'scripts', 'gh_read.py')
+    env = dict(os.environ, HOME=home, USERPROFILE=home)
+
+    def note(command):
+        r = subprocess.run([sys.executable, HOOK, '--claude'], env=env, capture_output=True, text=True,
+                           input=json.dumps({'tool_name': 'Bash', 'tool_input': {'command': command}}))
+        return r.returncode, json.loads(r.stdout)['hookSpecificOutput'] if r.stdout else None
+    read = "gh api graphql -f query='{viewer{login}}'"
+    if note(read) != (0, None):
+        failures.append('a note names gh_read.py where it is not installed')
+    os.makedirs(os.path.dirname(script))
+    open(script, 'w').close()
+    for command in (read, 'gh api -X GET rate_limit', 'gh api repos/o/r/issues --method POST -f title=x'):
+        code, said = note(command)
+        if code != 0 or 'gh_read.py' not in (said or {}).get('additionalContext', '') \
+                or 'permissionDecision' in said:
+            failures.append('no note, or a decision, for: ' + command)
+    for command in ('gh api repos/o/r', 'gh pr list -R o/r', 'python3 gh_read.py graphql -f query={a}'):
+        if note(command) != (0, None):
+            failures.append('a note for: ' + command)
+    if note('git reset --hard; ' + read)[0] != 2:
+        failures.append('a block does not win over the note')
 
 if failures:
     print('\n'.join(failures)); sys.exit(1)

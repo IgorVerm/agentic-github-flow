@@ -200,20 +200,15 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    a push under a grant, in the turn of step 6):
    1. **Push** as `ship-change` step 7 says, unless step 2 did, and a signed comment on the
       issue whose text after the signature opens with `pull request opened: #<number>`.
-   2. **See it through:** `ship-change` step 8, in the foreground of the turn: the CI monitor on,
-      a review subagent given only the pull request number, findings and failures as new
-      commits (pushed under the grant without asking, else each push on the user's yes), the
-      wait for CI. With automatic merging switched on, `merge_pr.py <n> --ready` merges. Without
-      it, or on a refusal that step 8 item 5 leaves to the user, tell them what waits for their
-      word and why, and end the turn; the chat merges in the turn of their word. Any other refusal
-      (a red check, requested changes) is more work of item 2.
+   2. **See it through:** `ship-change` step 8, in the foreground of the turn. Where its item 5
+      waits for the user's word, tell them what waits and why, and end the turn; the chat merges
+      in the turn of their word, or later while that word holds. Any other refusal of
+      `merge_pr.py` (a red check, requested changes) is more work of item 2.
    3. **After the merge:** the `cleanup-merged` skill for this chat's worktree, with `-C
       <primary checkout>`: exit 1 `KEPT … in use by process` is expected while this chat runs
       in it, a later sweep takes it,
       then what the skill that owns another plugin's settings row adds after a
-      cleanup (load that skill), then a signed comment on the issue whose
-      text after the signature opens with `merged: #<number> at <merge commit>`, with what
-      cleanup removed and kept.
+      cleanup (load that skill). What cleanup removed and kept goes in your report.
    4. **Archive:** end your own live work (above), rerun the worktree check (`ok` once the
       worktree is gone or its commits are in the default branch), call `get_session "self"`, and
       `archive_session` with `session_id: "self"` and a short `reason`. No detach first (method.md

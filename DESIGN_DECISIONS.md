@@ -3,6 +3,23 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## A chat at work is written to by name, and a hand-over waits for its own helpers, 2026-12-28
+
+**Decision (the maintainer),** on #299, through the overview chat, chosen there by button:
+"Antwoorden op tijd (Recommended)" (answers in time) and "Eerst controleurs afwachten" (wait for
+the reviewers first). **Why the answers were late:** the desktop app holds a message to a chat's
+`local_…` id until that chat's turn ends. Of 559 such messages to a chat at work about 515 arrived
+at a turn's end, about 240 after more than 5 minutes, the longest after ten hours; of the 19 sent by
+name and read mid-turn the median was 18 seconds. **What** (the form is the implementer's, on #299,
+not the maintainer's words): the sender uses the name, with the ruling on the issue first; the
+receiver looks at its issue at four moments, about 5 calls per hour of work; a hand-over before the
+branch is ready waits for its own subagents and runs, or names each under `Not judged yet:`, and
+stops one that writes in the worktree. **Not shown by the task check:** that the receiver's
+sentence changes anything: fresh subagents looked at the issue with the old text too, in all four
+cases, while in 4 of 7 long waits in practice the chat read no issue at all. **Rejected:** a hook
+that asks GitHub (a call per tool call, or a loop, for what the name already solves). **Binds:**
+`issue-handover` and its `method.md` §4, §5, §6 and §8. **Detail:** issue #299.
+
 ## GitHub reads go through a script that cannot write, 2026-12-26
 
 **Decision (the maintainer),** chosen twice by button, through the overview chat: "Stoppen,

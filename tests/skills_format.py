@@ -34,7 +34,7 @@ PLAIN_NEVER_FIRST = '[]{}>|*&!%@`,?-#'  # YAML indicators that cannot start a pl
 BODY_BUDGET = {
     'archive-finished-chats': 6157, 'check-web-deploy': 5275, 'cleanup-merged': 8854,
     'codex-issue-chats': 8249, 'codex-worker': 10840, 'efficient-design': 3626,
-    'issue-handover': 19631, 'open-issue': 3784, 'repo-docs': 3563, 'requirements': 7196,
+    'issue-handover': 19963, 'open-issue': 3784, 'repo-docs': 3563, 'requirements': 7196,
     'review-change': 6488, 'review-security': 5907, 'ship-change': 15640, 'spec-first': 1313,
     'verify': 5252,
 }

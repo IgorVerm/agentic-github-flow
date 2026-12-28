@@ -66,8 +66,8 @@ the side-chat reason above decides.
 what it proved; then `git switch --detach origin/<default branch>` in its worktree, since the
 worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is closed.
 
-1. **Leave nothing half-held.** Runs and agents: *End your own live work* (1), (2). Run the
-   hand-over extras.
+1. **Leave nothing half-held.** Look at the issue for newer comments (method.md §4 step 2). Runs
+   and agents: *End your own live work* (1), (2). Run the hand-over extras.
    Commit verified work on the task branch, each commit a call of its own
    (`git commit -m "…" -- <paths>`); a fix is a new commit, never `--amend`. Anything
    uncommitted stops the hand-over: name it.
@@ -161,9 +161,8 @@ worktree check reads HEAD. A `cleanup-merged` sweep deletes it once the issue is
    step 5.1, or the one in flight the issue's state comment names; absolute paths into it, and
    `request_directory` with its path when a file tool refuses it; never the primary checkout.
    Then: the issue number and why it is next, its check, that this skill and method.md §4 step 1
-   govern its start (read, check the claim, the design note when the claim names an overlap or
-   the issue is labelled `type:design-first`, housekeeping, the requirements stop), that it
-   brings the landing branch in, during the work as at the landing, only with the core plugin's
+   govern its start, that it looks at its issue for newer comments at the moments of §4 step 2,
+   that it brings the landing branch in, during the work as at the landing, only with the core plugin's
    `merge_landing.py` (`ship-change` step 2), never a bare `git merge`, what a settings row of
    another plugin changes for this issue (load the skill that owns that row), that it
    pushes only as `ship-change` says, and that a question for the user that the work waits on
@@ -235,16 +234,19 @@ and a later `archive-finished-chats` archives this one once its work is on GitHu
 local-main mode: landed).
 
 **A hand-over before the branch is ready** (context limit, two failed corrections) keeps the
-issue: commit what is verified, a signed state comment on the issue (branch, worktree, head
-commit, what is checked (last command, result), what is uncertain, the next step, and two lists:
+issue. First look at the issue for newer comments and wait for this chat's own subagents and runs
+(*End your own live work* (1), (2)), also past the context limit; a finding goes in the state
+comment and the hand-over goes on. One it cannot wait for stands there under `Not judged yet:`,
+with who reads its result; one that writes in this worktree is stopped, its leftovers committed
+apart as `unverified: …`. Then commit what is verified, a signed state comment on the issue
+(branch, worktree, head commit, what is checked (last command, result), what is uncertain, the next step, and two lists:
 `Read:` the places that step needs, as function, file, lines and what was found there; `No need
 to read:` what did not matter and why), then step 5 for the same issue with `--handover` and a
-new claim comment naming the new chat and its worktree. The brief points to the lists: those
-places first, then wider if needed. **In place** (this chat's own worktree, only when
-`get_session "self"` shows no `worktreePath`): after "delivered", archive this chat (`get_session "self"`, `archive_session "self"`, reason `handed #<issue> over in place to
-local_<id>`). **With a `worktreePath`**: a new worktree on a branch from this chat's head, and
-no archive now. In full, also for an idle chat or a refused archive: method.md, the section of
-the same name.
+new claim comment naming the new chat and its worktree. The brief points to the lists. **In place** (this chat's own worktree, only when
+`get_session "self"` shows no `worktreePath`): after "delivered", and once a judge or run left
+running has reported, archive this chat (`archive_session "self"`, reason `handed #<issue> over in
+place to local_<id>`). **With a `worktreePath`**: a new worktree on a branch from this chat's head, and
+no archive now. In full: method.md, the section of the same name.
 
 **The overview chat** hands over by that route, without the lists, in place, on its standing
 issue, and reads the issue only with `overview_state.py`, never its thread; the rollover and the

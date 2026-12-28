@@ -235,17 +235,18 @@ local-main mode: landed).
 
 **A hand-over before the branch is ready** (context limit, two failed corrections) keeps the
 issue. First look at the issue for newer comments and wait for this chat's own subagents and runs
-(*End your own live work* (1), (2)), also past the context limit. One it cannot wait for stands in
-the state comment under `Not judged yet:`, with who reads its result; one that writes in this
-worktree is stopped. Then commit what is verified, a signed state comment on the issue (branch, worktree, head
-commit, what is checked (last command, result), what is uncertain, the next step, and two lists:
+(*End your own live work* (1), (2)), also past the context limit; a finding goes in the state
+comment and the hand-over goes on. One it cannot wait for stands there under `Not judged yet:`,
+with who reads its result; one that writes in this worktree is stopped, its leftovers committed
+apart as `unverified: …`. Then commit what is verified, a signed state comment on the issue
+(branch, worktree, head commit, what is checked (last command, result), what is uncertain, the next step, and two lists:
 `Read:` the places that step needs, as function, file, lines and what was found there; `No need
 to read:` what did not matter and why), then step 5 for the same issue with `--handover` and a
 new claim comment naming the new chat and its worktree. The brief points to the lists. **In place** (this chat's own worktree, only when
-`get_session "self"` shows no `worktreePath`): after "delivered", archive this chat (`get_session "self"`, `archive_session "self"`, reason `handed #<issue> over in place to
-local_<id>`). **With a `worktreePath`**: a new worktree on a branch from this chat's head, and
-no archive now. In full, also for an idle chat or a refused archive: method.md, the section of
-the same name.
+`get_session "self"` shows no `worktreePath`): after "delivered", and once a judge or run left
+running has reported, archive this chat (`archive_session "self"`, reason `handed #<issue> over in
+place to local_<id>`). **With a `worktreePath`**: a new worktree on a branch from this chat's head, and
+no archive now. In full: method.md, the section of the same name.
 
 **The overview chat** hands over by that route, without the lists, in place, on its standing
 issue, and reads the issue only with `overview_state.py`, never its thread; the rollover and the

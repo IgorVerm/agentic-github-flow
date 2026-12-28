@@ -16,9 +16,10 @@ receiver looks at its issue at four moments, about 5 calls per hour of work; a h
 branch is ready waits for its own subagents and runs, or names each under `Not judged yet:`, and
 stops one that writes in the worktree. **Not shown by the task check:** that the receiver's
 sentence changes anything: fresh subagents looked at the issue with the old text too, in all four
-cases, while in 4 of 7 long waits in practice the chat read no issue at all. **Rejected:** a hook
-that asks GitHub (a call per tool call, or a loop, for what the name already solves). **Binds:**
-`issue-handover` and its `method.md` §4, §5, §6 and §8. **Detail:** issue #299.
+cases, while in 4 of 7 long waits in practice (the eight traced, two overlapping ones as one) the
+chat read no issue at all. **Rejected:** a hook that asks GitHub (a call per tool call, or a loop,
+for what the name already solves). **Binds:** `issue-handover` and its `method.md` §4, §5, §6 and
+§8. **Detail:** issue #299.
 
 ## GitHub reads go through a script that cannot write, 2026-12-26
 

@@ -22,7 +22,7 @@ moment, the old text found the gap as well (3 of 3). **Left as it is:** closing 
 and the form of the lines (#283 covers them), and that the review, not the `Verified:` line, finds
 faults. **Rejected:** a script that compares `full` with the workflows; an extra run before every
 `full` to find expected values a change makes stale. **Binds:** `verify` step 2 and
-`writing-the-section.md`, `ship-change` `local-main.md` §2, `issue-handover` `method.md` §8.
+`writing-the-section.md`, `ship-change` step 8 and `local-main.md` §2, `issue-handover` `method.md` §8.
 **Detail:** issue #300.
 
 ## A chat at work is written to by name, and a hand-over waits for its own helpers, 2026-12-28

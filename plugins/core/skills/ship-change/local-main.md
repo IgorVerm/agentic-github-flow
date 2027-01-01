@@ -92,8 +92,9 @@ to you, until the push; with an open part it stays open after it too (§5).
    `merge_landing.py` for both merges (SKILL step 2). Conflicts whose combined intent is unclear go back to the
    author or the user. A merge commit commits the whole reviewed merge index: stage the resolved
    paths by name, read the complete staged diff, then commit without paths. The full gate runs on
-   that result M, then the overlap check, then `promote_main.py <M>`. Its refusals are handled
-   as in §1: a moved landing branch is merged into the integration branch and checked per §3.
+   that result M (an open question first: the `verify` skill's step 2), then the overlap check,
+   then `promote_main.py <M>`. Its refusals are handled as in §1: a moved landing branch is
+   merged into the integration branch and checked per §3.
 4. **It records** on the issue through that call, which posts the file once it landed:
    §1's landing comment, signed by the reviewer, with the landing branch's commit
    before, S, which commit each check covered, any `Efficient design:` lines as checked, and

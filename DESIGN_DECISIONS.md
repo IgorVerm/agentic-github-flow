@@ -14,7 +14,8 @@ been asked about and then turned down. **What** (the form is the implementer's, 
 maintainer's words): (A) at the first writing and at every audit `full` is compared with every
 check the repository holds, and runs each one it can, also one a document leaves to a person; only
 what it cannot run gets a line with the reason. (B) a question to the user already open whose
-answer can change what lands goes to them before `full`. **Shown by fresh subagents** on made-up
+answer can change what lands goes to them before `full`; where `full` is CI's, the push goes on
+and the merge waits. **Shown by fresh subagents** on made-up
 cases, old text against new: for A with hand-run checks named in a document 0 of 2 against 2 of 2;
 for B, as overview chat and as integrator, 0 of 2 against 2 of 2. Where no document named a
 moment, the old text found the gap as well (3 of 3). **Left as it is:** closing with an open part

@@ -637,6 +637,8 @@ every repository that uses issue chats (`DESIGN_DECISIONS.md`, 2026-11-27, #168)
   its owning issue (§5), so every hand-over's state comment stays among the newest 100 that
   `overview_state.py` reads. The question hook (`question_label.py`) exempts the issue with the
   overview label: a question of the overview's own (a push, a choice) needs no label there.
+- **A finished chat's report** is read for its questions to the user before anyone is sent to
+  land the work: the `verify` skill's step 2 says which go to the user first.
 - **An answer for a chat at work** goes on that chat's issue first, then to the chat by name (§5).
 - **A chat that waits on a permission prompt** is recorded by the plugin's `Notification` hook
   (`waiting_prompt.py`, whose header owns the details, #248). The overview keeps one

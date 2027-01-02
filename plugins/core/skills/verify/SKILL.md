@@ -17,19 +17,20 @@ occasion confirms what its author already believed.
 2. **Choose the evidence in proportion:** the issue's own check first; then none for
    documentation, `fast` for most changes, `full` for a change under `critical paths`. A
    repository whose own documents say when `full` runs follows those. Any other without CI runs
-   `full` before every landing. Any other in pull-request mode, where a CI check the merge
-   waits for runs the `full` command on every pull request, has its `full` evidence in that
-   run: run `fast` locally, and `full` only for a stated reason, such as a CI failure to
-   reproduce or a change to that CI run itself.
+   `full` before every landing; where a CI check the merge waits for runs the `full` command on
+   every pull request, that run is the `full` evidence: run `fast` locally, and `full` only for
+   a stated reason (a CI failure to reproduce, a change to that CI run).
+   **An open question first:** one to the user, on the issue or in the author's report, whose
+   answer can change what lands goes to them before `full`. Until the answer, `full` runs only
+   on a candidate it cannot change; where `full` is CI's, the push goes on and the merge waits.
 3. **Run `fast` while working and before every push** with
    `python3 <plugin>/scripts/verify.py fast` ([verify.py](../../scripts/verify.py); `<plugin>`
    is the folder two levels above this skill's folder). In a staged tree without a remote, pass
    `--base <sha>`, the merge base computed where the landing branch is fetched, and
-   `--record <file>`, then `verify.py import <file>` there. Fix what fails; after two failed
-   corrections of the same problem, stop and report.
+   `--record <file>`, then `verify.py import <file>` there. Fix what fails.
 4. **A check made for this issue goes on the issue** when it first fails, before the fix: a
-   signed comment with the check in a code block and the command that runs it, and there it
-   stays. It is a script that drives the product from outside, or, where it must be built with
+   signed comment with the check in a code block and the command that runs it. It is
+   a script that drives the product from outside, or, where it must be built with
    the code, a patch that adds it, never committed. It becomes a standing check only when it
    protects a critical system and passes the admission test.
 5. **Write the one `Verified:` line** in the pull request body, or in local-main mode the
@@ -37,8 +38,8 @@ occasion confirms what its author already believed.
    `local-main.md` §2): `Verified: <kind>: <evidence>`, the kind
    `goal`, `tests`, `standing-check`, `run`, `seen`, or `none` with its reason; several joined
    by `;`. A check from step 4 is named by its comment's URL. Claim only what ran: where `full`
-   is CI's, `tests: fast passed; full left to CI`. The format's owner, which checks
-   a body: [verified_line.py](../../scripts/verified_line.py).
+   is CI's, `tests: fast passed; full left to CI`. The format's owner:
+   [verified_line.py](../../scripts/verified_line.py).
 6. **Go through the issue's `Check:` part by part.** Show what can be shown here. Each part this
    landing does not show gets a line of its own beside the `Verified:` line, plain at the start
    of its line, per issue when the landing has several:
@@ -64,12 +65,10 @@ occasion confirms what its author already believed.
 - **The pruning rule.** A standing check stays while it protects a path under `critical paths`
   and a named defect still makes it fail; every other is removed, its reason in the commit.
   Having caught something once keeps no check; neither their number nor their seconds decide.
-  The first pass comes when a repository adopts the section, later ones when the list of
-  critical paths changes. Who approves a removal: the `removed checks` row.
+  A pass follows each change of the list. Who approves a removal: the `removed checks` row.
 - **A flaky check** is not skipped, given a sleep or retried until green: fix its cause, or
   delete it with the reason written down.
 - **`critical paths`** is listed by an audit agent. An agent working on a change never edits it
   for that change; a part it finds missing goes on an issue for the next audit.
 
-Writing a repository's section for the first time, and what makes a part critical at every
-audit: [writing-the-section.md](writing-the-section.md).
+Writing or auditing a section, or switching CI off: [writing-the-section.md](writing-the-section.md).

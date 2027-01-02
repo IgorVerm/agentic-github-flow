@@ -78,9 +78,9 @@ to you, until the push; with an open part it stays open after it too (§5).
    and the evidence of S with the `review-change` skill, and confirms or disputes the proposed
    line as its `verified-line.md` says. What affects correctness or the stated
    requirements goes back to the author; a new author commit needs a new review.
-3. **It lands S.** `git fetch origin` first. Before each `promote_main.py` call below it writes
-   step 4's record, naming the commit that call lands, to a file outside the repository and
-   passes it as `--body-file <file> --issue <n>`, so the gate reads the `Verified:` line as
+3. **It lands S.** An open question to the user goes first (the `verify` skill's step 2). Then
+   `git fetch origin`. Before each `promote_main.py` call below it writes step 4's record,
+   naming the commit that call lands, to a file outside the repository and passes it as `--body-file <file> --issue <n>`, so the gate reads the `Verified:` line as
    checked and the script posts the record. When the local `<landing>` and the fetched
    `origin/<landing>` are both in S: the overlap check (SKILL step 5) on S's branch, then
    `promote_main.py <S>`. Otherwise it builds away from the landing branch:
@@ -92,8 +92,8 @@ to you, until the push; with an open part it stays open after it too (§5).
    `merge_landing.py` for both merges (SKILL step 2). Conflicts whose combined intent is unclear go back to the
    author or the user. A merge commit commits the whole reviewed merge index: stage the resolved
    paths by name, read the complete staged diff, then commit without paths. The full gate runs on
-   that result M, then the overlap check, then `promote_main.py <M>`. Its refusals are handled
-   as in §1: a moved landing branch is merged into the integration branch and checked per §3.
+   that result M, then the overlap check, then `promote_main.py <M>`. Its refusals are
+   handled as in §1: a moved landing branch is merged into the integration branch and checked per §3.
 4. **It records** on the issue through that call, which posts the file once it landed:
    §1's landing comment, signed by the reviewer, with the landing branch's commit
    before, S, which commit each check covered, any `Efficient design:` lines as checked, and

@@ -1,9 +1,9 @@
 # Writing a repository's Verification section
 
-Read when a repository's `## Verification` section is first written, and at every audit of its
-`critical paths` (§The list of critical paths). Its rows and their defaults:
-the `repo-docs` skill's `skeleton.md`. Every repository that installs the method gets the
-section; when `full` runs: `SKILL.md` step 2.
+Read when a repository's `## Verification` section is first written, when a CI workflow is
+switched off, and at every audit (§What `full` leaves out, §The list of critical paths). Its
+rows and their defaults: the `repo-docs` skill's `skeleton.md`. Every repository that installs
+the method gets the section; when `full` runs: `SKILL.md` step 2.
 
 ## Test kinds per project type
 
@@ -16,8 +16,7 @@ section; when `full` runs: `SKILL.md` step 2.
 
 - **Clippy with warnings denied belongs in the Rust fast check:** exact, fast, and not written
   by the author.
-- **End to end pays most where there is a running product,** and is the one kind to have if
-  there is only one.
+- **End to end pays most where there is a running product;** with one kind only, have this one.
 - **Property tests pay where a statement holds for all inputs;** their inputs do not share the
   author's bias.
 - **Differential tests pay during a rewrite** and are pruned after it.
@@ -31,6 +30,19 @@ section; when `full` runs: `SKILL.md` step 2.
   they are measured again and who starts that.
 - A project with a heavy harness (a game, a mobile app) keeps it as its own skill or script and
   names it under `drive`.
+
+## What `full` leaves out
+
+A check that someone must remember to run is one day forgotten, and a green `full` hides it. At
+the first writing and at every audit, compare `full` with every check the repository holds: each
+step of its CI workflows, a workflow that is switched off included, each check script and test
+folder, and each check a document tells someone to run by hand. What `full` can run belongs in
+it, also when a document names the moment to run it by hand. Only what `full` cannot run (it
+needs another machine, a paid service, hours) gets a line under the table:
+``- not in `full`: `<check>`: <why>; run by <who or what>, <when>``. Whoever switches a workflow
+off, or takes a step out of one, makes the same comparison in that change. An audit change holds
+the list of critical paths alone: the audit names in its text what `full` misses and opens an
+issue for it, and a change of its own, on the maintainer's word, mends it.
 
 ## The list of critical paths
 
@@ -69,9 +81,9 @@ The reviewer of an audit change checks; it does not audit again. It checks that 
 belongs to an audit issue and its session has no other change open or in hand that the list
 bears on (otherwise it is refused, whatever it says); that every entry names its category and
 the loss; that every removed entry says what changed in the code since it was listed (a removal
-without that is refused); that no part of any category is missing; that the number of parts read
-grows with what changed, not with the whole repository, where what changed would do (otherwise
-it is sent back); and that the change holds nothing else. A missing part refuses the change only
+without that is refused); that no part of any category is missing; that
+its text says what `full` misses, or that it misses nothing; that the number of parts read grows
+with what changed, not with the whole repository, where what changed would do (otherwise it is sent back); and that the change holds nothing else. A missing part refuses the change only
 when the finding names the part, its category and the loss in one line; a finding without that
 is advice.
 

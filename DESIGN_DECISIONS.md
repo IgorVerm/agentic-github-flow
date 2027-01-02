@@ -3,6 +3,28 @@
 Rulings of the maintainers named in `HANDOFF.md`, newest first, with their words. Detail lives on
 the linked issue.
 
+## Verify: `full` holds what it can run, and an open question goes before it, 2027-01-01
+
+**Decision (the maintainer),** on #300, chosen there by button: "A: volledige controle compleet
+(Aanbevolen)" (full check complete) and "B: eerst jouw antwoord (Aanbevolen)" (your answer
+first). **Why:** in a private repository a fault passed a green `full` twice, because the two
+checks that would have caught it ran by hand alone since CI was switched off; a document named the
+moment, and both landings missed it. And `full` ran on a version with a part the user had not yet
+been asked about and then turned down. **What** (the form is the implementer's, on #300, not the
+maintainer's words): (A) at the first writing and at every audit `full` is compared with every
+check the repository holds, and runs each one it can, also one a document leaves to a person; only
+what it cannot run gets a line with the reason. (B) a question to the user already open whose
+answer can change what lands goes to them before `full`; where `full` is CI's, the push goes on
+and the merge waits. **Shown by fresh subagents** on made-up
+cases, old text against new: for A with hand-run checks named in a document 0 of 2 against 2 of 2;
+for B, as overview chat and as integrator, 0 of 2 against 2 of 2. Where no document named a
+moment, the old text found the gap as well (3 of 3). **Left as it is:** closing with an open part
+and the form of the lines (#283 covers them), and that the review, not the `Verified:` line, finds
+faults. **Rejected:** a script that compares `full` with the workflows; an extra run before every
+`full` to find expected values a change makes stale. **Binds:** `verify` step 2 and
+`writing-the-section.md`, `ship-change` step 8 and `local-main.md` §2, `issue-handover` `method.md` §8.
+**Detail:** issue #300.
+
 ## A chat at work is written to by name, and a hand-over waits for its own helpers, 2026-12-28
 
 **Decision (the maintainer),** on #299, through the overview chat, chosen there by button:

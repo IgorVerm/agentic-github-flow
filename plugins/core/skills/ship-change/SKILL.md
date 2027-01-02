@@ -214,8 +214,9 @@ Your own pull request, in pull-request mode, until it is merged or the user take
    (`merge_pr.py`'s header).
 4. **Wait for CI** in the foreground: `gh pr checks <n> --watch`, called again when the tool's
    timeout ends it.
-5. **Ready and merge,** once every check is green and, where item 2 asks for a review, the newest
-   one approves the head:
+5. **Ready and merge,** once every check is green, no open question to the user can change what
+   lands (the `verify` skill's step 2) and, where item 2 asks for a review, the newest one
+   approves the head:
    - **Automatic merging switched on** (`landing.py --explain` says `automatic merge: on`: the
      row of step 1, which only the user sets): run
      `python3 <plugin>/scripts/merge_pr.py <n> --ready` ([merge_pr.py](../../scripts/merge_pr.py)),
